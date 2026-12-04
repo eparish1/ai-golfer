@@ -43,20 +43,21 @@ def main():
     p.add_argument("--project",help="Restrict catalog selection to one project")
     p.add_argument("--polygon-trees",action="store_true",help="Separate polygon tree map from the existing LiDAR export")
     p.add_argument("--textured-turf",action="store_true",help="Separate textured turf comparison map from existing LiDAR export")
+    p.add_argument("--flowers",action="store_true",help="Separate flowering azalea map including textured turf")
     a=p.parse_args()
-    if a.polygon_trees and a.textured_turf:
+    if sum((a.polygon_trees,a.textured_turf,a.flowers))>1:
         p.error("Choose one comparison variant")
-    comparison=a.polygon_trees or a.textured_turf
+    comparison=a.polygon_trees or a.textured_turf or a.flowers
     os.chdir(ROOT)
     if not BASEMAP.is_file():
         p.error("A working Hole12 baseline map is required")
-    target=MAP.with_name("Hole12_Lidar_Turf.umap") if a.textured_turf else MAP.with_name("Hole12_Lidar_Polygon.umap") if a.polygon_trees else MAP
+    target=MAP.with_name("Hole12_Lidar_Flowers.umap") if a.flowers else MAP.with_name("Hole12_Lidar_Turf.umap") if a.textured_turf else MAP.with_name("Hole12_Lidar_Polygon.umap") if a.polygon_trees else MAP
     if target.exists():
         p.error(target.name+" already exists; archive it explicitly before retrying")
     if comparison and (a.refresh_dem or a.project or not MAP.is_file()):
         p.error("Comparison requires an existing LiDAR map, without a DEM refresh or project override")
     lidar_hash=sha256(MAP) if comparison else None
-    vegetation=TURF.parent.parent/"textured_turf_v1"/"assets.json" if a.textured_turf else TURF.parent.parent/"polygon_v1"/"assets.json" if a.polygon_trees else TURF
+    vegetation=TURF.parent.parent/"flower_benchmark_v1"/"assets.json" if a.flowers else TURF.parent.parent/"textured_turf_v1"/"assets.json" if a.textured_turf else TURF.parent.parent/"polygon_v1"/"assets.json" if a.polygon_trees else TURF
     if not all((BASE/name).is_file() for name in ("course.json","hole-osm.json","osm-source.json")):
         p.error("Missing original course data or cached OSM geometry; baseline setup required")
     baseline_hash=sha256(BASEMAP)
@@ -86,7 +87,8 @@ def main():
         AIGOLFER_MAP_TARGET="/Game/Maps/"+target.stem,
         AIGOLFER_SETUP_MARKER=str(marker),AIGOLFER_SAFE_LIGHTING="1",
         AIGOLFER_POLYGON_WATER="1",AIGOLFER_BENCHMARK_TURF="1",
-        AIGOLFER_TEXTURED_TURF="1" if a.textured_turf else "0",
+        AIGOLFER_TEXTURED_TURF="1" if a.textured_turf or a.flowers else "0",
+        AIGOLFER_REQUIRE_FLOWERS="1" if a.flowers else "0",
         AIGOLFER_VEGETATION_MANIFEST=str(vegetation),AIGOLFER_SKIP_GENERATED_TURF="0",
         AIGOLFER_SKIP_AMBIENCE="1")
     env.setdefault("UNREAL_SKIP_BUILD","1")
@@ -118,11 +120,15 @@ def main():
                 roles={"rough","fairway","fringe"} if a.textured_turf else {"pine","broadleaf","rough","fairway"}
                 marker_value="turf" if a.textured_turf else "polygon"
                 play_flag="--textured-turf" if a.textured_turf else "--polygon-trees"
+                if a.flowers:
+                    roles={"rough","fairway","fringe","azalea_pink","azalea_white","azalea_magenta"}
+                    marker_value="flowers"
+                    play_flag="--flowers"
                 if not valid_dem() or not valid_materials(ROOT/"data/materials"):
                     raise RuntimeError("Existing LiDAR source or materials invalid; comparison inputs will not be rebuilt")
                 script("validate_unreal_export.py",str(EXPORT/"landscape.json"))
                 if not valid_manifest(vegetation,roles):
-                    script("build_textured_turf.py" if a.textured_turf else "build_polygon_trees.py")
+                    script("build_azalea_meshes.py" if a.flowers else "build_textured_turf.py" if a.textured_turf else "build_polygon_trees.py")
                 if not valid_manifest(vegetation,roles):
                     raise RuntimeError("Invalid comparison vegetation manifest")
                 if not a.prepare_only:

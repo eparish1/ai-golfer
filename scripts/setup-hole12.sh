@@ -19,6 +19,8 @@ Fresh setup is the default. Existing maps are never overwritten.
 --play --polygon-trees launches the polygon tree comparison map.
 --lidar --textured-turf creates a separate textured grass comparison map.
 --play --textured-turf launches the textured turf comparison map.
+--lidar --flowers creates an azalea comparison map with textured turf.
+--play --flowers launches the flowering map.
 --profile preview uses simple proxy trees; realistic uses textured foliage cards.
 --daylight opts into experimental physical exposure (otherwise preserve working lighting).
 Set PYTHON_BIN to choose Python for venv creation,
@@ -40,6 +42,7 @@ if [[ "${1:-}" == --play ]]; then
       --lidar) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar; shift ;;
       --polygon-trees) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Polygon; shift ;;
       --textured-turf) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Turf; shift ;;
+      --flowers) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Flowers; shift ;;
       --quality) quality="${2:?Missing quality}"; shift 2 ;;
       *) break ;;
     esac

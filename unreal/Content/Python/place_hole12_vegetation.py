@@ -21,6 +21,9 @@ def place_vegetation(landscape,manifest_path,allowed_roles=None):
         if m.get(key):
             records.extend(json.loads((path.parent/m[key]).read_text()))
     groups={}
+    require_flowers=os.environ.get("AIGOLFER_REQUIRE_FLOWERS")=="1"
+    if require_flowers and not any(t.get("role","").startswith("azalea_") for t in records):
+        raise RuntimeError("No azalea placements in the prepared export")
     for t in records:
         role=t.get("role","pine")
         if role not in ROLE_ENV:
@@ -36,6 +39,8 @@ def place_vegetation(landscape,manifest_path,allowed_roles=None):
         groups.setdefault((asset,role),[]).append(t)
     for (asset,role),items in groups.items():
         if asset=="missing":
+            if require_flowers and role.startswith("azalea_"):
+                raise RuntimeError("Missing required flowering shrub asset: "+role)
             unreal.log_warning(f"No asset for {role}; skipping {len(items)} placements")
             continue
         mesh=unreal.EditorAssetLibrary.load_asset(asset)

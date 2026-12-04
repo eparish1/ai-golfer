@@ -109,6 +109,11 @@ for entry,source_root in entries:
     triangles=unreal.GolfLandscapeLibrary.count_mesh_triangles(mesh,0)
     if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
+    if entry.get("flower_mesh"):
+        if role not in ("azalea_pink","azalea_white","azalea_magenta") or revision!="bloom_v1":
+            raise RuntimeError("Invalid azalea mesh revision")
+        module=runpy.run_path(str(Path(__file__).with_name("azalea_material.py")))
+        mesh.set_material(0,module["material"]())
     if entry.get("polygon_tree"):
         if not preview or revision!="polygon_v1":
             raise RuntimeError("Invalid polygon tree revision")
@@ -121,8 +126,8 @@ for entry,source_root in entries:
         module["apply"](mesh,role,source_root)
     lod_count=mesh_editor.get_lod_count(mesh)
     if entry.get("generate_lods") and lod_count<3:
-        if role not in ("pine","broadleaf") or not revision:
-            raise RuntimeError("Automatic tree LODs require a versioned tree asset")
+        if (role not in ("pine","broadleaf") and not entry.get("flower_mesh")) or not revision:
+            raise RuntimeError("Automatic LODs require a versioned tree or flower asset")
         options=unreal.StaticMeshReductionOptions(auto_compute_lod_screen_size=False,
             reduction_settings=[unreal.StaticMeshReductionSettings(percent_triangles=p,screen_size=d)
                 for p,d in ((1.,1.),(.45,.25),(.15,.08))])

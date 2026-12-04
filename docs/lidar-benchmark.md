@@ -59,3 +59,16 @@ bash scripts/setup-hole12.sh --play --textured-turf
 The independent Hole12_Lidar_Turf map reuses the validated export and existing LiDAR tree meshes. No new DEM download is needed. The prior baseline and LiDAR map hashes are checked. All grass meshes and materials are versioned separately. Grass patches use stratified blade positions and a generated 64 x 256 longitudinal vein texture (not a photograph); the existing CC0 photographic terrain textures remain. Rough, fairway and fringe have nominal blade heights of 55, 13 and 22 mm and 160, 160 and 140 triangles per patch. The green remains a texture-only surface. Collar masks blend intermediate grass density and ground roughness into the surrounding turf. Native grass cull windows are 8–14 m, 4.5–9 m and 5.5–10 m respectively. Blade heights are intended to diminish with per-instance fade before culling. These are initial rendering settings, not measurements of real turf or validated frame rates. Check close-up blade appearance, fade behavior and performance on the Mac before adoption.
 
 Run the asset regression locally with `python -m unittest discover -s course-tools -p test_textured_turf.py`.
+
+## Flowering azalea experiment
+
+With the original LiDAR map generated, close Unreal and run:
+
+```bash
+bash scripts/setup-hole12.sh --lidar --flowers
+bash scripts/setup-hole12.sh --play --flowers
+```
+
+Hole12_Lidar_Flowers reuses the LiDAR terrain, tree meshes and textured turf experiment, and populates the existing reference-guided shrub positions behind the green with pink, white and magenta azaleas. The positions are artistic approximations, not surveyed plants. Original meshes use modeled five-lobed flowers, folded leaves, tapered branches and clustered blooms, with an opaque two-sided foliage material and automatic LODs. No third-party flower textures or scans are used. The baseline and original LiDAR maps are protected; the flowering map and flower assets have separate names. No additional DEM download or terrain rebuild is required. The setup refuses to report success if there are no shrub placements or a required flower asset is missing.
+
+Run `python -m unittest discover -s course-tools -p test_azalea_meshes.py` for offline mesh/manifest checks. Unreal rendering and LOD appearance still require local verification.

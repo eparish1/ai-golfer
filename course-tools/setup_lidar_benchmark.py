@@ -3,12 +3,12 @@ import argparse
 from datetime import datetime
 from importlib.metadata import version,PackageNotFoundError
 import json
+import hashlib
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
-from export_dem import sha256
 from setup_hole12 import valid_manifest,valid_materials
 
 ROOT=Path(__file__).resolve().parent.parent
@@ -19,6 +19,10 @@ BASEMAP=ROOT/"unreal/Content/Maps/Hole12.umap"
 MAP=ROOT/"unreal/Content/Maps/Hole12_Lidar.umap"
 STATE=ROOT/"data/setup"
 TURF=ROOT/"data/vegetation/benchmark_turf/assets.json"
+
+def sha256(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
 
 def valid_dem():
     try:
@@ -111,6 +115,8 @@ def main():
                 shutil.copy2(BASE/"bridge-config.json",DETAIL/"bridge-config.json")
             if not valid_materials(ROOT/"data/materials"):
                 script("fetch_materials.py","--stone")
+                if not valid_materials(ROOT/"data/materials"):
+                    raise RuntimeError("Material cache incomplete or invalid")
             if not valid_manifest(TURF,{"rough","fairway"}):
                 script("build_benchmark_turf.py")
             run("bash","scripts/prepare-unreal-hole12.sh")

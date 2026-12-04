@@ -63,7 +63,16 @@ func _ready() -> void:
 		var scenery = preload("res://world/course_scenery.gd").new()
 		scenery.name = "Scenery"
 		add_child(scenery)
-		if not scenery.load_scenery(args[scenery_index + 1], terrain):
+		var tree_path: String = ""
+		var tree_index: int = args.find("--tree-model")
+		if tree_index >= 0:
+			if tree_index + 1 >= args.size():
+				push_error("Missing --tree-model path")
+				set_process(false)
+				get_tree().quit(2)
+				return
+			tree_path = args[tree_index + 1]
+		if not scenery.load_scenery(args[scenery_index + 1], terrain, tree_path, player.spawn_position):
 			push_error(scenery.load_error)
 			set_process(false)
 			get_tree().quit(2)

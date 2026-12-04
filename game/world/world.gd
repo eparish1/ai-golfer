@@ -137,3 +137,25 @@ func _process(_delta: float) -> void:
 		hud.text += "\nMaterials powered by Poly Haven"
 	if not scenery_attribution.is_empty():
 		hud.text += "\n%d trees | %s" % [scenery_tree_count, scenery_attribution]
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo or hud == null:
+		return
+	if event.physical_keycode == KEY_H:
+		hud.visible = not hud.visible
+	elif event.physical_keycode == KEY_F12 and DisplayServer.get_name() != "headless":
+		_capture_screenshot()
+
+func _capture_screenshot() -> void:
+	var was_visible: bool = hud.visible
+	hud.hide()
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-")
+	var path := "user://golf-" + stamp + ".png"
+	var status: Error = image.save_png(path)
+	hud.visible = was_visible
+	if status == OK:
+		print("Screenshot saved: ", ProjectSettings.globalize_path(path))
+	else:
+		push_error("Screenshot save failed")

@@ -110,9 +110,19 @@ func _ready() -> void:
 			return
 		if not _load_course(args[index + 1]):
 			return
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.95
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://terrain/course_surface.gdshader")
+	var map_index: int = args.find("--surface-map")
+	if map_index >= 0:
+		if map_index + 1 >= args.size() or not imported:
+			load_error = "--surface-map requires an imported course and a PNG path"
+			return
+		var image := Image.new()
+		if image.load(args[map_index + 1]) != OK or image.get_width() < 2 or image.get_height() < 2:
+			load_error = "Cannot load surface map"
+			return
+		material.set_shader_parameter("surface_map", ImageTexture.create_from_image(image))
+		material.set_shader_parameter("use_surface_map", true)
 	for start_z in range(0, depth - 1, TILE_CELLS):
 		for start_x in range(0, width - 1, TILE_CELLS):
 			_build_tile(start_x, start_z, mini(start_x + TILE_CELLS, width - 1), mini(start_z + TILE_CELLS, depth - 1), material)
@@ -127,6 +137,7 @@ func _build_tile(start_x: int, start_z: int, end_x: int, end_z: int, material: M
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	var stride: int = end_x - start_x + 1
 	for iz in range(start_z, end_z + 1):
@@ -139,6 +150,7 @@ func _build_tile(start_x: int, start_z: int, end_x: int, end_z: int, material: M
 			var dz: float = (_sample_grid(ix, iz + 1) - _sample_grid(ix, iz - 1)) / (spacing * (1.0 if iz == 0 or iz == depth - 1 else 2.0))
 			normals.append(Vector3(-dx, 1.0, -dz).normalized())
 			colors.append(_surface_color(x, z))
+			uvs.append(Vector2((ix + 0.5) / width, (iz + 0.5) / depth))
 	for iz in range(end_z - start_z):
 		for ix in range(end_x - start_x):
 			var a: int = iz * stride + ix
@@ -151,6 +163,7 @@ func _build_tile(start_x: int, start_z: int, end_x: int, end_z: int, material: M
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

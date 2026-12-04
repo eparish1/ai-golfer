@@ -250,18 +250,8 @@ actors.set_selected_level_actors([landscape])
 os.environ["AIGOLFER_LANDSCAPE_MANIFEST"] = str(MANIFEST)
 runpy.run_path(str(Path(__file__).with_name("setup_hole12.py")),run_name="__main__")
 
-tree_asset = os.environ.get("AIGOLFER_TREE_MESH")
-if tree_asset:
-    mesh = unreal.EditorAssetLibrary.load_asset(tree_asset)
-    if not isinstance(mesh,unreal.StaticMesh):
-        raise RuntimeError("AIGOLFER_TREE_MESH must identify an imported Static Mesh")
-    records = json.loads((DATA/m["trees"]).read_text())
-    locations = [unreal.Vector(*t["location_cm"]) for t in records]
-    heights = [float(t["height_cm"]) for t in records]
-    if records and not unreal.GolfLandscapeLibrary.place_trees(mesh,locations,heights,"AI Golfer - Trees",65000.0):
-        raise RuntimeError("Tree placement failed")
-else:
-    unreal.log_warning("No tree model supplied: import a licensed tree mesh and use place_hole12_trees.py")
+vegetation_module=runpy.run_path(str(Path(__file__).with_name("place_hole12_vegetation.py")))
+vegetation_module["place_vegetation"](landscape,MANIFEST)
 if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
     water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
     water_module["build_water_scene"](landscape,MANIFEST)

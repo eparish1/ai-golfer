@@ -76,7 +76,9 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
     out = Path(out)
     out.mkdir(parents=True,exist_ok=True)
     png_gray(out/"height.png",encoded.astype(np.uint16))
+    (out/"height.r16").write_bytes(encoded.astype("<u2").tobytes())
     layers = {}
+    surface_texture = None
     if surface:
         with rasterio.open(surface) as ds:
             if ds.count!=3:
@@ -88,6 +90,11 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         v = (np.linspace(0,rows-1,size)+0.5)/rows
         image = rgb[np.minimum((v*rgb.shape[0]).astype(int),rgb.shape[0]-1)[:,None],
                     np.minimum((u*rgb.shape[1]).astype(int),rgb.shape[1]-1)[None,:]]
+        # Preserve the full surface map pixel resolution, including boundaries finer than terrain.
+        surface_texture = "surface.png"
+        import shutil
+        if Path(surface).resolve() != (out/surface_texture).resolve():
+            shutil.copyfile(surface,out/surface_texture)
         classified = np.zeros((size,size),dtype=bool)
         for name,color in PALETTE.items():
             mask = np.all(image==color,axis=2)
@@ -97,9 +104,11 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         if not classified.all():
             raise ValueError("Surface map contains unknown palette colors")
     placement = {"schema_version":1,"units":"cm","axes":"+X east, +Y south, +Z up",
-                 "heightmap":"height.png","size":size,
+                 "heightmap":"height.png","heightmap_raw":"height.r16","size":size,
                  "scale":[100*x_extent/(size-1),100*y_extent/(size-1),zscale],
                  "extent_cm":[100*x_extent,100*y_extent],
+                 "surface_texture":surface_texture,
+                 "surface_extent_cm":[100*cols*spacing,100*rows*spacing],
                  "source_spacing_m":spacing,
                  "height_quantization_cm":zscale/128,
                  "georeference":course["georeference"],"layers":layers}
@@ -107,14 +116,14 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         v=json.loads(Path(viewpoint).read_text())
         x,y=float(v["x"]),float(v["z"])
         yaw=math.degrees(math.atan2(v["target_z"]-y,v["target_x"]-x))
-        placement["player_start"]={"location_cm":[100*x,100*y,100*height_at(grid,x,y,spacing)+110],
+        placement["player_start"]={"location_cm":[100*x,100*y,100*height_at(sampled,x*(size-1)*spacing/x_extent,y*(size-1)*spacing/y_extent,spacing)+110],
                                    "yaw_deg":yaw,"name":v.get("name","Tee")}
     if scenery:
         data=json.loads(Path(scenery).read_text())
         trees=[]
         for t in data["trees"]:
             x,y=t["x"],t["z"]
-            trees.append({"location_cm":[100*x,100*y,100*height_at(grid,x,y,spacing)],
+            trees.append({"location_cm":[100*x,100*y,100*height_at(sampled,x*(size-1)*spacing/x_extent,y*(size-1)*spacing/y_extent,spacing)],
                           "height_cm":100*t["height"],"source":t["source"]})
         (out/"trees.json").write_text(json.dumps(trees,separators=(",",":")))
         placement["trees"]="trees.json"

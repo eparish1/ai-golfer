@@ -56,10 +56,29 @@ See official Landscape import instructions: https://dev.epicgames.com/documentat
 
 The exporter writes raw little-endian height.r16, 16-bit grayscale height.png, 8-bit layer_*.png files (one exclusive mask per surface type), a placement manifest with scales, and trees.json in centered Unreal centimeters. The initial 505 x 505 grid resamples the cached data; UNREAL_LANDSCAPE_SIZE=1009 selects 1009 x 1009. Resampling cannot restore missing elevation detail. The original grid's pixel-center endpoints are preserved. Height decoding is (encoded-32768)*ZScale/128 centimeters.
 
-The automated scene uses packed surface masks; the native paint weightmaps are still exported for future artist editing. For photographic ground material inputs, run `python course-tools/fetch_materials.py` from the repository root. This is optional; absent textures fall back to generated colors. The first pass downloads CC0 source images from Poly Haven; they are not actual Augusta turf scans. Place trees with native foliage or PCG using trees.json; model heights and procedural locations are estimates. Water plugin is enabled but Rae's Creek geometry/material is not built. PCG and Water are enabled for development, not yet configured. Lumen software GI/reflections and TSR are initial renderer settings; virtual shadow maps are disabled initially for Mac compatibility. Do not assume Nanite/Windows feature parity or a target frame rate.
+The automated scene uses packed surface masks; the native paint weightmaps are still exported for future artist editing. For photographic ground material inputs, run `python course-tools/fetch_materials.py` from the repository root. This is optional; absent textures fall back to generated colors. The first pass downloads CC0 source images from Poly Haven; they are not actual Augusta turf scans. Place trees with native foliage or PCG using trees.json; model heights and procedural locations are estimates. Mapped water geometry is generated from the classified raster, with a native Single Layer Water material and animated normals. It is not a WaterBody spline simulation. PCG and Water plugins remain available for further development. Lumen software GI/reflections and TSR are initial renderer settings; virtual shadow maps are disabled initially for Mac compatibility. Do not assume Nanite/Windows feature parity or a target frame rate.
 
 ## Validation and milestone
 
 Run offline Python tests locally: python -m unittest discover -s course-tools -p 'test_*.py'. No cloud CI. The Unreal C++ project, import helper and actual editor rendering have not been tested in the current environment.
 
 Acceptance: geographically correct, walkable Hole 12, recognizable landscape materials, trees, creek and bridges, then visual screenshots and measured frame times on the target Mac. Full-course rendering and gameplay are deferred.
+
+## Mapped water and improved OSM geometry
+
+```sh
+UNREAL_REBUILD_SURFACES=1 bash scripts/prepare-unreal-hole12.sh
+```
+
+Rebuilds surfaces from the cached full-course OSM response (no new request), including complete multipolygon relations and inner rings, and exports water.json. Incomplete or ambiguous relations are skipped. The normal scene script places mapped water; on an existing level select the landscape and execute build_hole12_water.py separately. Set AIGOLFER_SKIP_WATER=1 to bypass water or AIGOLFER_WATER_MATERIAL to an artist-provided material asset. The water geometry consists of connected raster cells with constant local height per body. The default level is the 75th percentile of sampled DEM elevations plus 12 cm; this is a visualization heuristic, not surveyed water height. Review each body's visible_center_fraction in landscape.json. The terrain is not carved; buried water or stair-stepped boundaries may require higher-resolution data and artistic correction. To override, save JSON mapping body IDs to local elevations in cm and set UNREAL_WATER_LEVELS to that file when preparing. Verify water shape, height, reflections and material on Mac.
+
+## Vegetation assets
+
+Source candidates (CC0):
+- https://polyhaven.com/a/pine_tree_01 — mature pine; original source approximately 17 million triangles, not suitable for direct mass instancing.
+- https://polyhaven.com/a/grass_medium_01 — rough grass source.
+- https://polyhaven.com/a/grass_bermuda_01 — short turf source.
+
+These are source candidates, not bundled or optimized game meshes. Bake/optimize to a single textured GLB or FBX per role, using authored LODs or separately configured Unreal LODs, and target at most 30,000 triangles for the pine and 256 for each grass tuft. Configure alpha-masked foliage, normals, dimensions, wind, and fade in Unreal. Copy docs/vegetation-assets.example.json to data/vegetation/assets.json, use actual filenames, licenses, sources and SHA-256 hashes (macOS: shasum -a 256 file.glb). Run import_vegetation.py in the editor before creating a fresh scene. The importer configures environment variables for the current editor process, refuses oversized files or meshes and does not overwrite existing content. Save imported assets manually. No assets are downloaded or purchased automatically.
+
+The water actor, shader, asset importer, updated OSM extraction and new tests remain unvalidated in the target Unreal installation. Offline tests can be run with python -m unittest discover -s course-tools -p 'test_*.py'.

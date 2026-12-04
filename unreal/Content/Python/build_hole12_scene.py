@@ -323,4 +323,15 @@ if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
     water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
     water_module["build_water_scene"](landscape,MANIFEST)
 place_bridge(landscape)
+center,extent=landscape.get_actor_bounds(False)
+origin_z=landscape.get_actor_location().z
+for view in m.get("reference_cameras",[]):
+    x,y,z=view["location_cm"]
+    camera=actors.spawn_actor_from_class(unreal.CameraActor,
+        unreal.Vector(center.x+x,center.y+y,origin_z+z),
+        unreal.Rotator(roll=0,pitch=view["pitch_deg"],yaw=view["yaw_deg"]))
+    if not camera:
+        raise RuntimeError("Unable to create reference camera")
+    camera.set_actor_label("AI Golfer - "+view["name"])
+    camera.get_component_by_class(unreal.CameraComponent).set_editor_property("field_of_view",view["horizontal_fov_deg"])
 unreal.log("Scene built. Inspect terrain alignment and save the level and generated content manually.")

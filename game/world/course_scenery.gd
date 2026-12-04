@@ -5,7 +5,7 @@ var load_error: String = ""
 var tree_count: int = 0
 var attribution: String = ""
 
-func load_scenery(path: String, terrain: Node) -> bool:
+func load_scenery(path: String, terrain) -> bool:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null or file.get_length() > 4000000:
 		load_error = "Missing or oversized scenery file"

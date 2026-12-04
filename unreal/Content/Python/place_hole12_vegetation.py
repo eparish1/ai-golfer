@@ -8,7 +8,7 @@ ROLE_ENV={"pine":"AIGOLFER_TREE_MESH","broadleaf":"AIGOLFER_BROADLEAF_MESH",
           "azalea_pink":"AIGOLFER_AZALEA_PINK_MESH","azalea_white":"AIGOLFER_AZALEA_WHITE_MESH",
           "azalea_magenta":"AIGOLFER_AZALEA_MAGENTA_MESH"}
 
-def place_vegetation(landscape,manifest_path):
+def place_vegetation(landscape,manifest_path,allowed_roles=None):
     path=Path(manifest_path)
     m=json.loads(path.read_text())
     center,extent=landscape.get_actor_bounds(False)
@@ -25,6 +25,8 @@ def place_vegetation(landscape,manifest_path):
         role=t.get("role","pine")
         if role not in ROLE_ENV:
             raise RuntimeError("Unknown vegetation role: "+role)
+        if allowed_roles is not None and role not in allowed_roles:
+            continue
         asset=os.environ.get(ROLE_ENV[role])
         if not asset and role=="broadleaf":
             asset=os.environ.get(ROLE_ENV["pine"])

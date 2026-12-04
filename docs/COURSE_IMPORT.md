@@ -78,3 +78,16 @@ OSM data © OpenStreetMap contributors, ODbL 1.0: https://www.openstreetmap.org/
 Run `bash scripts/run-augusta.sh` after installing course-tool dependencies. The script reuses the existing course package, surface map, scenery and saved OSM extract. Set `AUGUSTA_DATA_DIR` to choose a separate cache, and `AUGUSTA_SPACING=2.5` when first building a higher-resolution cache. The primary Overpass endpoint returned HTTP 502 in the initial scenery integration run; the builder now attempts a single small bounded OSM map API request if Overpass is unavailable. An offline OSM JSON extract is also accepted. Neither alternative has yet been validated against live Augusta feature data.
 
 Visual placeholder materials now add mowing stripes, ground detail and animated water-colored shading. Tree geometry includes layered pine crowns and a synthetic mix of broadleaf trees; species are not measured. Water still follows terrain and is not a separate planar water surface. All workflows are opt-in; use local builds to avoid consuming GitHub Actions minutes.
+
+## Golden Bell visual benchmark (experimental)
+
+```sh
+source .venv/bin/activate
+bash scripts/run-hole12.sh
+```
+
+This uses the cached full Augusta dataset, queries the mapped golf=hole/ref=12 way, requests a 700 m square 1 m sample-spacing DEM, rebuilds the surface/scenery textures from cached OSM data, and launches from the mapped tee looking toward the green. If the hole query is ambiguous, inspect the candidate IDs and explicitly set HOLE12_OSM_WAY_ID. A unique result is only an approximate OSM location; verify visually. The focused scene is separate from the full-course cache. The 1 m request is not proof of native LiDAR resolution.
+
+The material fetcher downloads three 2k sets (albedo, normal, roughness) from Poly Haven, with source and hash manifest. The textures are CC0; the HUD includes API credit. They are initial photographic substitutes, not measured Augusta turf. Forward+ lighting, fog, ambient occlusion, screen-space reflections, mipmapped detail textures and short grass geometry are enabled. The grass patches are static around the starting tee rather than streamed with the player.
+
+Optional: set TREE_MODEL=/absolute/path/to/optimized-tree.glb (or glTF with its referenced textures). A model with up to 30,000 triangles replaces up to 120 nearby trees; remaining trees use existing proxies. Source and optimize an appropriately licensed, textured pine model separately. No high-quality tree asset is bundled or downloaded automatically. Keep a license/provenance record for any third-party model. Use H to toggle HUD, F12 to save a HUD-free rendered PNG to Godot's user data directory (printed in terminal). No cloud CI is triggered for this milestone; visual/macOS validation, accurate water meshes, real vegetation asset pack, and multipolygon support remain outstanding.

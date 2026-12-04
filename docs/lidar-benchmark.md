@@ -35,3 +35,14 @@ The original map file is checked by SHA-256 before and after the operation. Gene
 ## Evaluate
 
 Use V to compare fixed tee, green and elevated reference views. Use stat fps and stat unit to compare performance at identical render settings. If necessary use --play --lidar --quality low. The new source may not represent a significant improvement if the existing dynamic USGS service already used high-resolution LiDAR. Check the recorded original source project and actual visual results before adopting the benchmark. Local regression tests: python -m unittest discover -s course-tools -p test_lidar_benchmark.py. Live catalog access and Unreal execution remain unvalidated.
+
+## Solid polygon tree A/B experiment
+
+After generating Hole12_Lidar successfully, close Unreal and run:
+
+```bash
+bash scripts/setup-hole12.sh --lidar --polygon-trees
+bash scripts/setup-hole12.sh --play --polygon-trees
+```
+
+This creates Hole12_Lidar_Polygon using the existing LiDAR export and the same generated turf geometry and settings, without downloading or rebuilding terrain. The two existing map files are checked for changes. The new opaque tree meshes have faceted irregular crowns and tapered trunks; no alpha foliage cards or external assets are used. These are stylized proxies rather than photorealistic trees. Compare the fixed V views at identical quality. Unreal import, rendered appearance and frame rate remain to be validated locally.

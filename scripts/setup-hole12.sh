@@ -15,6 +15,8 @@ Fresh setup is the default. Existing maps are never overwritten.
 --lidar creates a separate original 1 m DEM benchmark, with improved turf.
 --lidar --prepare-only downloads and validates DEM data without launching Unreal.
 --play --lidar launches the benchmark instead of the original map.
+--lidar --polygon-trees creates a separate solid polygon tree comparison map.
+--play --polygon-trees launches the polygon tree comparison map.
 --profile preview uses simple proxy trees; realistic uses textured foliage cards.
 --daylight opts into experimental physical exposure (otherwise preserve working lighting).
 Set PYTHON_BIN to choose Python for venv creation,
@@ -34,6 +36,7 @@ if [[ "${1:-}" == --play ]]; then
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --lidar) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar; shift ;;
+      --polygon-trees) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Polygon; shift ;;
       --quality) quality="${2:?Missing quality}"; shift 2 ;;
       *) break ;;
     esac

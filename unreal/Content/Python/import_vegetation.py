@@ -109,6 +109,11 @@ for entry,source_root in entries:
     triangles=unreal.GolfLandscapeLibrary.count_mesh_triangles(mesh,0)
     if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
+    if entry.get("polygon_tree"):
+        if not preview or revision!="polygon_v1":
+            raise RuntimeError("Invalid polygon tree revision")
+        module=runpy.run_path(str(Path(__file__).with_name("polygon_tree_material.py")))
+        mesh.set_material(0,module["material"]())
     if entry.get("foliage_card_mesh"):
         if revision!="canopy_v2" or role not in ("pine","broadleaf"):
             raise RuntimeError("Unexpected canopy revision or role")

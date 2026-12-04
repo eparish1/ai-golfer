@@ -4,7 +4,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 project="$root/unreal/AIGolfer.uproject"
 map="${AIGOLFER_MAP_TARGET:-/Game/Maps/Hole12}"
-case "$map" in /Game/Maps/Hole12|/Game/Maps/Hole12_Lidar) ;; *) echo "Unsupported map target" >&2; exit 2;; esac
+case "$map" in /Game/Maps/Hole12|/Game/Maps/Hole12_Lidar|/Game/Maps/Hole12_Lidar_Polygon) ;; *) echo "Unsupported map target" >&2; exit 2;; esac
 map_file="$root/unreal/Content/${map#/Game/}.umap"
 mode="${1:-editor}"
 if [[ $# -gt 0 ]]; then shift; fi

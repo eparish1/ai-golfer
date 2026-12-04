@@ -41,12 +41,18 @@ def main():
     p.add_argument("--prepare-only",action="store_true")
     p.add_argument("--refresh-dem",action="store_true")
     p.add_argument("--project",help="Restrict catalog selection to one project")
+    p.add_argument("--polygon-trees",action="store_true",help="Separate polygon tree map from the existing LiDAR export")
     a=p.parse_args()
     os.chdir(ROOT)
     if not BASEMAP.is_file():
         p.error("A working Hole12 baseline map is required")
-    if MAP.exists():
-        p.error("Hole12_Lidar already exists; archive it explicitly before creating another benchmark")
+    target=MAP.with_name("Hole12_Lidar_Polygon.umap") if a.polygon_trees else MAP
+    if target.exists():
+        p.error(target.name+" already exists; archive it explicitly before retrying")
+    if a.polygon_trees and (a.refresh_dem or a.project or not MAP.is_file()):
+        p.error("Polygon comparison requires an existing LiDAR map, without a DEM refresh or project override")
+    lidar_hash=sha256(MAP) if a.polygon_trees else None
+    vegetation=TURF.parent.parent/"polygon_v1"/"assets.json" if a.polygon_trees else TURF
     if not all((BASE/name).is_file() for name in ("course.json","hole-osm.json","osm-source.json")):
         p.error("Missing original course data or cached OSM geometry; baseline setup required")
     baseline_hash=sha256(BASEMAP)
@@ -72,10 +78,10 @@ def main():
         UNREAL_LANDSCAPE_SIZE="1009",UNREAL_ART_DIRECTION="1",
         UNREAL_REBUILD_SURFACES="0",UNREAL_REFINE_WATER="1",UNREAL_WATER_SPACING="0.5",
         AIGOLFER_LANDSCAPE_MANIFEST=str(EXPORT/"landscape.json"),
-        AIGOLFER_MAP_TARGET="/Game/Maps/Hole12_Lidar",
+        AIGOLFER_MAP_TARGET="/Game/Maps/"+target.stem,
         AIGOLFER_SETUP_MARKER=str(marker),AIGOLFER_SAFE_LIGHTING="1",
         AIGOLFER_POLYGON_WATER="1",AIGOLFER_BENCHMARK_TURF="1",
-        AIGOLFER_VEGETATION_MANIFEST=str(TURF),AIGOLFER_SKIP_GENERATED_TURF="0",
+        AIGOLFER_VEGETATION_MANIFEST=str(vegetation),AIGOLFER_SKIP_GENERATED_TURF="0",
         AIGOLFER_SKIP_AMBIENCE="1")
     env.setdefault("UNREAL_SKIP_BUILD","1")
     try:
@@ -102,6 +108,23 @@ def main():
                     return False
             if not all(matches(s) for s in specs):
                 run(sys.executable,"-m","pip","install",*specs)
+            if a.polygon_trees:
+                if not valid_dem() or not valid_materials(ROOT/"data/materials"):
+                    raise RuntimeError("Existing LiDAR source or materials invalid; comparison inputs will not be rebuilt")
+                script("validate_unreal_export.py",str(EXPORT/"landscape.json"))
+                if not valid_manifest(vegetation,{"pine","broadleaf","rough","fairway"}):
+                    script("build_polygon_trees.py")
+                if not valid_manifest(vegetation,{"pine","broadleaf","rough","fairway"}):
+                    raise RuntimeError("Invalid polygon tree manifest")
+                if not a.prepare_only:
+                    run("bash","scripts/run-unreal-hole12.sh","editor","-unattended","-nosound",
+                        "-ExecutePythonScript="+str(ROOT/"unreal/Content/Python/generate_lidar_benchmark.py"))
+                    if not target.is_file() or not marker.is_file() or marker.read_text().strip()!="polygon":
+                        raise RuntimeError("Polygon map generation failed; preserve any partial map")
+                    say("COMPLETE: bash scripts/setup-hole12.sh --play --polygon-trees")
+                else:
+                    say("Polygon tree assets prepared; no map created")
+                return
             if a.refresh_dem or not valid_dem() or (a.project and json.loads((DETAIL/"provenance.json").read_text())["project"]!=a.project):
                 script("acquire_lidar_hole12.py",*(["--project",a.project] if a.project else []))
             else:
@@ -138,6 +161,8 @@ def main():
         raise SystemExit(1)
     finally:
         lock.rmdir()
+        if lidar_hash is not None and sha256(MAP)!=lidar_hash:
+            raise RuntimeError("Existing LiDAR map unexpectedly changed")
         if sha256(BASEMAP)!=baseline_hash:
             raise RuntimeError("Baseline map unexpectedly changed; inspect before continuing")
 

@@ -53,11 +53,15 @@ def select_map(files, kind):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output-dir", type=Path, default=Path("data/materials"))
+    p.add_argument("--stone",action="store_true",help="Include CC0 Rustic Stone Wall 02 masonry maps")
     a = p.parse_args()
     a.output_dir.mkdir(parents=True, exist_ok=True)
     manifest = {"source": "https://polyhaven.com", "license": "CC0",
                 "credit": "Powered by Poly Haven", "files": {}}
-    for label, slug in ASSETS.items():
+    selected=dict(ASSETS)
+    if a.stone:
+        selected["stone"]="rustic_stone_wall_02"
+    for label, slug in selected.items():
         files = json.loads(request(API + slug, 2 * 1024 * 1024))
         for kind in MAP_KEYS:
             try:

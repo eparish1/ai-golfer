@@ -13,8 +13,8 @@ def bridge_mesh(length, width, rise, bank_a, bank_b, base):
     if not (500<=length<=6000 and 120<=width<=500 and 10<=rise<=200
             and min(bank_a,bank_b)-base>=60 and max(bank_a,bank_b)-base<=800):
         raise ValueError("Implausible bridge dimensions or elevations")
-    verts, normals, uv, faces = [], [], [], []
-    def quad(p,q,r,s, outward):
+    verts, normals, uv, faces, deck_faces = [], [], [], [], []
+    def quad(p,q,r,s, outward, turf=False):
         points=np.array([p,q,r,s],dtype=float)
         n=np.cross(points[1]-points[0],points[2]-points[0])
         mag=np.linalg.norm(n)
@@ -33,7 +33,7 @@ def bridge_mesh(length, width, rise, bank_a, bank_b, base):
         axis=int(np.argmax(np.abs(n)))
         axes={0:(1,2),1:(0,2),2:(0,1)}[axis]
         uv.extend([[float(t[axes[0]]/150),float(t[axes[1]]/150)] for t in points])
-        faces.extend([start,start+2,start+1,start,start+3,start+2])
+        (deck_faces if turf else faces).extend([start,start+2,start+1,start,start+3,start+2])
     def deck(x):
         t=x/length+.5
         return bank_a*(1-t)+bank_b*t+rise*4*t*(1-t)
@@ -54,7 +54,7 @@ def bridge_mesh(length, width, rise, bank_a, bank_b, base):
         low_a,low_b=bottom(a),bottom(b)
         top_a,top_b=deck(a),deck(b)
         # Deck and soffit.
-        quad((a,-y,top_a),(b,-y,top_b),(b,y,top_b),(a,y,top_a),(0,0,1))
+        quad((a,-y,top_a),(b,-y,top_b),(b,y,top_b),(a,y,top_a),(0,0,1),turf=True)
         quad((a,-y,low_a),(a,y,low_a),(b,y,low_b),(b,-y,low_b),(0,0,-1))
         for sign in (-1,1):
             edge=sign*y
@@ -68,7 +68,7 @@ def bridge_mesh(length, width, rise, bank_a, bank_b, base):
         for side in (-1,1):
             e=side*y;i=side*(y-wall)
             quad((x,i,z),(x,e,z),(x,e,z+45),(x,i,z+45),(sign,0,0))
-    return {"vertices_cm":verts,"normals":normals,"uv":uv,"triangles":faces}
+    return {"vertices_cm":verts,"normals":normals,"uv":uv,"triangles":faces+deck_faces,"deck_triangle_count":len(deck_faces),"stone_index_count":len(faces)}
 
 
 def build_bridge(config, geo, terrain_height):

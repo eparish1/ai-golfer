@@ -32,11 +32,15 @@ def main():
     for label, slug in ASSETS.items():
         files = json.loads(request(API + slug, 2 * 1024 * 1024))
         for kind, key in [("diff", "diff"), ("normal", "nor_gl"), ("rough", "rough")]:
-            entry = files[key]["2k"]["jpg"]
+            variants = files.get(key, {}).get("2k", {})
+            ext = next((ext for ext in ("jpg", "png") if ext in variants), None)
+            if ext is None:
+                raise ValueError(f"No 2k JPG or PNG for {slug}/{key}; inspect {API + slug}")
+            entry = variants[ext]
             data = request(entry["url"], LIMIT)
             if entry.get("md5") and hashlib.md5(data).hexdigest() != entry["md5"]:
                 raise ValueError("Checksum mismatch for " + slug + " " + key)
-            name = f"{label}_{kind}.jpg"
+            name = f"{label}_{kind}.{ext}"
             (a.output_dir / name).write_bytes(data)
             manifest["files"][name] = {"asset": slug, "url": entry["url"],
                                         "sha256": hashlib.sha256(data).hexdigest()}

@@ -1,0 +1,21 @@
+# AI Golfer
+
+A Mac-first 3D golf game with real-world, data-driven courses. The long-term goal is to combine engaging golf gameplay with physically realistic shots and optional launch-monitor integration.
+
+## Current status
+
+Planning only. No runnable game has been implemented yet.
+
+## First objective
+
+Build a walkable 3D recreation of a real golf course using LiDAR terrain, with Augusta National as the initial target subject to data availability and rights. Establish the 12th hole as the visual benchmark before extending detail across the full course.
+
+The first release focuses on terrain, first-person exploration, realistic golf-course surfaces, vegetation, water and lighting. Golf physics and launch monitors come later.
+
+## Development
+
+See the [project plan](docs/PROJECT_PLAN.md) for architecture, milestones, acceptance criteria, data provenance and the immediate backlog.
+
+Proposed stack: Godot 4, Terrain3D and Python geospatial tooling; target native Apple Silicon execution. These choices will be validated during the bootstrap milestone.
+
+This is an independent project, not affiliated with or endorsed by Augusta National Golf Club or any golf equipment or software vendor.

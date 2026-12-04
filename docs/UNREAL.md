@@ -19,6 +19,24 @@ The prepare script consumes existing data/hole12/{course.json,surface.png,scener
 
 Allow Unreal to build the game module if prompted. Alternatively use the engine's Mac Build.sh with target AIGolferEditor Mac Development and -Project=absolute/path/unreal/AIGolfer.uproject. First build/shader compilation can be expensive.
 
+## Command-line generation and play (experimental)
+
+After installing UE 5.7 and Xcode, use the new Mac launcher from the repository root:
+
+```sh
+source .venv/bin/activate
+bash scripts/run-unreal-hole12.sh generate
+bash scripts/run-unreal-hole12.sh play
+```
+
+The generate command exports and validates the cached course bundle, builds AIGolferEditor locally, starts Unreal with ExecutePythonScript, creates a non-partitioned map at /Game/Maps/Hole12, optionally imports assets described by data/vegetation/assets.json, and saves the generated map and its assets. It refuses to overwrite an existing Hole12 map. Run this from a fresh editor session; the new-level operation closes the initial level without saving it. If generation fails after creation of the empty map, inspect the editor log and the partial map before manually removing or renaming it. No user assets are deleted automatically.
+
+Use UE_ROOT to override the default installation /Users/Shared/Epic Games/UE_5.7. UNREAL_SKIP_BUILD=1 skips the local compiler invocation if the native modules are already up to date. Use the build mode for a compile-only check, editor mode to edit the project, and play mode to launch the saved map without the editor interface. The generated map is not a packaged standalone distribution.
+
+Controls: WASD and mouse; Shift sprint; F toggle fly; Space/left Ctrl ascend/descend; R reset to tee; F12 capture a screenshot to the project's Saved/Screenshots directory. Unreal's console commands stat fps and stat unit help compare frame rate, game, render and GPU times.
+
+The offline preflight verifies the R16 and PNG heightfields agree, checks landscape scales, packed mask shapes and values, and validates the tee, tree and water payloads. It does not prove a correct Unreal import or shader compilation. The asset importer now checks actual rendered triangle counts and warns about pine assets with fewer than three LODs.
+
 ## Automated first scene (experimental)
 
 After updating the branch, rerun the prepare script to generate the new raw heightfield and full-resolution surface map. Rebuild the editor module when prompted. In Unreal, create a new **Empty Level** (not Open World or World Partition), with no existing landscape or PlayerStart. Use Tools > Execute Python Script and select:

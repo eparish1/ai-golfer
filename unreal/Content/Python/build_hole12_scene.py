@@ -285,6 +285,48 @@ def bridge_material():
     return mat
 
 
+def bridge_deck_material():
+    override=os.environ.get("AIGOLFER_BRIDGE_DECK_MATERIAL")
+    if override:
+        mat=unreal.EditorAssetLibrary.load_asset(override)
+        if not isinstance(mat,unreal.MaterialInterface):
+            raise RuntimeError("Invalid bridge deck material override")
+        return mat
+    name="M_HoganTurfDeck"
+    target=ASSET_ROOT+"/"+name
+    if unreal.EditorAssetLibrary.does_asset_exist(target):
+        return unreal.EditorAssetLibrary.load_asset(target)
+    mat=assets.create_asset(name,ASSET_ROOT,unreal.Material,unreal.MaterialFactoryNew())
+    if not mat:
+        raise RuntimeError("Cannot create bridge turf material")
+    folder=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
+    def connect(obj,output,prop):
+        if not mel.connect_material_property(obj,output,prop):
+            raise RuntimeError("Bridge turf material connection failed")
+    for suffix,kind,prop,default in (
+        ("diff","color",unreal.MaterialProperty.MP_BASE_COLOR,(.07,.15,.035)),
+        ("normal","normal",unreal.MaterialProperty.MP_NORMAL,(0,0,1)),
+        ("rough","mask",unreal.MaterialProperty.MP_ROUGHNESS,.86)):
+        f=next((folder/("grass_"+suffix+ext) for ext in (".jpg",".png") if (folder/("grass_"+suffix+ext)).is_file()),None)
+        if f:
+            tex=import_texture(f,"T_Deck_"+suffix,kind)
+            obj=mel.create_material_expression(mat,unreal.MaterialExpressionTextureSample)
+            obj.set_editor_property("texture",tex)
+            obj.set_editor_property("sampler_type",{"color":unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
+                "normal":unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,"mask":unreal.MaterialSamplerType.SAMPLERTYPE_MASKS}[kind])
+            connect(obj,"R" if kind=="mask" else "RGB",prop)
+        elif isinstance(default,tuple):
+            obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant3Vector)
+            obj.set_editor_property("constant",unreal.LinearColor(*default,1))
+            connect(obj,"",prop)
+        else:
+            obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant)
+            obj.set_editor_property("r",default)
+            connect(obj,"",prop)
+    mel.recompile_material(mat)
+    return mat
+
+
 def place_bridge(landscape):
     if not m.get("bridge"):
         unreal.log_warning("No verified bridge coordinates; Hogan Bridge omitted")
@@ -294,6 +336,9 @@ def place_bridge(landscape):
     origin_z=landscape.get_actor_location().z
     x,y,z=data["center_cm"]
     material=bridge_material()
+    deck=bridge_deck_material()
+    if not data.get("stone_index_count"):
+        raise RuntimeError("Regenerate course assets for the separate bridge deck geometry")
     actor=actors.spawn_actor_from_class(unreal.GolfBridge,
         unreal.Vector(center.x+x,center.y+y,origin_z+z),
         unreal.Rotator(roll=0,pitch=0,yaw=data["yaw_deg"]))
@@ -302,7 +347,7 @@ def place_bridge(landscape):
     actor.set_actor_label("AI Golfer - Hogan Bridge")
     if not actor.build_bridge([unreal.Vector(*v) for v in data["vertices_cm"]],
         data["triangles"],[unreal.Vector(*v) for v in data["normals"]],
-        [unreal.Vector2D(*v) for v in data["uv"]],material):
+        [unreal.Vector2D(*v) for v in data["uv"]],material,int(data["stone_index_count"]),deck):
         actors.destroy_actor(actor)
         raise RuntimeError("Invalid exported bridge mesh")
     unreal.log("Hogan Bridge approximation placed; verify deck meets banks and collision")

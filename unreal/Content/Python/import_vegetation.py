@@ -7,14 +7,23 @@ No network access, purchases, or automatic replacement of existing content.
 import hashlib
 import json
 import os
+import runpy
 from pathlib import Path
 import unreal
 
 ROOT=Path(unreal.Paths.project_dir()).resolve().parent
 path=Path(os.environ.get("AIGOLFER_VEGETATION_MANIFEST",str(ROOT/"data/vegetation/assets.json")))
-manifest=json.loads(path.read_text())
+fallback=ROOT/"data/vegetation/assets.generated.json"
+manifest=json.loads(path.read_text()) if path.is_file() else {"schema_version":1,"assets":[]}
 if manifest.get("schema_version")!=1:
     raise RuntimeError("Unsupported vegetation manifest")
+entries=[(entry,path.parent) for entry in manifest["assets"]]
+if fallback.is_file() and os.environ.get("AIGOLFER_SKIP_GENERATED_TURF")!="1":
+    generated=json.loads(fallback.read_text())
+    if generated.get("schema_version")!=1:
+        raise RuntimeError("Unsupported generated vegetation manifest")
+    authored={entry["role"] for entry,_ in entries}
+    entries.extend((entry,fallback.parent) for entry in generated["assets"] if entry["role"] not in authored)
 roles={"pine":"AIGOLFER_TREE_MESH","rough":"AIGOLFER_ROUGH_GRASS_MESH",
        "fairway":"AIGOLFER_FAIRWAY_GRASS_MESH",
        "broadleaf":"AIGOLFER_BROADLEAF_MESH",
@@ -27,7 +36,7 @@ if not hasattr(unreal,"GolfLandscapeLibrary"):
     raise RuntimeError("Rebuild the editor module before importing vegetation")
 seen=set()
 configured={}
-for entry in manifest["assets"]:
+for entry,source_root in entries:
     role=entry["role"]
     if role not in roles or role in seen:
         raise RuntimeError("Invalid or duplicate vegetation role: "+role)
@@ -47,14 +56,17 @@ for entry in manifest["assets"]:
         continue
     if not all(entry.get(k) for k in ("file","sha256")):
         raise RuntimeError("Missing source file/hash: "+role)
-    source=(path.parent/entry["file"]).resolve()
-    if not source.is_relative_to(path.parent.resolve()) or source.suffix.lower() not in (".glb",".fbx"):
+    source=(source_root/entry["file"]).resolve()
+    if not source.is_relative_to(source_root.resolve()) or source.suffix.lower() not in (".glb",".fbx"):
         raise RuntimeError("Use a local GLB/FBX beneath the manifest directory")
     if not source.is_file() or source.stat().st_size>250*1024*1024:
         raise RuntimeError("Missing or oversized optimized asset: "+str(source))
     if hashlib.sha256(source.read_bytes()).hexdigest().lower()!=entry["sha256"].lower():
         raise RuntimeError("Asset hash mismatch: "+str(source))
-    dest="/Game/AIGolfer/Vegetation/"+role
+    generated=bool(entry.get("generated_turf"))
+    if generated and role not in ("rough","fairway"):
+        raise RuntimeError("Generated turf must be a grass role")
+    dest="/Game/AIGolfer/Vegetation/"+("Generated/"+role if generated else role)
     mesh_path=entry.get("mesh_asset_path")
     if mesh_path and not mesh_path.startswith(dest+"/"):
         raise RuntimeError("Mesh asset path must be in "+dest)
@@ -84,6 +96,11 @@ for entry in manifest["assets"]:
     if role in ("pine","broadleaf") and lod_count<3:
         unreal.log_warning("Pine mesh has fewer than three LODs; configure reduction or authored LODs before performance testing")
     unreal.log(f"{role}: {triangles} triangles at LOD0, {lod_count} LODs")
+    if generated:
+        if not existing:
+            module=runpy.run_path(str(Path(__file__).with_name("build_turf_material.py")))
+            mesh.set_material(0,module["turf_material"]())
+        os.environ["AIGOLFER_GENERATED_"+role.upper()]="1"
     # Save only after explicit user action in editor.
     configured[roles[role]]=mesh.get_path_name().split(".")[0]
 for key,value in configured.items():

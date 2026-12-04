@@ -113,7 +113,7 @@ def material():
                 signature.update(path.read_bytes())
     for key in ("ROUGH_GRASS_TYPE","FAIRWAY_GRASS_TYPE","ROUGH_GRASS_MESH","FAIRWAY_GRASS_MESH","GENERATED_ROUGH","GENERATED_FAIRWAY"):
         signature.update((key+"="+os.environ.get("AIGOLFER_"+key,"")).encode())
-    name = "M_GolfGround_V4_"+signature.hexdigest()[:12]
+    name = "M_GolfGround_V5_"+signature.hexdigest()[:12]
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
@@ -135,7 +135,7 @@ def material():
         return obj
     def link(a,b,pin,output=""):
         if not mel.connect_material_expressions(a,output,b,pin):
-            raise RuntimeError("Material expression connection failed: " + pin)
+            raise RuntimeError(f"Material expression connection failed: {a.get_class().get_name()} output {output!r} -> {b.get_class().get_name()} input {pin!r}")
     def const(x):
         return node(unreal.MaterialExpressionConstant, r=x)
     def vec2(x,y):
@@ -164,7 +164,7 @@ def material():
             raise RuntimeError("Material property connection failed")
     world=node(unreal.MaterialExpressionWorldPosition)
     xy=node(unreal.MaterialExpressionComponentMask,r=True,g=True,b=False,a=False)
-    link(world,xy,"Input")
+    link(world,xy,"")
     width,depth=m["surface_extent_cm"]
     uv=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionDivide,xy,vec2(width,depth)),vec2(.5,.5))
     palette=sample(import_texture(DATA/m["surface_texture"],"T_Surface",clamp=True),uv,"color")
@@ -203,9 +203,9 @@ def material():
         base=op(unreal.MaterialExpressionMultiply,palette,factor)
     # Subtle mowing stripes on fairways; green has weaker contrast and less normal relief.
     axis=node(unreal.MaterialExpressionComponentMask,r=False,g=True,b=False,a=False)
-    link(xy,axis,"Input")
+    link(xy,axis,"")
     stripe=node(unreal.MaterialExpressionSine,period=1.0)
-    link(op(unreal.MaterialExpressionDivide,axis,const(450.0)),stripe,"Input")
+    link(op(unreal.MaterialExpressionDivide,axis,const(450.0)),stripe,"")
     base=op(unreal.MaterialExpressionMultiply,base,op(unreal.MaterialExpressionAdd,const(1.0),
         op(unreal.MaterialExpressionMultiply,op(unreal.MaterialExpressionMultiply,stripe,const(.045)),fairway)))
     base=lerp(base,sand_color,sand)
@@ -216,7 +216,7 @@ def material():
     link(xy,macro,"A")
     link(vec2(.00063,.00041),macro,"B")
     slow=node(unreal.MaterialExpressionSine,period=1.0)
-    link(macro,slow,"Input")
+    link(macro,slow,"")
     macro_factor=op(unreal.MaterialExpressionAdd,const(1.0),op(unreal.MaterialExpressionMultiply,slow,const(.035)))
     base=op(unreal.MaterialExpressionMultiply,base,macro_factor)
     # Collar stays greener and smoother than adjacent rough; the wet bank

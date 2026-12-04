@@ -19,4 +19,10 @@ args=(--course "$detail/course.json" --surface "$detail/surface.png" --scenery "
 if [[ -n "${UNREAL_WATER_LEVELS:-}" ]]; then
   args+=(--water-levels "$UNREAL_WATER_LEVELS")
 fi
+if [[ "${UNREAL_ART_DIRECTION:-1}" == "1" ]]; then
+  args+=(--art-direction)
+fi
+if [[ -n "${UNREAL_BUNKER_DEPTH:-}" ]]; then
+  args+=(--bunker-depth "$UNREAL_BUNKER_DEPTH")
+fi
 exec "$python_bin" course-tools/export_unreal.py "${args[@]}"

@@ -28,9 +28,11 @@ def bridge_mesh(length, width, rise, bank_a, bank_b, base):
         start=len(verts)
         verts.extend(points.tolist())
         normals.extend([n.tolist()]*4)
-        u=(points[1]-points[0]);u/=np.linalg.norm(u)
-        v=np.cross(n,u)
-        uv.extend([[float(np.dot(t-points[0],u)/200),float(np.dot(t-points[0],v)/200)] for t in points])
+        # Global planar projection across adjacent segments, at the 1.5 m
+        # photographed masonry tile scale; no per-segment texture reset.
+        axis=int(np.argmax(np.abs(n)))
+        axes={0:(1,2),1:(0,2),2:(0,1)}[axis]
+        uv.extend([[float(t[axes[0]]/150),float(t[axes[1]]/150)] for t in points])
         faces.extend([start,start+2,start+1,start,start+3,start+2])
     def deck(x):
         t=x/length+.5

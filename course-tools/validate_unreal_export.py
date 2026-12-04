@@ -1,0 +1,73 @@
+"""Offline validation of a generated Unreal landscape bundle."""
+import argparse
+import json
+import math
+from pathlib import Path
+import numpy as np
+import rasterio
+
+
+def validate(path):
+    path=Path(path)
+    m=json.loads(path.read_text())
+    root=path.parent
+    def require(condition,message):
+        if not condition:
+            raise ValueError(message)
+    def file(key):
+        name=m.get(key)
+        require(isinstance(name,str) and Path(name).name==name,"Invalid path: "+key)
+        p=root/name
+        require(p.is_file(),"Missing "+str(p))
+        return p
+    require(m.get("schema_version")==1,"Unsupported manifest schema")
+    n=m["size"]
+    require(n in (253,505,1009,2017),"Unsupported landscape size")
+    scale=np.asarray(m["scale"],dtype=float)
+    extent=np.asarray(m["extent_cm"],dtype=float)
+    require(scale.shape==(3,) and np.isfinite(scale).all() and np.all(scale>0),"Invalid scale")
+    require(extent.shape==(2,) and np.allclose(extent,scale[:2]*(n-1)),"Landscape scale/extent mismatch")
+    raw=file("heightmap_raw")
+    require(raw.stat().st_size==2*n*n,"Incorrect R16 file size")
+    with rasterio.open(file("heightmap")) as ds:
+        require(ds.count==1 and ds.shape==(n,n) and ds.dtypes[0]=="uint16","Invalid height PNG format")
+        h=ds.read(1)
+    require(np.array_equal(h,np.fromfile(raw,dtype="<u2").reshape(n,n)),"Height PNG and R16 disagree")
+    with rasterio.open(file("surface_texture")) as ds:
+        require(ds.count==3 and ds.dtypes[0]=="uint8","Invalid surface texture")
+        shape=ds.shape
+    for name in ("mask_non_turf.png","mask_turf.png"):
+        require(name in m["material_masks"],"Missing material mask "+name)
+        with rasterio.open(root/name) as ds:
+            require(ds.count==3 and ds.shape==shape and ds.dtypes[0]=="uint8","Invalid mask shape or format")
+            require(np.isin(ds.read(),[0,255]).all(),"Nonbinary material mask")
+    start=m["player_start"]
+    def location(v):
+        v=np.asarray(v,dtype=float)
+        return v.shape==(3,) and np.isfinite(v).all() and np.all(np.abs(v[:2])<=extent/2+.01)
+    require(location(start["location_cm"]) and math.isfinite(start["yaw_deg"]),"Invalid tee position")
+    trees=json.loads(file("trees").read_text())
+    require(len(trees)<=10000,"Too many trees")
+    for t in trees:
+        require(location(t["location_cm"]) and 100<=t["height_cm"]<=5000,"Invalid tree placement")
+    water=json.loads(file("water").read_text())
+    require(water["schema_version"]==1,"Invalid water schema")
+    seen=set()
+    for b in water["bodies"]:
+        require(b["id"] not in seen,"Duplicate water body")
+        seen.add(b["id"])
+        v=np.asarray(b["vertices_cm"],dtype=float)
+        t=np.asarray(b["triangles"])
+        require(v.ndim==2 and v.shape[1]==3 and 0<len(v)<=810000,"Invalid water vertices")
+        require(np.isfinite(v).all() and np.all(np.abs(v[:,:2])<=extent/2+.01),"Water outside terrain")
+        require(np.allclose(v[:,2],b["level_cm"],rtol=0,atol=.001),"Nonplanar water body")
+        require(t.ndim==1 and 0<len(t)<=1200000 and len(t)%3==0 and t.dtype.kind in "iu","Invalid water indices")
+        require(t.min()>=0 and t.max()<len(v),"Water index out of range")
+    return {"size":n,"terrain_extent_m":(extent/100).tolist(),"trees":len(trees),"water_bodies":len(seen)}
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("manifest",type=Path)
+    a=p.parse_args()
+    print(json.dumps(validate(a.manifest),indent=2))

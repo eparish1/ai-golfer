@@ -150,6 +150,24 @@ The first command attempts the named OSM way directly and falls back to a bounde
 
 The bridge deck height follows the terrain sampled at the two endpoints, rather than imposing an assumed absolute elevation. Inspect both approaches for steps and check that the arches are not buried by the coarse DEM or water. Preflight checks the mesh indices, material split and upward-facing deck normals. The generated reference cameras, when available, provide repeatable views for scene comparison.
 
+## Add Hogan Bridge to an existing map (no landscape rebuild)
+
+Use the same landscape manifest and R16 file used to create the existing Hole12. The bridge-only exporter reads their quantized elevations, records both hashes, and writes a separate bridge-install.json. It does not modify terrain, water or vegetation files.
+
+```bash
+source .venv/bin/activate
+if [[ ! -f data/hole12/bridge-config.json ]]; then
+  python course-tools/fetch_hogan_bridge.py
+fi
+python course-tools/fetch_materials.py --stone
+python course-tools/export_hogan_bridge.py
+mkdir -p failed_maps
+cp unreal/Content/Maps/Hole12.umap "failed_maps/Hole12-before-bridge-$(date +%Y%m%d-%H%M%S).umap"
+UNREAL_SKIP_BUILD=1 bash scripts/run-unreal-hole12.sh editor -nosound -ExecutePythonScript="$PWD/unreal/Content/Python/install_hogan_bridge.py"
+```
+
+Close the game/editor before installation. The installer verifies export hashes, landscape bounds and scale, refuses duplicate bridges, and saves the new actor and materials. Expected completion: AI Golfer: Hogan Bridge installed and saved /Game/Maps/Hole12. If the named OSM way cannot be resolved, obtain verified endpoints rather than guessing. The hashes identify the exported source files, not any terrain edits made afterward inside the editor. Visually verify the position, approach slopes, arch clearance and collision. This workflow has not yet been executed inside Unreal.
+
 ## Visual refinement and repeatable daylight
 
 The latest exporter creates mask_detail.png at surface-raster resolution: red is an estimated wet-bank falloff within 2.5 m of mapped water, green is a putting-green collar within 2 m, blue is a bunker-edge transition within 1.5 m. The masks are visual weights only. They do not move actual mapped boundaries, change water geometry, or carve terrain. The V3 landscape material uses these weights for localized color, roughness and fine normal detail, suppresses longer rough grass near collars and bunker edges, and adds restrained large-scale color variation. The collar appearance is an estimate rather than a mapped mowing boundary.

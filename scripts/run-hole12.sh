@@ -29,11 +29,14 @@ if [[ ! -f "$detail/surface.png" || ! -f "$detail/scenery.json" ]]; then
   fi
   "$python_bin" course-tools/build_osm_scenery.py --course "$detail/course.json" --output-dir "$detail" --osm-json "$full/osm-source.json"
 fi
-if [[ ! -f "$materials/manifest.json" ]]; then
-  "$python_bin" course-tools/fetch_materials.py --output-dir "$materials"
-fi
 asset_args=(--grass)
+if [[ "${HOLE12_SKIP_MATERIALS:-0}" != "1" ]]; then
+  if [[ ! -f "$materials/manifest.json" ]]; then
+    "$python_bin" course-tools/fetch_materials.py --output-dir "$materials"
+  fi
+  asset_args+=(--materials "$materials")
+fi
 if [[ -n "${TREE_MODEL:-}" ]]; then
   asset_args+=(--tree-model "$TREE_MODEL")
 fi
-exec "$root/scripts/run-game.sh" "$@" -- --course "$detail/course.json" --surface-map "$detail/surface.png" --scenery "$detail/scenery.json" --viewpoint "$detail/viewpoint.json" --materials "$materials" "${asset_args[@]}"
+exec "$root/scripts/run-game.sh" "$@" -- --course "$detail/course.json" --surface-map "$detail/surface.png" --scenery "$detail/scenery.json" --viewpoint "$detail/viewpoint.json" "${asset_args[@]}"

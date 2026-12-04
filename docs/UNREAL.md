@@ -19,7 +19,26 @@ The prepare script consumes existing data/hole12/{course.json,surface.png,scener
 
 Allow Unreal to build the game module if prompted. Alternatively use the engine's Mac Build.sh with target AIGolferEditor Mac Development and -Project=absolute/path/unreal/AIGolfer.uproject. First build/shader compilation can be expensive.
 
-## First landscape import (manual)
+## Automated first scene (experimental)
+
+After updating the branch, rerun the prepare script to generate the new raw heightfield and full-resolution surface map. Rebuild the editor module when prompted. In Unreal, create a new **Empty Level** (not Open World or World Partition), with no existing landscape or PlayerStart. Use Tools > Execute Python Script and select:
+
+```
+unreal/Content/Python/build_hole12_scene.py
+```
+
+This calls an editor-only C++ bridge to import the native Landscape at the exact scale and centered XY origin. The Python helper creates the geospatial surface material, adds optional locally cached grass color detail, places the mapped tee and outdoor lighting, and optionally places trees. Inspect the result and save the map and generated assets manually; the script does not overwrite existing landscapes, maps or artist-edited materials. Its material uses absolute world XY coordinates, so do not translate or rotate the automated Landscape. The material is an initial mapped-color benchmark, not yet a complete class-specific PBR landscape material. Exported paint weightmaps remain available for the native Landscape layer workflow below.
+
+For trees, import a properly licensed game-ready static mesh with LODs into Unreal. In the Output Log Python console, set the asset path (replace the example with your actual asset):
+
+```python
+import os
+os.environ["AIGOLFER_TREE_MESH"] = "/Game/Trees/SM_Pine"
+```
+
+Set it before running the scene build, or select the created Landscape and execute `unreal/Content/Python/place_hole12_trees.py` afterward. The C++ module creates a native hierarchical instanced static mesh component with height normalization, deterministic rotation and distance culling. No tree model is bundled; the instances have no collision yet. Tree position and height remain approximate. The optional local grass photo is not a substitute for real grass geometry or per-surface materials. If the C++ bridge fails to compile or import, use the manual heightmap workflow below.
+
+## First landscape import (manual fallback)
 
 A saved Unreal map and binary asset pack do not exist yet. Use a new non-World-Partition **Empty Level**, not the default Open World map. Remove any existing PlayerStart.
 
@@ -35,7 +54,7 @@ See official Landscape import instructions: https://dev.epicgames.com/documentat
 
 ## Assets and rendering
 
-The exporter writes 16-bit grayscale height.png, 8-bit layer_*.png files (one exclusive mask per surface type), a placement manifest with scales, and trees.json in centered Unreal centimeters. The initial 505 x 505 grid resamples the cached data; UNREAL_LANDSCAPE_SIZE=1009 selects 1009 x 1009. Resampling cannot restore missing elevation detail. The original grid's pixel-center endpoints are preserved. Height decoding is (encoded-32768)*ZScale/128 centimeters.
+The exporter writes raw little-endian height.r16, 16-bit grayscale height.png, 8-bit layer_*.png files (one exclusive mask per surface type), a placement manifest with scales, and trees.json in centered Unreal centimeters. The initial 505 x 505 grid resamples the cached data; UNREAL_LANDSCAPE_SIZE=1009 selects 1009 x 1009. Resampling cannot restore missing elevation detail. The original grid's pixel-center endpoints are preserved. Height decoding is (encoded-32768)*ZScale/128 centimeters.
 
 Next create a Landscape material with named weight-blended layers corresponding to the masks, import each weightmap, and use licensed PBR turf/sand/forest floor assets. Place trees with native foliage or PCG using trees.json; model heights and procedural locations are estimates. Water plugin is enabled but Rae's Creek geometry/material is not built. PCG and Water are enabled for development, not yet configured. Lumen software GI/reflections and TSR are initial renderer settings; virtual shadow maps are disabled initially for Mac compatibility. Do not assume Nanite/Windows feature parity or a target frame rate.
 

@@ -39,3 +39,16 @@ python course-tools/make_fixture.py /tmp/ai-golfer-course.json
 ```
 
 The end-to-end fixture checks an asymmetric known slope so axis orientation and height are not accidentally reversed.
+
+## Augusta-area coarse build
+
+The USGS dynamic 3DEP elevation service exposes a direct floating-point GeoTIFF export. The prototype requests a 2.6 km square centered near the course, at 5 m output spacing (520 × 520 samples). This is an approximate extent, not a verified course boundary. The multi-resolution service does not establish underlying LiDAR resolution or acquisition date.
+
+```sh
+python course-tools/build_augusta.py
+./scripts/run-game.sh -- --course "$PWD/data/augusta/course.json"
+```
+
+Install the course-tools requirements first. The build checks the raster bounds, CRS, pixel spacing, nodata and elevation range and writes a provenance file with request URL and checksums. Source vertical datum and resolution remain unverified. The separate Augusta terrain build workflow attempts the download, publishes a short-lived generated terrain artifact and runs a Godot collision/spawn smoke test. No imagery or mapped holes are included.
+
+Source: https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer

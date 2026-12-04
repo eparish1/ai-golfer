@@ -26,7 +26,7 @@ ALandscape* UGolfLandscapeLibrary::ImportHeightfield(const FString& RawPath,
         UE_LOG(LogTemp, Error, TEXT("AI Golfer: use an empty, non-World-Partition editor level"));
         return nullptr;
     }
-    for (TActorIterator<ALandscapeProxy> It(World); It; ++It)
+    if (TActorIterator<ALandscapeProxy> It(World); It)
     {
         UE_LOG(LogTemp, Error, TEXT("AI Golfer: level already contains a landscape"));
         return nullptr;

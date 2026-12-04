@@ -9,6 +9,7 @@
 #include "ScopedTransaction.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 
 ALandscape* UGolfLandscapeLibrary::ImportHeightfield(const FString& RawPath,
     int32 Size, FVector Scale, UMaterialInterface* Material)
@@ -106,4 +107,11 @@ AActor* UGolfLandscapeLibrary::PlaceTrees(UStaticMesh* Mesh, const TArray<FVecto
     Instances->AddInstances(Transforms, false, true, true);
     Actor->MarkPackageDirty();
     return Actor;
+}
+
+int32 UGolfLandscapeLibrary::CountMeshTriangles(UStaticMesh* Mesh, int32 LODIndex)
+{
+    if (!Mesh || !Mesh->GetRenderData() || !Mesh->GetRenderData()->LODResources.IsValidIndex(LODIndex))
+        return -1;
+    return Mesh->GetRenderData()->LODResources[LODIndex].GetNumTriangles();
 }

@@ -5,6 +5,7 @@ optionally binds local PBR textures, and instances user-imported tree meshes.
 No saves of the level, no deletion of existing actors, no external downloads.
 """
 import json
+import hashlib
 import os
 from pathlib import Path
 import runpy
@@ -29,6 +30,10 @@ if not hasattr(unreal, "GolfLandscapeLibrary"):
 
 
 def import_texture(path, name, kind="color", clamp=False):
+    if not path.is_file():
+        raise RuntimeError("Missing texture "+str(path))
+    digest=hashlib.sha256(path.read_bytes()+f"{kind}:{clamp}".encode()).hexdigest()[:12]
+    name=name+"_"+digest
     target = ASSET_ROOT + "/" + name
     existing = unreal.EditorAssetLibrary.load_asset(target) if unreal.EditorAssetLibrary.does_asset_exist(target) else None
     if existing:
@@ -71,7 +76,8 @@ def grass_type(label, mesh_key, density, cull_start, cull_end):
     mesh=unreal.EditorAssetLibrary.load_asset(mesh_path)
     if not isinstance(mesh,unreal.StaticMesh):
         raise RuntimeError(mesh_key+" must identify an imported Static Mesh")
-    name="GT_"+label+("_OriginalV1" if os.environ.get("AIGOLFER_GENERATED_"+label.upper())=="1" else "")
+    signature=hashlib.sha256(f"{mesh_path}:{density}:{cull_start}:{cull_end}".encode()).hexdigest()[:12]
+    name="GT_"+label+"_"+signature
     target=ASSET_ROOT+"/"+name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         return unreal.EditorAssetLibrary.load_asset(target)
@@ -93,7 +99,21 @@ def grass_type(label, mesh_key, density, cull_start, cull_end):
 
 
 def material():
-    name = "M_GolfGround_V3"
+    # Version the generated graph by input textures and vegetation settings.
+    # Artist-owned assets remain unchanged; a new export gets a new material.
+    signature=hashlib.sha256(json.dumps(m["surface_extent_cm"]).encode())
+    for filename in (m["surface_texture"],"mask_non_turf.png","mask_turf.png","mask_detail.png"):
+        signature.update((DATA/filename).read_bytes())
+    source=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
+    for label in ("grass","sand","woodland"):
+        for suffix in ("diff","normal","rough"):
+            path=next((source/(label+"_"+suffix+ext) for ext in (".jpg",".png") if (source/(label+"_"+suffix+ext)).is_file()),None)
+            if path:
+                signature.update(path.name.encode())
+                signature.update(path.read_bytes())
+    for key in ("ROUGH_GRASS_TYPE","FAIRWAY_GRASS_TYPE","ROUGH_GRASS_MESH","FAIRWAY_GRASS_MESH","GENERATED_ROUGH","GENERATED_FAIRWAY"):
+        signature.update((key+"="+os.environ.get("AIGOLFER_"+key,"")).encode())
+    name = "M_GolfGround_V4_"+signature.hexdigest()[:12]
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
@@ -307,48 +327,6 @@ def bridge_material(deck=False):
     return mat
 
 
-def bridge_deck_material():
-    override=os.environ.get("AIGOLFER_BRIDGE_DECK_MATERIAL")
-    if override:
-        mat=unreal.EditorAssetLibrary.load_asset(override)
-        if not isinstance(mat,unreal.MaterialInterface):
-            raise RuntimeError("Invalid bridge deck material override")
-        return mat
-    name="M_HoganTurfDeck"
-    target=ASSET_ROOT+"/"+name
-    if unreal.EditorAssetLibrary.does_asset_exist(target):
-        return unreal.EditorAssetLibrary.load_asset(target)
-    mat=assets.create_asset(name,ASSET_ROOT,unreal.Material,unreal.MaterialFactoryNew())
-    if not mat:
-        raise RuntimeError("Cannot create bridge turf material")
-    folder=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
-    def connect(obj,output,prop):
-        if not mel.connect_material_property(obj,output,prop):
-            raise RuntimeError("Bridge turf material connection failed")
-    for suffix,kind,prop,default in (
-        ("diff","color",unreal.MaterialProperty.MP_BASE_COLOR,(.07,.15,.035)),
-        ("normal","normal",unreal.MaterialProperty.MP_NORMAL,(0,0,1)),
-        ("rough","mask",unreal.MaterialProperty.MP_ROUGHNESS,.86)):
-        f=next((folder/("grass_"+suffix+ext) for ext in (".jpg",".png") if (folder/("grass_"+suffix+ext)).is_file()),None)
-        if f:
-            tex=import_texture(f,"T_Deck_"+suffix,kind)
-            obj=mel.create_material_expression(mat,unreal.MaterialExpressionTextureSample)
-            obj.set_editor_property("texture",tex)
-            obj.set_editor_property("sampler_type",{"color":unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
-                "normal":unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,"mask":unreal.MaterialSamplerType.SAMPLERTYPE_MASKS}[kind])
-            connect(obj,"R" if kind=="mask" else "RGB",prop)
-        elif isinstance(default,tuple):
-            obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant3Vector)
-            obj.set_editor_property("constant",unreal.LinearColor(*default,1))
-            connect(obj,"",prop)
-        else:
-            obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant)
-            obj.set_editor_property("r",default)
-            connect(obj,"",prop)
-    mel.recompile_material(mat)
-    return mat
-
-
 def place_bridge(landscape):
     if not m.get("bridge"):
         unreal.log_warning("No verified bridge coordinates; Hogan Bridge omitted")
@@ -358,7 +336,7 @@ def place_bridge(landscape):
     origin_z=landscape.get_actor_location().z
     x,y,z=data["center_cm"]
     material=bridge_material()
-    deck=bridge_deck_material()
+    deck=bridge_material(deck=True)
     if not data.get("stone_index_count"):
         raise RuntimeError("Regenerate course assets for the separate bridge deck geometry")
     actor=actors.spawn_actor_from_class(unreal.GolfBridge,

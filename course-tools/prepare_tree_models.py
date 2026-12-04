@@ -2,8 +2,11 @@
 import hashlib
 import json
 from pathlib import Path
-import sys
+import os
+import random
+import struct
 import bpy
+import bmesh
 
 ASSETS={"pine":"pine_tree_01","broadleaf":"tree_small_02"}
 ROOT=Path.cwd()/ "data/vegetation"
@@ -12,6 +15,82 @@ BUDGET=24000
 def count(obj):
     obj.data.calc_loop_triangles()
     return len(obj.data.loop_triangles)
+
+def collapse(obj,target,max_passes=3):
+    """Decimate against measured triangle counts, not Blender's requested ratio."""
+    for attempt in range(1,max_passes+1):
+        n=count(obj)
+        if n<=target:
+            break
+        mod=obj.modifiers.new("Triangle budget","DECIMATE")
+        mod.decimate_type="COLLAPSE"
+        mod.use_collapse_triangulate=True
+        mod.ratio=max(1./n,min(.95,target/n*.90))
+        print(f"{obj.name}: collapse pass {attempt}, {n:,} triangles -> target {target:,}",flush=True)
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        reduced=count(obj)
+        print(f"{obj.name}: collapse result {reduced:,} triangles",flush=True)
+        if reduced<=0:
+            raise RuntimeError("Decimation removed all geometry: "+obj.name)
+        if reduced>=n:
+            break
+
+def prune_small_islands(obj,target):
+    """Thin disconnected tiny foliage islands only after mesh collapse stalls.
+
+    Keep connected trunk/branch geometry intact. Deterministic random order
+    distributes thinning instead of stripping one contiguous region.
+    """
+    n=count(obj)
+    if n<=target:
+        return
+    if n>300000:
+        raise RuntimeError("Mesh still too large for bounded island thinning: "+str(n))
+    bm=bmesh.new()
+    try:
+        bm.from_mesh(obj.data)
+        bm.verts.ensure_lookup_table()
+        seen=set()
+        islands=[]
+        for v in bm.verts:
+            if v in seen:
+                continue
+            stack=[v]
+            seen.add(v)
+            component=[]
+            faces=set()
+            while stack:
+                p=stack.pop()
+                component.append(p)
+                faces.update(p.link_faces)
+                for e in p.link_edges:
+                    q=e.other_vert(p)
+                    if q not in seen:
+                        seen.add(q)
+                        stack.append(q)
+            triangles=sum(len(face.verts)-2 for face in faces)
+            # Keep larger connected structures; thin only tiny loose islands.
+            if 0<triangles<=32:
+                islands.append((component,triangles))
+        random.Random(29).shuffle(islands)
+        remove=[]
+        remaining=n
+        for verts,triangles in islands:
+            if remaining<=target:
+                break
+            if remaining-triangles<=0:
+                continue
+            remove.extend(verts)
+            remaining-=triangles
+        if remaining>target:
+            print(f"{obj.name}: small-island thinning cannot reach target; {remaining:,} triangles would remain",flush=True)
+        if remove:
+            bmesh.ops.delete(bm,geom=remove,context="VERTS")
+            bm.to_mesh(obj.data)
+            obj.data.update()
+            print(f"{obj.name}: thinned disconnected small islands: {n:,} -> {count(obj):,} triangles",flush=True)
+    finally:
+        bm.free()
 
 def prepare(role,slug):
     source=ROOT/"source"/role/(slug+".gltf")
@@ -43,10 +122,9 @@ def prepare(role,slug):
         bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
         if before>BUDGET and n>budget:
             print(f"{role}: starting collapse decimation (no planar pass)",flush=True)
-            mod=obj.modifiers.new("Triangle budget","DECIMATE")
-            mod.decimate_type="COLLAPSE"
-            mod.ratio=max(1.0/n,min(1.,budget/n*.95))
-            bpy.ops.object.modifier_apply(modifier=mod.name)
+            collapse(obj,budget)
+            if count(obj)>budget:
+                prune_small_islands(obj,budget)
         reduced=count(obj)
         print(f"{role}: component {index} finished: {reduced:,} triangles",flush=True)
         if reduced==0:
@@ -56,8 +134,8 @@ def prepare(role,slug):
             if mesh.users==0:
                 bpy.data.meshes.remove(mesh)
     total=sum(count(o) for o in meshes)
-    if total>30000:
-        raise RuntimeError(f"{role}: component reduction did not meet 30k budget ({total:,}); use a lower-poly source asset")
+    if total>300000:
+        raise RuntimeError(f"{role}: component reduction left too much geometry ({total:,})")
     print(f"{role}: joining {len(meshes)} reduced components ({total:,} triangles)",flush=True)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in meshes:
@@ -67,6 +145,10 @@ def prepare(role,slug):
         bpy.ops.object.join()
     obj=bpy.context.object
     obj.name=role+"_realistic_v1"
+    if count(obj)>BUDGET:
+        collapse(obj,BUDGET)
+        if count(obj)>BUDGET:
+            prune_small_islands(obj,BUDGET)
     after=count(obj)
     if not 0<after<=30000:
         raise RuntimeError(f"{role}: geometry budget not met ({after})")
@@ -79,6 +161,28 @@ def prepare(role,slug):
     return {"role":role,"file":path.name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
             "source_url":"https://polyhaven.com/a/"+slug,"license":"CC0",
             "asset_revision":"realistic_v1","generate_lods":True,"triangle_count":after}
+
+def glb_triangles(path):
+    """Verify a legacy prepared GLB's indexed triangle primitives."""
+    with path.open("rb") as f:
+        magic,version,length=struct.unpack("<4sII",f.read(12))
+        size,kind=struct.unpack("<I4s",f.read(8))
+        if magic!=b"glTF" or version!=2 or length!=path.stat().st_size or kind!=b"JSON" or size>16*1024*1024 or size>length-20:
+            raise ValueError("Invalid GLB header")
+        data=json.loads(f.read(size))
+    if len(data["meshes"])!=1:
+        raise ValueError("Expected one exported mesh")
+    total=0
+    for p in data["meshes"][0]["primitives"]:
+        if p.get("mode",4)!=4 or "indices" not in p:
+            raise ValueError("Expected indexed triangle list")
+        n=data["accessors"][p["indices"]]["count"]
+        if n<=0 or n%3:
+            raise ValueError("Invalid triangle indices")
+        total+=n//3
+    if not 0<total<=30000:
+        raise ValueError(f"Legacy GLB outside triangle budget: {total}")
+    return total
 
 def cached_role(role,slug):
     out=ROOT/"realistic_v1"
@@ -96,7 +200,21 @@ def cached_role(role,slug):
             return e
     except (OSError,ValueError,KeyError,TypeError):
         pass
-    e=prepare(role,slug)
+    # A run predating per-role checkpoints may have exported a good pine
+    # before failing on broadleaf. Adopt only on explicit user opt-in.
+    p=out/(role+"_realistic_v1.glb")
+    if os.environ.get("AIGOLFER_REUSE_LEGACY_TREE")=="1" and not record.exists() and p.is_file():
+        try:
+            triangles=glb_triangles(p)
+        except (OSError,ValueError,KeyError,TypeError,IndexError,struct.error):
+            e=prepare(role,slug)
+        else:
+            print(f"{role}: adopting existing legacy GLB ({triangles:,} triangles)",flush=True)
+            e={"role":role,"file":p.name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),
+                "source_url":"https://polyhaven.com/a/"+slug,"license":"CC0","asset_revision":"realistic_v1",
+                "generate_lods":True,"triangle_count":triangles,"legacy_reuse":True}
+    else:
+        e=prepare(role,slug)
     e["source_gltf_sha256"]=hashlib.sha256((ROOT/"source"/role/(slug+".gltf")).read_bytes()).hexdigest()
     e["preparer_sha256"]=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     temp=record.with_suffix(".tmp")

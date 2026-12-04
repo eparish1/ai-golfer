@@ -1,0 +1,46 @@
+name: Augusta scenery build
+on:
+  workflow_dispatch:
+  push:
+    branches: [m0-walkable-terrain]
+    paths:
+      - course-tools/build_osm_scenery.py
+      - game/world/course_scenery.gd
+      - .github/workflows/augusta-scenery.yml
+permissions:
+  contents: read
+jobs:
+  scenery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build elevation and mapped scenery
+        run: |
+          python -m pip install -r course-tools/requirements.txt
+          python course-tools/build_augusta.py --output-dir data/augusta
+          python course-tools/build_osm_scenery.py --course data/augusta/course.json --output-dir data/augusta
+      - uses: actions/upload-artifact@v4
+        with:
+          name: augusta-mapped-scenery
+          path: data/augusta/
+          retention-days: 7
+      - name: Install pinned Godot
+        run: |
+          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          echo "GODOT_BIN=$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Load mapped scenery and verify collision
+        run: |
+          set -o pipefail
+          ./scripts/run-game.sh --headless --import
+          ./scripts/run-game.sh --headless --script res://tests/real_terrain_smoke.gd -- --course "$PWD/data/augusta/course.json" --surface-map "$PWD/data/augusta/surface.png" --scenery "$PWD/data/augusta/scenery.json" 2>&1 | tee "$RUNNER_TEMP/scenery.log"
+          ! grep -Eq 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/scenery.log"
+          grep -q 'Scenery smoke test passed' "$RUNNER_TEMP/scenery.log"
+          grep -q 'Real terrain smoke test passed' "$RUNNER_TEMP/scenery.log"

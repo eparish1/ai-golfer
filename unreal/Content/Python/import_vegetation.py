@@ -134,6 +134,9 @@ for entry,source_root in entries:
         module=runpy.run_path(str(Path(__file__).with_name("build_turf_material.py")))
         mesh.set_material(0,module["turf_material"]())
         os.environ["AIGOLFER_GENERATED_"+role.upper()]="1"
+    if role in ("pine","broadleaf") and mesh.get_path_name().startswith("/Game/AIGolfer/Vegetation/"):
+        repair=runpy.run_path(str(Path(__file__).with_name("repair_tree_materials.py")))
+        repair["enable"](mesh,save=False)
     # Save only after explicit user action in editor.
     configured[roles[role]]=mesh.get_path_name().split(".")[0]
 for key,value in configured.items():

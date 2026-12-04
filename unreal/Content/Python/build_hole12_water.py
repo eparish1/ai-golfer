@@ -53,6 +53,24 @@ def build_water_scene(landscape, manifest_path):
             prop(scalar(.09),unreal.MaterialProperty.MP_ROUGHNESS)
             prop(scalar(.5),unreal.MaterialProperty.MP_SPECULAR)
             prop(scalar(.12),unreal.MaterialProperty.MP_OPACITY)
+            # Small moving normal waves, not a displacement or flow simulation.
+            def op(cls,a,b):
+                obj=mel.create_material_expression(mat,cls)
+                if not mel.connect_material_expressions(a,"",obj,"A") or not mel.connect_material_expressions(b,"",obj,"B"):
+                    raise RuntimeError("Water wave expression connection failed")
+                return obj
+            world=mel.create_material_expression(mat,unreal.MaterialExpressionWorldPosition)
+            clock=mel.create_material_expression(mat,unreal.MaterialExpressionTime)
+            def wave(direction,speed,strength):
+                phase=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionDotProduct,world,vector(*direction)),op(unreal.MaterialExpressionMultiply,clock,scalar(speed)))
+                sine=mel.create_material_expression(mat,unreal.MaterialExpressionSine)
+                if not mel.connect_material_expressions(phase,"",sine,"Input"):
+                    raise RuntimeError("Water wave connection failed")
+                return op(unreal.MaterialExpressionMultiply,sine,scalar(strength))
+            x=wave((.011,.007,0),.55,.055)
+            y=wave((-.006,.016,0),-.4,.045)
+            normal=op(unreal.MaterialExpressionAppendVector,op(unreal.MaterialExpressionAppendVector,x,y),scalar(1.0))
+            prop(normal,unreal.MaterialProperty.MP_NORMAL)
             out=mel.create_material_expression(mat,unreal.MaterialExpressionSingleLayerWaterMaterialOutput)
             def link(node,*pins):
                 for pin in pins:

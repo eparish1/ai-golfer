@@ -31,6 +31,23 @@ def valid_manifest(path,roles):
     except (OSError,ValueError,KeyError,TypeError):
         return False
 
+def valid_materials(folder):
+    try:
+        m=json.loads((folder/"manifest.json").read_text())
+        if m["license"]!="CC0":
+            return False
+        for label in ("grass","sand","woodland","stone"):
+            for kind in ("diff","normal","rough"):
+                names=[label+"_"+kind+ext for ext in (".jpg",".png")]
+                if sum(name in m["files"] for name in names)!=1:
+                    return False
+                name=next(name for name in names if name in m["files"])
+                if hashlib.sha256((folder/name).read_bytes()).hexdigest()!=m["files"][name]["sha256"]:
+                    return False
+        return True
+    except (OSError,ValueError,KeyError,TypeError):
+        return False
+
 def have(*paths):
     return all(p.is_file() and p.stat().st_size>0 for p in paths)
 
@@ -133,8 +150,12 @@ def main():
                 script("fetch_hogan_bridge.py")
             else:
                 say("Using cached Hogan Bridge coordinates")
-            # The downloader revalidates existing file hashes and only fetches missing maps.
-            script("fetch_materials.py","--stone")
+            if not valid_materials(DATA/"materials"):
+                script("fetch_materials.py","--stone")
+                if not valid_materials(DATA/"materials"):
+                    raise RuntimeError("Material cache incomplete or invalid")
+            else:
+                say("Using verified photographic material cache")
             vegetation=DATA/"vegetation"/("realistic_v1" if a.profile=="realistic" else "preview")/"assets.json"
             if not valid_manifest(vegetation,{"pine","broadleaf"}):
                 if a.profile=="realistic":

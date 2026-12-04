@@ -79,6 +79,11 @@ for entry,source_root in entries:
     if preview and (generated or role not in ("pine","broadleaf")):
         raise RuntimeError("Preview trees must be pine or broadleaf")
     dest="/Game/AIGolfer/Vegetation/"+("Preview/"+role if preview else "Generated/"+role if generated else role)
+    revision=entry.get("asset_revision")
+    if revision:
+        if not isinstance(revision,str) or not revision.replace("_","").isalnum():
+            raise RuntimeError("Invalid asset revision")
+        dest += "/"+revision
     mesh_path=entry.get("mesh_asset_path")
     if mesh_path and not mesh_path.startswith(dest+"/"):
         raise RuntimeError("Mesh asset path must be in "+dest)
@@ -105,6 +110,16 @@ for entry,source_root in entries:
     if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
     lod_count=mesh_editor.get_lod_count(mesh)
+    if entry.get("generate_lods") and lod_count<3:
+        if role not in ("pine","broadleaf") or not revision:
+            raise RuntimeError("Automatic tree LODs require a versioned tree asset")
+        options=unreal.StaticMeshReductionOptions(auto_compute_lod_screen_size=False,
+            reduction_settings=[unreal.StaticMeshReductionSettings(percent_triangles=p,screen_size=d)
+                for p,d in ((1.,1.),(.45,.25),(.15,.08))])
+        mesh_editor.set_lods(mesh,options)
+        lod_count=mesh_editor.get_lod_count(mesh)
+        if lod_count<3:
+            raise RuntimeError("LOD generation failed for "+role)
     if role in ("pine","broadleaf") and lod_count<3:
         unreal.log_warning("Pine mesh has fewer than three LODs; configure reduction or authored LODs before performance testing")
     unreal.log(f"{role}: {triangles} triangles at LOD0, {lod_count} LODs")

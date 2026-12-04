@@ -15,6 +15,7 @@ import numpy as np
 import rasterio
 from surface_map import PALETTE
 from water_geometry import build_water
+from refine_water_mask import refine_mask
 from shoreline_detail import detail_masks
 from solar_lighting import build_lighting
 from bridge_geometry import build_bridge
@@ -60,7 +61,7 @@ def height_at(grid, x, y, spacing):
                  +v*((1-u)*grid[iy+1,ix]+u*grid[iy+1,ix+1]))
 
 
-def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0, bridge_config=None, solar_time=None):
+def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0, bridge_config=None, solar_time=None, water_features=None, water_spacing=.5):
     course = json.loads(Path(course_path).read_text())
     if course.get("schema_version") != 1 or size not in SIZES:
         raise ValueError("Unsupported course schema or landscape dimensions")
@@ -104,6 +105,8 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
     surface_texture = None
     material_masks = {}
     water_info = None
+    if water_features and water_levels:
+        raise ValueError('Water level IDs depend on raster resolution; regenerate without overrides or use the original raster')
     if surface:
         # Surface image spans pixel edges; landscape spans the pixel centers.
         # Preserve the full surface map pixel resolution, including boundaries finer than terrain.
@@ -128,9 +131,14 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         def terrain_cm(x,y):
             return 100*height_at(decoded,x/100*(size-1)*spacing/x_extent,
                                  y/100*(size-1)*spacing/y_extent,spacing)
-        water_info=build_water(np.all(rgb==PALETTE["water"],axis=2),
+        water_mask=np.all(rgb==PALETTE["water"],axis=2)
+        if water_features:
+            water_mask=refine_mask(course,json.loads(Path(water_features).read_text()),water_spacing)
+        water_info=build_water(water_mask,
             (100*cols*spacing,100*rows*spacing),(100*x_extent,100*y_extent),
-            terrain_cm,overrides=water_levels)
+            terrain_cm,overrides=water_levels,merge_runs=bool(water_features))
+        water_info['shoreline_source']='mapped polygons' if water_features else 'classified surface raster'
+        water_info['pixel_spacing_m']=[cols*spacing/water_mask.shape[1],rows*spacing/water_mask.shape[0]]
         (out/"water.json").write_text(json.dumps(water_info,separators=(",",":")))
         classified = np.zeros((size,size),dtype=bool)
         for name,color in PALETTE.items():
@@ -147,6 +155,8 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
                  "surface_texture":surface_texture,
                  "material_masks":material_masks,
                  "water":"water.json" if water_info is not None else None,
+                 "water_shoreline_source":water_info.get("shoreline_source") if water_info else None,
+                 "water_pixel_spacing_m":water_info.get("pixel_spacing_m") if water_info else None,
                  "water_bodies":[{k:v for k,v in b.items() if k not in ("vertices_cm","triangles")} for b in water_info["bodies"]] if water_info else [],
                  "surface_extent_cm":[100*cols*spacing,100*rows*spacing],
                  "source_spacing_m":spacing,
@@ -224,9 +234,11 @@ def main():
     p.add_argument("--bunker-depth",type=float,default=0.0,help="Optional artistic basin depth (meters), coarse DEM only")
     p.add_argument("--bridge-config",type=Path,help="Verified WGS84 bridge endpoints and visual dimensions")
     p.add_argument("--solar-time",help="ISO timestamp with UTC offset for daylight direction")
+    p.add_argument("--water-features",type=Path,help="Original mapped GeoJSON for submeter shorelines")
+    p.add_argument("--water-spacing",type=float,default=.5)
     a=p.parse_args()
     levels=json.loads(a.water_levels.read_text()) if a.water_levels else None
-    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint,levels,a.art_direction,a.bunker_depth,json.loads(a.bridge_config.read_text()) if a.bridge_config else None,a.solar_time)
+    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint,levels,a.art_direction,a.bunker_depth,json.loads(a.bridge_config.read_text()) if a.bridge_config else None,a.solar_time,a.water_features,a.water_spacing)
 
 
 if __name__=="__main__":

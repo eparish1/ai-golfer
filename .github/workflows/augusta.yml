@@ -1,14 +1,6 @@
 name: Augusta terrain build
 on:
   workflow_dispatch:
-  push:
-    branches: [m0-walkable-terrain]
-    paths:
-      - course-tools/build_augusta.py
-      - course-tools/export_dem.py
-      - game/terrain/**
-      - game/tests/real_terrain_smoke.gd
-      - .github/workflows/augusta.yml
 permissions:
   contents: read
 jobs:

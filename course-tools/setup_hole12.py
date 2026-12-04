@@ -161,20 +161,16 @@ def main():
                     raise RuntimeError("Material cache incomplete or invalid")
             else:
                 say("Using verified photographic material cache")
-            vegetation=DATA/"vegetation"/("realistic_v1" if a.profile=="realistic" else "preview")/"assets.json"
+            vegetation=DATA/"vegetation"/("canopy_v2" if a.profile=="realistic" else "preview")/"assets.json"
             if not valid_manifest(vegetation,{"pine","broadleaf"}):
                 if a.profile=="realistic":
-                    blender=Path(env.get("BLENDER_BIN","/Applications/Blender.app/Contents/MacOS/Blender"))
-                    if not blender.is_file():
-                        raise RuntimeError("Install Blender, set BLENDER_BIN, or use --profile preview")
-                    script("fetch_tree_models.py")
-                    run("Prepare tree models",str(blender),"-b","--python-exit-code","1","--python","course-tools/prepare_tree_models.py")
+                    script("build_canopy_trees.py")
                 else:
                     script("build_preview_trees.py")
                 if not valid_manifest(vegetation,{"pine","broadleaf"}):
                     raise RuntimeError("Prepared tree manifest missing or invalid")
             else:
-                say("Using verified prepared tree models; skipping Blender")
+                say("Using verified prepared tree models")
             env["AIGOLFER_VEGETATION_MANIFEST"]=str(vegetation)
             if not a.upgrade:
                 # Never rewrite the source export of an existing map.

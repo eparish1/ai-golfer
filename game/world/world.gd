@@ -2,6 +2,8 @@ extends Node3D
 
 @onready var player = $Player
 var hud: Label
+var scenery_attribution: String = ""
+var scenery_tree_count: int = 0
 
 func _ready() -> void:
 	var terrain = $Terrain
@@ -34,6 +36,24 @@ func _ready() -> void:
 	if not terrain.imported:
 		_add_marker(Vector3(0, 0, 18), Color(0.9, 0.9, 0.9), 0.45)
 		_add_marker(Vector3(8, 0, -65), Color(0.9, 0.18, 0.12), 1.7)
+	var args := OS.get_cmdline_user_args()
+	var scenery_index: int = args.find("--scenery")
+	if scenery_index >= 0:
+		if scenery_index + 1 >= args.size() or not terrain.imported:
+			push_error("--scenery requires imported terrain and a JSON path")
+			set_process(false)
+			get_tree().quit(2)
+			return
+		var scenery = preload("res://world/course_scenery.gd").new()
+		scenery.name = "Scenery"
+		add_child(scenery)
+		if not scenery.load_scenery(args[scenery_index + 1], terrain):
+			push_error(scenery.load_error)
+			set_process(false)
+			get_tree().quit(2)
+			return
+		scenery_attribution = scenery.attribution
+		scenery_tree_count = scenery.tree_count
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	hud = Label.new()
@@ -61,3 +81,5 @@ func _process(_delta: float) -> void:
 	var p: Vector3 = player.global_position
 	var mode: String = "FLY" if player.flying else "WALK"
 	hud.text = "AI GOLFER  |  %s\n%s  |  X %.1f  Y %.1f  Z %.1f m  |  %d FPS\nWASD: move   Shift: fast   F: fly/walk   Space/Ctrl: up/down (fly)\nR: reset   Esc: release mouse   Click: capture" % [$Terrain.course_name, mode, p.x, p.y, p.z, Engine.get_frames_per_second()]
+	if not scenery_attribution.is_empty():
+		hud.text += "\n%d trees | %s" % [scenery_tree_count, scenery_attribution]

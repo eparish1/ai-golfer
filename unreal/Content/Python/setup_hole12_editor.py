@@ -40,7 +40,10 @@ elif mode=="upgrade":
         unreal.log("AI Golfer setup: existing tree actors retained")
     load()
     if not any(isinstance(a,unreal.GolfBridge) for a in scene()):
-        run("install_hogan_bridge.py")
+        if os.environ.get("AIGOLFER_SETUP_BRIDGE")=="1":
+            run("install_hogan_bridge.py")
+        else:
+            unreal.log_warning("AI Golfer setup: bridge coordinates unavailable; skipping bridge")
     else:
         unreal.log("AI Golfer setup: existing bridge retained")
     load()

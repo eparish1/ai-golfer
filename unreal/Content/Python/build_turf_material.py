@@ -6,7 +6,7 @@ def turf_material():
     assets=unreal.AssetToolsHelpers.get_asset_tools()
     mel=unreal.MaterialEditingLibrary
     folder="/Game/AIGolfer/Vegetation/Generated"
-    name="M_OriginalTurf_V1"
+    name="M_OriginalTurf_V2"
     if unreal.EditorAssetLibrary.does_asset_exist(folder+"/"+name):
         return unreal.EditorAssetLibrary.load_asset(folder+"/"+name)
     mat=assets.create_asset(name,folder,unreal.Material,unreal.MaterialFactoryNew())
@@ -25,7 +25,7 @@ def turf_material():
             raise RuntimeError("Turf material expression connection failed: "+pin)
     def prop(a,pin,out=""):
         if not mel.connect_material_property(a,out,pin):
-            raise RuntimeError("Turf material property connection failed")
+            raise RuntimeError(f"Turf material property connection failed: {pin} from {a.get_class().get_name()} output {out!r}")
     def const(v):
         return node(unreal.MaterialExpressionConstant,r=v)
     def vec(x,y,z):
@@ -37,14 +37,15 @@ def turf_material():
     mul=unreal.MaterialExpressionMultiply
     add=unreal.MaterialExpressionAdd
     vc=node(unreal.MaterialExpressionVertexColor)
-    prop(vc,unreal.MaterialProperty.MP_BASE_COLOR,"RGB")
-    prop(op(mul,vc,const(.65),"RGB"),unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    # VertexColor has an unnamed primary RGB output in Unreal.
+    prop(vc,unreal.MaterialProperty.MP_BASE_COLOR)
+    prop(op(mul,vc,const(.65)),unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     prop(const(.86),unreal.MaterialProperty.MP_ROUGHNESS)
     world=node(unreal.MaterialExpressionWorldPosition)
     time=node(unreal.MaterialExpressionTime)
     phase=op(add,op(unreal.MaterialExpressionDotProduct,world,vec(.008,.005,0)),op(mul,time,const(.7)))
     wave=node(unreal.MaterialExpressionSine,period=1.0)
-    link(phase,wave,"Input")
+    link(phase,wave,"")
     weight=op(mul,vc,vc,"A","A")
     # alpha=0 at the blade root, 1 at its tip. Maximum motion about 1 cm.
     offset=op(mul,op(mul,wave,weight),vec(.85,.45,0))

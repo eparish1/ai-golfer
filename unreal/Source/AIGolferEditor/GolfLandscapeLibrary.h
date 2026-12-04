@@ -4,6 +4,7 @@
 #include "GolfLandscapeLibrary.generated.h"
 class ALandscape;
 class UMaterialInterface;
+class UStaticMesh;
 UCLASS()
 class AIGOLFEREDITOR_API UGolfLandscapeLibrary : public UBlueprintFunctionLibrary
 {
@@ -13,4 +14,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="AI Golfer|Editor")
     static ALandscape* ImportHeightfield(const FString& RawPath, int32 Size,
         FVector Scale, UMaterialInterface* Material);
+    UFUNCTION(BlueprintCallable, Category="AI Golfer|Editor")
+    static AActor* PlaceTrees(UStaticMesh* Mesh, const TArray<FVector>& Locations,
+        const TArray<float>& Heights, const FString& Label, float CullDistanceCm);
 };

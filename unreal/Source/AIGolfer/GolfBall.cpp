@@ -1,0 +1,116 @@
+#include "GolfBall.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "LandscapeProxy.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "GameFramework/Pawn.h"
+
+namespace {
+golf::Vec SI(FVector v){return {v.X/100.,v.Y/100.,v.Z/100.};}
+FVector UE(golf::Vec v){return FVector(v.x*100.,v.y*100.,v.z*100.);}
+golf::Vec Normal(FVector v){return {v.X,v.Y,v.Z};}
+double Horizontal(golf::Vec a,golf::Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
+}
+AGolfBall::AGolfBall(){
+    PrimaryActorTick.bCanEverTick=true;
+    Mesh=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GolfBallMesh"));
+    SetRootComponent(Mesh);
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetMobility(EComponentMobility::Movable);
+    if(auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"))){
+        Mesh->SetStaticMesh(Sphere);
+        Mesh->SetRelativeScale3D(FVector(2*golf::Radius));
+    }
+}
+void AGolfBall::BeginPlay(){Super::BeginPlay();LoadSurface();}
+void AGolfBall::LoadSurface(){
+    for(TActorIterator<ALandscapeProxy> It(GetWorld());It;++It){
+        FVector Extent;It->GetActorBounds(false,CourseCenter,Extent);break;
+    }
+    const FString Map=GetWorld()->GetMapName();
+    const FString Folder=Map.Contains(TEXT("Hole12_Lidar"))?TEXT("hole12-lidar"):TEXT("hole12");
+    const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()/TEXT("../data/unreal")/Folder/TEXT("play_surface.bin"));
+    if(!FFileHelper::LoadFileToArray(SurfaceBytes,*Path)||SurfaceBytes.Num()<28 ||
+        FMemory::Memcmp(SurfaceBytes.GetData(),"GLF1",4)!=0){
+        SurfaceBytes.Reset();UE_LOG(LogTemp,Warning,TEXT("Golf surface missing: %s; defaulting to fairway"),*Path);return;
+    }
+    const uint8* P=SurfaceBytes.GetData();
+    FMemory::Memcpy(&Cols,P+4,4);FMemory::Memcpy(&Rows,P+8,4);
+    FMemory::Memcpy(&Width,P+12,8);FMemory::Memcpy(&Depth,P+20,8);
+    if(Cols==0||Rows==0||Cols>8192||Rows>8192||uint64(Cols)*Rows+28!=uint64(SurfaceBytes.Num())||
+       !FMath::IsFinite(Width)||!FMath::IsFinite(Depth)||Width<=0||Depth<=0){
+        SurfaceBytes.Reset();Cols=Rows=0;UE_LOG(LogTemp,Warning,TEXT("Invalid golf surface data"));
+    }
+}
+golf::Surface AGolfBall::SurfaceAt(FVector World) const {
+    if(SurfaceBytes.IsEmpty())return golf::Surface::Fairway;
+    double X=(World.X-CourseCenter.X)/Width+.5,Y=(World.Y-CourseCenter.Y)/Depth+.5;
+    if(X<0||X>=1||Y<0||Y>=1)return golf::Surface::Rough;
+    uint8 Value=SurfaceBytes[28+int32(Y*Rows)*Cols+int32(X*Cols)];
+    return Value<=7?static_cast<golf::Surface>(Value):golf::Surface::Rough;
+}
+bool AGolfBall::GroundAt(FVector World,FHitResult& Hit) const {
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(GolfGround),true,this);
+    if(GetOwner())Params.AddIgnoredActor(GetOwner());
+    return GetWorld()->LineTraceSingleByChannel(Hit,World+FVector(0,0,200),World-FVector(0,0,1000),ECC_Visibility,Params);
+}
+bool AGolfBall::PlaceAt(const FVector& Near){
+    FHitResult Hit;
+    if(!GroundAt(Near,Hit)||SurfaceAt(Hit.ImpactPoint)==golf::Surface::Water)return false;
+    State={SI(Hit.ImpactPoint+Hit.ImpactNormal*(golf::Radius*100.+.1)),{},{},golf::Phase::Rest};
+    Accumulator=0;HasLanding=HasShot=false;FlightTime=Apex=0;
+    SetActorLocation(UE(State.pos));return true;
+}
+bool AGolfBall::Hit(const golf::Launch& Shot){
+    if(IsMoving()||IsInWater())return false;
+    State=golf::launch(State.pos,Shot);Start=State.pos;Landing=Start;
+    HasShot=true;HasLanding=false;FlightTime=Apex=Accumulator=0;return true;
+}
+void AGolfBall::SetWind(FVector WindMps){Air.wind=Normal(WindMps);}
+void AGolfBall::Advance(){
+    if(State.phase==golf::Phase::Flight){
+        const golf::Ball Previous=State;
+        golf::flight(State,Air);
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(GolfFlight),true,this);
+        if(GetOwner())Params.AddIgnoredActor(GetOwner());
+        FHitResult Hit;
+        if(GetWorld()->SweepSingleByChannel(Hit,UE(Previous.pos),UE(State.pos),FQuat::Identity,ECC_Visibility,
+            FCollisionShape::MakeSphere(golf::Radius*100.),Params)){
+            const double Fraction=FMath::Clamp(double(Hit.Time),0.,1.);
+            State=Previous;golf::flight(State,Air,golf::Dt*Fraction);
+            State.pos=SI(Hit.Location+Hit.ImpactNormal*.1);
+            if(!HasLanding){Landing=State.pos;HasLanding=true;FlightTime+=golf::Dt*Fraction;}
+            const auto Surface=SurfaceAt(Hit.ImpactPoint);
+            golf::impact(State,Normal(Hit.ImpactNormal),Surface);
+        }else if(!HasLanding)FlightTime+=golf::Dt;
+        Apex=std::max(Apex,State.pos.z-Start.z);
+        if(State.pos.z<Start.z-200 || (!HasLanding&&FlightTime>30)){State.phase=golf::Phase::Rest;State.vel={};}
+    }else if(State.phase==golf::Phase::Roll){
+        FHitResult Hit;
+        if(!GroundAt(UE(State.pos),Hit)){State.phase=golf::Phase::Flight;return;}
+        golf::roll(State,Normal(Hit.ImpactNormal),SurfaceAt(Hit.ImpactPoint));
+        FHitResult Next;
+        if(GroundAt(UE(State.pos),Next)){
+            const FVector Floor=Next.ImpactPoint+Next.ImpactNormal*(100*golf::Radius+.1);
+            if(UE(State.pos).Z-Floor.Z>15 && State.phase!=golf::Phase::Water){State.phase=golf::Phase::Flight;}
+            else State.pos=SI(Floor);
+        }else if(State.phase==golf::Phase::Roll)State.phase=golf::Phase::Flight;
+    }
+}
+void AGolfBall::Tick(float DeltaSeconds){
+    Super::Tick(DeltaSeconds);
+    if(!IsMoving())return;
+    Accumulator+=FMath::Clamp(double(DeltaSeconds),0.,.25);
+    while(Accumulator>=golf::Dt && IsMoving()){Advance();Accumulator-=golf::Dt;}
+    SetActorLocation(UE(State.pos));
+    if(!IsMoving()&&HasShot)UE_LOG(LogTemp,Display,TEXT("%s"),*Summary());
+}
+FString AGolfBall::Summary() const {
+    if(!HasShot)return TEXT("Ball ready");
+    const TCHAR* Phase=IsInWater()?TEXT("Water hazard"):IsMoving()?TEXT("In motion"):TEXT("At rest");
+    return FString::Printf(TEXT("%s | carry %.1f yd | total %.1f yd | apex %.1f yd | flight %.2f s"),
+        Phase,Horizontal(Start,HasLanding?Landing:State.pos)/.9144,Horizontal(Start,State.pos)/.9144,Apex/.9144,FlightTime);
+}

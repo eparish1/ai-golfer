@@ -1,4 +1,7 @@
 #include "GolfWalker.h"
+#include "GolfBall.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -39,6 +42,12 @@ void AGolfWalker::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("Reset", IE_Pressed, this, &AGolfWalker::ResetToTee);
     Input->BindAction("Screenshot", IE_Pressed, this, &AGolfWalker::CaptureScreenshot);
     Input->BindAction("ReferenceView", IE_Pressed, this, &AGolfWalker::CycleReferenceView);
+    Input->BindAction("GolfHit", IE_Pressed, this, &AGolfWalker::HitShot);
+    Input->BindAction("GolfNextClub", IE_Pressed, this, &AGolfWalker::NextClub);
+    Input->BindAction("GolfPreviousClub", IE_Pressed, this, &AGolfWalker::PreviousClub);
+    Input->BindAction("GolfResetBall", IE_Pressed, this, &AGolfWalker::ResetBall);
+    Input->BindAction("GolfStats", IE_Pressed, this, &AGolfWalker::ShowShot);
+    Input->BindAction("GolfGoToBall", IE_Pressed, this, &AGolfWalker::GoToBall);
 }
 void AGolfWalker::Forward(float V) { if (Controller && ReferenceView < 0) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X), V); }
 void AGolfWalker::Right(float V) { if (Controller && ReferenceView < 0) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y), V); }
@@ -106,4 +115,47 @@ void AGolfWalker::CycleReferenceView()
         PC->SetViewTarget(this);
     }
     else PC->SetViewTarget(Views[ReferenceView]);
+}
+
+namespace {
+struct Club { const TCHAR* Name; double Speed, Angle, Spin; };
+constexpr Club Clubs[]={
+    {TEXT("Driver"),165,12,2600},{TEXT("5 iron"),132,14,4500},
+    {TEXT("7 iron"),120,17,6500},{TEXT("9 iron"),100,24,8000},
+    {TEXT("Sand wedge"),75,35,9500}};
+void GolfMessage(const FString& Text){if(GEngine)GEngine->AddOnScreenDebugMessage(-1,5,FColor::White,Text);}
+}
+bool AGolfWalker::EnsureBall(){
+    if(IsValid(Ball))return true;
+    FActorSpawnParameters Params;Params.Owner=this;
+    Ball=GetWorld()->SpawnActor<AGolfBall>(AGolfBall::StaticClass(),TeeLocation,FRotator::ZeroRotator,Params);
+    if(!Ball)return false;
+    if(!Ball->PlaceAt(TeeLocation+TeeRotation.Vector()*100.)){
+        Ball->Destroy();Ball=nullptr;GolfMessage(TEXT("No dry tee surface found"));return false;
+    }
+    return true;
+}
+void AGolfWalker::HitShot(){
+    if(!Controller||ReferenceView>=0||!EnsureBall())return;
+    const auto& C=Clubs[ClubIndex];
+    if(Ball->Hit({C.Speed,C.Angle,C.Spin,0,Controller->GetControlRotation().Yaw}))
+        GolfMessage(FString::Printf(TEXT("%s | %.0f mph | %.0f deg | %.0f rpm"),C.Name,C.Speed,C.Angle,C.Spin));
+    else GolfMessage(TEXT("Ball moving or in water; reset after hazard"));
+}
+void AGolfWalker::NextClub(){ClubIndex=(ClubIndex+1)%UE_ARRAY_COUNT(Clubs);ShowShot();}
+void AGolfWalker::PreviousClub(){ClubIndex=(ClubIndex+UE_ARRAY_COUNT(Clubs)-1)%UE_ARRAY_COUNT(Clubs);ShowShot();}
+void AGolfWalker::ResetBall(){
+    if(EnsureBall()&&!Ball->IsMoving()){
+        if(Ball->PlaceAt(TeeLocation+TeeRotation.Vector()*100.))GolfMessage(TEXT("Ball reset to tee"));
+        else GolfMessage(TEXT("Could not reset ball"));
+    }
+}
+void AGolfWalker::ShowShot(){
+    GolfMessage(FString::Printf(TEXT("%s | %s"),Clubs[ClubIndex].Name,IsValid(Ball)?*Ball->Summary():TEXT("Ball not launched")));
+}
+void AGolfWalker::GoToBall(){
+    if(!IsValid(Ball)||Ball->IsMoving()||Ball->IsInWater()||ReferenceView>=0)return;
+    FVector Near=Ball->GetActorLocation()-GetActorForwardVector()*150+FVector(0,0,100);
+    GetCharacterMovement()->StopMovementImmediately();
+    TeleportTo(Near,GetActorRotation());
 }

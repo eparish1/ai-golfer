@@ -50,6 +50,14 @@ elif [[ "$mode" == play ]]; then
     echo "No generated Hole12.umap. Run the generate mode first." >&2
     exit 1
   fi
+  surface_dir=hole12
+  if [[ "$map" == /Game/Maps/Hole12_Lidar* ]]; then surface_dir=hole12-lidar; fi
+  manifest="$root/data/unreal/$surface_dir/landscape.json"
+  if [[ -f "$manifest" && -x "$root/.venv/bin/python" ]]; then
+    "$root/.venv/bin/python" course-tools/export_play_surface.py "$manifest"
+  else
+    echo "Warning: local surface export missing; golf physics will use fairway defaults if no cache exists." >&2
+  fi
   exec "$editor" "$project" "$map" -game -log -windowed -ResX=1600 -ResY=900 "$@"
 else
   exec "$editor" "$project" -log "$@"

@@ -4,6 +4,7 @@
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
+class AGolfBall;
 
 UCLASS()
 class AIGOLFER_API AGolfWalker : public ACharacter
@@ -26,6 +27,16 @@ private:
     void ResetToTee();
     void CaptureScreenshot();
     void CycleReferenceView();
+    void HitShot();
+    void NextClub();
+    void PreviousClub();
+    void ResetBall();
+    void ShowShot();
+    void GoToBall();
+    int32 ClubIndex=2;
+    UPROPERTY()
+    TObjectPtr<AGolfBall> Ball;
+    bool EnsureBall();
     int32 ReferenceView = -1;
     FVector TeeLocation;
     FRotator TeeRotation;

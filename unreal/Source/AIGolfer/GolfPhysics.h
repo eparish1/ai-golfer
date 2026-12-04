@@ -1,0 +1,96 @@
+#pragma once
+// Standalone SI-unit ball physics. No Unreal types or dependencies.
+#include <cmath>
+#include <algorithm>
+namespace golf {
+struct Vec {
+    double x=0,y=0,z=0;
+    Vec operator+(Vec b) const { return {x+b.x,y+b.y,z+b.z}; }
+    Vec operator-(Vec b) const { return {x-b.x,y-b.y,z-b.z}; }
+    Vec operator*(double s) const { return {x*s,y*s,z*s}; }
+    Vec operator/(double s) const { return *this*(1/s); }
+};
+inline double dot(Vec a,Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+inline Vec cross(Vec a,Vec b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
+inline double norm(Vec v){return std::sqrt(dot(v,v));}
+inline Vec unit(Vec v){double l=norm(v);return l>1e-12?v/l:Vec{};}
+constexpr double Pi=3.14159265358979323846, Radius=.021335, Mass=.04593, G=9.80665;
+constexpr double Dt=1./240.;
+enum class Surface { Rough, Fairway, Tee, Green, Bunker, Water, Path, Woodland };
+enum class Phase { Rest, Flight, Roll, Water };
+struct Ground { double restitution, friction, rollDecel; };
+inline Ground properties(Surface s){
+    switch(s){
+    case Surface::Green:return {.25,.26,.55};
+    case Surface::Fairway:case Surface::Tee:return {.36,.30,1.35};
+    case Surface::Rough:case Surface::Woodland:return {.15,.52,3.4};
+    case Surface::Bunker:return {.08,.65,6.0};
+    case Surface::Path:return {.60,.18,.7};
+    default:return {0,1,10};
+    }
+}
+struct Launch { double mph=120,elevation=17,rpm=6500,axisDeg=0,yawDeg=0; };
+struct Air { double density=1.225; Vec wind{}; double spinDecay=0.08; };
+struct Ball { Vec pos{},vel{},spin{}; Phase phase=Phase::Rest; };
+inline Ball launch(Vec pos,Launch l){
+    double e=l.elevation*Pi/180,y=l.yawDeg*Pi/180,a=l.axisDeg*Pi/180;
+    Vec f{std::cos(y),std::sin(y),0}, r{-std::sin(y),std::cos(y),0};
+    Vec vel=(f*std::cos(e)+Vec{0,0,std::sin(e)})*(l.mph*.44704);
+    // Negative lateral axis gives upward Magnus lift. Positive tilt curves right.
+    Vec spin=(r*(-std::cos(a))+Vec{0,0,std::sin(a)})*(l.rpm*2*Pi/60);
+    return {pos,vel,spin,Phase::Flight};
+}
+inline Vec acceleration(Vec vel,Vec spin,const Air& air){
+    Vec u=vel-air.wind; double speed=norm(u);
+    Vec a{0,0,-G};
+    if(speed<1e-8 || air.density<=0)return a;
+    double ratio=Radius*norm(spin)/speed;
+    // Initial engineering fit only, not fitted to a particular commercial ball.
+    double cd=.23+.11*std::clamp(ratio,0.,1.);
+    double cl=std::clamp(1.2*ratio,0.,.32);
+    double q=.5*air.density*Pi*Radius*Radius*speed*speed/Mass;
+    return a-u*(q*cd/speed)+unit(cross(spin,u))*(q*cl);
+}
+inline void flight(Ball& b,const Air& air,double dt=Dt){
+    // Explicit midpoint: second order position, velocity and spin evolution.
+    Vec a=acceleration(b.vel,b.spin,air);
+    Vec mid=b.vel+a*(dt*.5);
+    Vec spinMid=b.spin*std::exp(-air.spinDecay*dt*.5);
+    b.pos=b.pos+mid*dt;
+    b.vel=b.vel+acceleration(mid,spinMid,air)*dt;
+    b.spin=b.spin*std::exp(-air.spinDecay*dt);
+}
+inline void impact(Ball& b,Vec normal,Surface surface){
+    if(surface==Surface::Water){b.vel={};b.spin={};b.phase=Phase::Water;return;}
+    normal=unit(normal); double vn=dot(b.vel,normal);
+    if(vn>=0)return;
+    Ground p=properties(surface);
+    // Tangential contact slip, including spin; Coulomb-bounded impulse.
+    Vec tangent=b.vel-normal*vn;
+    Vec slip=tangent+cross(b.spin,normal*(-Radius));
+    double limit=p.friction*(1+p.restitution)*(-vn);
+    Vec dv=unit(slip)*(-std::min(limit,norm(slip)/3.5));
+    b.vel=tangent+dv+normal*(-p.restitution*vn);
+    b.spin=b.spin+cross(normal*(-Radius),dv)*(2.5/(Radius*Radius));
+    if(-p.restitution*vn<.65){
+        b.vel=b.vel-normal*dot(b.vel,normal);
+        b.spin=cross(normal,b.vel)/Radius;
+        b.phase=norm(b.vel)<.08?Phase::Rest:Phase::Roll;
+        if(b.phase==Phase::Rest){b.vel={};b.spin={};}
+    }
+}
+inline void roll(Ball& b,Vec normal,Surface surface,double dt=Dt){
+    if(surface==Surface::Water){b.phase=Phase::Water;b.vel={};b.spin={};return;}
+    normal=unit(normal); Ground p=properties(surface);
+    Vec gravity{0,0,-G};
+    Vec slope=(gravity-normal*dot(gravity,normal))*(5./7.);
+    Vec old=b.vel-normal*dot(b.vel,normal);
+    Vec next=old+slope*dt;
+    double speed=norm(next);
+    double resistance=p.rollDecel*dt;
+    b.vel=next*(speed>resistance?1-resistance/speed:0);
+    b.pos=b.pos+(old+b.vel)*(.5*dt);
+    b.spin=cross(normal,b.vel)/Radius;
+    if(norm(b.vel)<.035 && norm(slope)<=p.rollDecel){b.vel={};b.spin={};b.phase=Phase::Rest;}
+}
+}

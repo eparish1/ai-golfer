@@ -7,6 +7,6 @@ public class AIGolferEditorTarget : TargetRules
         Type = TargetType.Editor;
         DefaultBuildSettings = BuildSettingsVersion.Latest;
         IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
-        ExtraModuleNames.Add("AIGolfer");
+        ExtraModuleNames.AddRange(new string[] {"AIGolfer", "AIGolferEditor"});
     }
 }

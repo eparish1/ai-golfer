@@ -70,6 +70,11 @@ func _ready() -> void:
 			return
 		scenery_attribution = scenery.attribution
 		scenery_tree_count = scenery.tree_count
+	if args.has("--grass"):
+		var grass = preload("res://world/grass_detail.gd").new()
+		grass.name = "GrassDetail"
+		add_child(grass)
+		grass.build(terrain, player.spawn_position)
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	hud = Label.new()

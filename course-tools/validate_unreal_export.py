@@ -67,6 +67,10 @@ def validate(path):
                 and np.isfinite(n).all() and np.isfinite(uv).all(),"Invalid bridge normals or UVs")
         require(t.ndim==1 and t.dtype.kind in "iu" and 0<len(t)<=150000 and len(t)%3==0
                 and t.min()>=0 and t.max()<len(v),"Invalid bridge indices")
+        split=b["stone_index_count"]
+        require(isinstance(split,int) and 0<split<len(t) and split%3==0 and b["deck_triangle_count"]==len(t)-split,"Invalid bridge material sections")
+        require(np.allclose(np.linalg.norm(n,axis=1),1,atol=1e-5),"Invalid unit bridge normals")
+        require(np.all(n[t[split:],2]>0),"Bridge deck normals must face up")
     for camera in m.get("reference_cameras",[]):
         require(location(camera["location_cm"]) and math.isfinite(camera["yaw_deg"])
                 and math.isfinite(camera["pitch_deg"]) and 20<=camera["horizontal_fov_deg"]<=120,"Invalid reference camera")

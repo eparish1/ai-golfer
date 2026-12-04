@@ -14,6 +14,8 @@ import unreal
 ROOT=Path(unreal.Paths.project_dir()).resolve().parent
 path=Path(os.environ.get("AIGOLFER_VEGETATION_MANIFEST",str(ROOT/"data/vegetation/assets.json")))
 fallback=ROOT/"data/vegetation/assets.generated.json"
+if os.environ.get("AIGOLFER_VEGETATION_MANIFEST") and not path.is_file():
+    raise RuntimeError("Requested vegetation manifest does not exist: "+str(path))
 manifest=json.loads(path.read_text()) if path.is_file() else {"schema_version":1,"assets":[]}
 if manifest.get("schema_version")!=1:
     raise RuntimeError("Unsupported vegetation manifest")
@@ -23,7 +25,12 @@ if fallback.is_file() and os.environ.get("AIGOLFER_SKIP_GENERATED_TURF")!="1":
     if generated.get("schema_version")!=1:
         raise RuntimeError("Unsupported generated vegetation manifest")
     authored={entry["role"] for entry,_ in entries}
-    entries.extend((entry,fallback.parent) for entry in generated["assets"] if entry["role"] not in authored)
+    for entry in generated["assets"]:
+        role=entry["role"]
+        # Explicit grass mesh/type overrides take precedence over generated fallbacks.
+        if role not in authored and not any(os.environ.get("AIGOLFER_"+role.upper()+suffix)
+                for suffix in ("_GRASS_MESH","_GRASS_TYPE")):
+            entries.append((entry,fallback.parent))
 roles={"pine":"AIGOLFER_TREE_MESH","rough":"AIGOLFER_ROUGH_GRASS_MESH",
        "fairway":"AIGOLFER_FAIRWAY_GRASS_MESH",
        "broadleaf":"AIGOLFER_BROADLEAF_MESH",
@@ -41,6 +48,8 @@ for entry,source_root in entries:
     if role not in roles or role in seen:
         raise RuntimeError("Invalid or duplicate vegetation role: "+role)
     seen.add(role)
+    if not entry.get("generated_turf") and role in ("rough","fairway"):
+        os.environ.pop("AIGOLFER_GENERATED_"+role.upper(),None)
     if not all(entry.get(k) for k in ("source_url","license")):
         raise RuntimeError("Missing asset provenance: "+role)
     if entry.get("existing_unreal_mesh"):

@@ -75,7 +75,10 @@ for entry,source_root in entries:
     generated=bool(entry.get("generated_turf"))
     if generated and role not in ("rough","fairway"):
         raise RuntimeError("Generated turf must be a grass role")
-    dest="/Game/AIGolfer/Vegetation/"+("Generated/"+role if generated else role)
+    preview=bool(entry.get("preview_tree"))
+    if preview and (generated or role not in ("pine","broadleaf")):
+        raise RuntimeError("Preview trees must be pine or broadleaf")
+    dest="/Game/AIGolfer/Vegetation/"+("Preview/"+role if preview else "Generated/"+role if generated else role)
     mesh_path=entry.get("mesh_asset_path")
     if mesh_path and not mesh_path.startswith(dest+"/"):
         raise RuntimeError("Mesh asset path must be in "+dest)

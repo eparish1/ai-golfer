@@ -35,5 +35,19 @@ func _run() -> void:
 		push_error("Player did not settle on imported terrain")
 		quit(1)
 		return
+	# Probe both sides of an internal seam and the seam itself.
+	var seam_x: float = terrain.origin_x + 128.0 * terrain.spacing
+	if terrain.width > 129:
+		for offset in [-0.15, 0.0, 0.15]:
+			var x: float = seam_x + offset
+			var h: float = terrain.elevation(x, 0.0)
+			var seam_ray := PhysicsRayQueryParameters3D.create(Vector3(x, h + 100, 0), Vector3(x, h - 100, 0))
+			seam_ray.exclude = [player.get_rid()]
+			var seam_hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(seam_ray)
+			if seam_hit.is_empty() or absf(seam_hit["position"].y - h) > 0.05:
+				push_error("Terrain collision seam mismatch")
+				quit(1)
+				return
+	print("Terrain tiles: %d" % terrain.tile_count)
 	print("Real terrain smoke test passed: %d x %d at %.2f m" % [terrain.width, terrain.depth, terrain.spacing])
 	quit(0)

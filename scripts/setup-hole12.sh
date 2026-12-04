@@ -4,19 +4,25 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'EOF'
-Usage: bash scripts/setup-hole12.sh [--upgrade | --play] [--prepare-only]
+Usage: bash scripts/setup-hole12.sh [--upgrade | --play | --native-trees] [--prepare-only]
                                    [--profile realistic|preview]
                                    [--quality high|low] [--daylight]
 Fresh setup is the default. Existing maps are never overwritten.
 --upgrade preserves the existing terrain and installs missing visual upgrades.
 --prepare-only downloads/prepares local assets without running Unreal.
 --play launches the saved map without installing dependencies.
+--native-trees replaces generated trees with locally installed Fab assets only.
 --profile preview uses simple proxy trees; realistic uses textured foliage cards.
 --daylight opts into experimental physical exposure (otherwise preserve working lighting).
 Set PYTHON_BIN to choose Python for venv creation,
 UE_ROOT to locate UE 5.7, UNREAL_SKIP_BUILD=1 to reuse a current native build.
 EOF
   exit 0
+fi
+if [[ "${1:-}" == --native-trees ]]; then
+  shift
+  if [[ $# -ne 0 ]]; then echo "--native-trees accepts no additional arguments; use AIGOLFER_NATIVE_TREE_ROOT if needed." >&2; exit 2; fi
+  exec bash scripts/upgrade-native-trees.sh
 fi
 if [[ "${1:-}" == --play ]]; then
   shift

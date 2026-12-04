@@ -42,11 +42,19 @@ if diagnostic:
     sky.set_intensity(0.0)
     sky.set_visibility(False)
     for a in scene:
-        if isinstance(a, (unreal.SkyAtmosphere, unreal.ExponentialHeightFog)):
-            a.get_root_component().set_visibility(False, True)
+        if isinstance(a, unreal.SkyAtmosphere):
+            component = a.get_component_by_class(unreal.SkyAtmosphereComponent)
+        elif isinstance(a, unreal.ExponentialHeightFog):
+            component = a.get_component_by_class(unreal.ExponentialHeightFogComponent)
+        else:
+            continue
+        if component is None:
+            raise RuntimeError("Missing atmosphere or fog component: " + a.get_actor_label())
+        component.set_visibility(False, True)
     unreal.log("AI Golfer: diagnostic lighting: sun 10 lux, skylight/atmosphere/fog disabled")
 else:
     sky.recapture_sky()
 if not levels.save_current_level():
     raise RuntimeError("Could not save repaired Hole12")
 unreal.log("AI Golfer: repaired movable lighting and saved " + target)
+unreal.log("AI Golfer: saved sun intensity: " + str(sun.get_editor_property("intensity")))

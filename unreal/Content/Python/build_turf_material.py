@@ -1,4 +1,5 @@
 """Apply only to project-generated turf. Licensed foliage materials remain untouched."""
+import os
 import unreal
 
 
@@ -6,7 +7,8 @@ def turf_material():
     assets=unreal.AssetToolsHelpers.get_asset_tools()
     mel=unreal.MaterialEditingLibrary
     folder="/Game/AIGolfer/Vegetation/Generated"
-    name="M_OriginalTurf_V2"
+    benchmark=os.environ.get("AIGOLFER_BENCHMARK_TURF")=="1"
+    name="M_OriginalTurf_V3" if benchmark else "M_OriginalTurf_V2"
     if unreal.EditorAssetLibrary.does_asset_exist(folder+"/"+name):
         return unreal.EditorAssetLibrary.load_asset(folder+"/"+name)
     mat=assets.create_asset(name,folder,unreal.Material,unreal.MaterialFactoryNew())
@@ -50,5 +52,7 @@ def turf_material():
     # alpha=0 at the blade root, 1 at its tip. Maximum motion about 1 cm.
     offset=op(mul,op(mul,wave,weight),vec(.85,.45,0))
     prop(offset,unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    if benchmark:
+        mel.set_material_usage(mat,unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     mel.recompile_material(mat)
     return mat

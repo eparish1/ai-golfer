@@ -4,7 +4,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'EOF'
-Usage: bash scripts/setup-hole12.sh [--upgrade | --play | --native-trees] [--prepare-only]
+Usage: bash scripts/setup-hole12.sh [--upgrade | --play | --native-trees | --lidar] [--prepare-only]
                                    [--profile realistic|preview]
                                    [--quality high|low] [--daylight]
 Fresh setup is the default. Existing maps are never overwritten.
@@ -12,6 +12,9 @@ Fresh setup is the default. Existing maps are never overwritten.
 --prepare-only downloads/prepares local assets without running Unreal.
 --play launches the saved map without installing dependencies.
 --native-trees replaces generated trees with locally installed Fab assets only.
+--lidar creates a separate original 1 m DEM benchmark, with improved turf.
+--lidar --prepare-only downloads and validates DEM data without launching Unreal.
+--play --lidar launches the benchmark instead of the original map.
 --profile preview uses simple proxy trees; realistic uses textured foliage cards.
 --daylight opts into experimental physical exposure (otherwise preserve working lighting).
 Set PYTHON_BIN to choose Python for venv creation,
@@ -27,9 +30,14 @@ fi
 if [[ "${1:-}" == --play ]]; then
   shift
   quality=high
-  if [[ "${1:-}" == --quality ]]; then
-    quality="${2:?Missing quality}"; shift 2
-  fi
+  export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --lidar) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar; shift ;;
+      --quality) quality="${2:?Missing quality}"; shift 2 ;;
+      *) break ;;
+    esac
+  done
   case "$quality" in
     high) res=(-ResX=1920 -ResY=1080); cmds="t.MaxFPS 60,sg.GlobalIlluminationQuality 2,sg.ReflectionQuality 3,sg.ShadowQuality 3,sg.TextureQuality 3,sg.AntiAliasingQuality 3,sg.EffectsQuality 3,sg.PostProcessQuality 3,sg.ViewDistanceQuality 3,sg.FoliageQuality 3,sg.ShadingQuality 3,r.AntiAliasingMethod 2,r.ScreenPercentage 100,r.MaxAnisotropy 16" ;;
     low) res=(-ResX=960 -ResY=540); cmds="t.MaxFPS 30,sg.GlobalIlluminationQuality 0,sg.ReflectionQuality 0,sg.ShadowQuality 1,sg.TextureQuality 1,sg.PostProcessQuality 1,r.AntiAliasingMethod 2,r.ScreenPercentage 60" ;;
@@ -40,5 +48,9 @@ fi
 if [[ ! -x .venv/bin/python ]]; then
   python_bin="${PYTHON_BIN:-python3}"
   "$python_bin" -m venv .venv
+fi
+if [[ "${1:-}" == --lidar ]]; then
+  shift
+  exec .venv/bin/python -u course-tools/setup_lidar_benchmark.py "$@"
 fi
 exec .venv/bin/python -u course-tools/setup_hole12.py "$@"

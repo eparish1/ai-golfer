@@ -262,4 +262,7 @@ if tree_asset:
         raise RuntimeError("Tree placement failed")
 else:
     unreal.log_warning("No tree model supplied: import a licensed tree mesh and use place_hole12_trees.py")
+if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
+    water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
+    water_module["build_water_scene"](landscape,MANIFEST)
 unreal.log("Scene built. Inspect terrain alignment and save the level and generated content manually.")

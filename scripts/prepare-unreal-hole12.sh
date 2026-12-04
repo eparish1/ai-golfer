@@ -32,4 +32,5 @@ elif [[ -n "${UNREAL_BRIDGE_CONFIG:-}" ]]; then
   echo "Missing requested bridge config: $bridge" >&2
   exit 1
 fi
+args+=(--solar-time "${UNREAL_SOLAR_TIME:-2026-04-10T14:30:00-04:00}")
 exec "$python_bin" course-tools/export_unreal.py "${args[@]}"

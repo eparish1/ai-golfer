@@ -10,7 +10,7 @@ import rasterio
 from rasterio.merge import merge
 from rasterio.enums import Resampling
 
-MAX_VERTICES = 300_000
+MAX_VERTICES = 1_200_000
 
 
 def export(inputs, output, *, name, vertical_datum, spacing, bounds=None):
@@ -35,7 +35,7 @@ def export(inputs, output, *, name, vertical_datum, spacing, bounds=None):
             raise ValueError("invalid projected bounds")
         cols, rows = round((east-west)/spacing), round((north-south)/spacing)
         if min(cols, rows) < 2 or min((cols-1)*spacing, (rows-1)*spacing) < 4 or cols*rows > MAX_VERTICES or max(cols,rows)*spacing > 10000:
-            raise ValueError("crop or increase spacing: prototype grid limit is 300,000 vertices")
+            raise ValueError("crop or increase spacing: prototype grid limit is 1,200,000 vertices")
         raster, transform = merge(datasets, bounds=bounds, res=spacing, dtype="float64",
                                   nodata=float("nan"), resampling=Resampling.bilinear)
         data = raster[0]

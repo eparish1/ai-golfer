@@ -59,6 +59,15 @@ func load_scenery(path: String, terrain) -> bool:
 	crown_material.albedo_color = Color(0.13, 0.29, 0.08)
 	crown_material.vertex_color_use_as_albedo = true
 	crown.material = crown_material
+	var deciduous := SphereMesh.new()
+	deciduous.radius = 0.5
+	deciduous.height = 1.0
+	deciduous.radial_segments = 10
+	deciduous.rings = 5
+	var leaf_material := StandardMaterial3D.new()
+	leaf_material.albedo_color = Color(0.23, 0.37, 0.10)
+	leaf_material.vertex_color_use_as_albedo = true
+	deciduous.material = leaf_material
 	# Group instances spatially so whole distant groups can be culled.
 	var groups: Dictionary = {}
 	for i in range(positions.size()):
@@ -69,13 +78,24 @@ func load_scenery(path: String, terrain) -> bool:
 		groups[key].append(i)
 	for key in groups:
 		var ids: Array = groups[key]
-		_add_batch(trunk, ids, positions, heights, false)
-		_add_batch(crown, ids, positions, heights, true)
+		_add_batch(trunk, ids, positions, heights, 0)
+		var pine_ids: Array = []
+		var broadleaf_ids: Array = []
+		for id in ids:
+			if int(id) % 4 == 0:
+				broadleaf_ids.append(id)
+			else:
+				pine_ids.append(id)
+		if not pine_ids.is_empty():
+			_add_batch(crown, pine_ids, positions, heights, 1)
+			_add_batch(crown, pine_ids, positions, heights, 2)
+		if not broadleaf_ids.is_empty():
+			_add_batch(deciduous, broadleaf_ids, positions, heights, 3)
 	tree_count = positions.size()
 	valid = true
 	return true
 
-func _add_batch(mesh: Mesh, ids: Array, positions: Array[Vector3], heights: Array[float], crown: bool) -> void:
+func _add_batch(mesh: Mesh, ids: Array, positions: Array[Vector3], heights: Array[float], part: int) -> void:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
@@ -85,8 +105,19 @@ func _add_batch(mesh: Mesh, ids: Array, positions: Array[Vector3], heights: Arra
 		var i: int = ids[local_index]
 		var h: float = heights[i]
 		var pos: Vector3 = positions[i]
-		var scale: Vector3 = Vector3(h * 0.48, h * 0.74, h * 0.48) if crown else Vector3(h * 0.15, h * 0.48, h * 0.15)
-		pos.y += h * 0.61 if crown else h * 0.24
+		var scale := Vector3(h * 0.15, h * 0.48, h * 0.15)
+		var offset: float = 0.24
+		match part:
+			1:
+				scale = Vector3(h * 0.52, h * 0.48, h * 0.52)
+				offset = 0.55
+			2:
+				scale = Vector3(h * 0.35, h * 0.48, h * 0.35)
+				offset = 0.76
+			3:
+				scale = Vector3(h * 0.65, h * 0.63, h * 0.61)
+				offset = 0.685
+		pos.y += h * offset
 		multimesh.set_instance_transform(local_index, Transform3D(Basis.IDENTITY.scaled(scale), pos))
 		var tint: float = 0.86 + 0.14 * sin(float(i) * 12.9898)
 		multimesh.set_instance_color(local_index, Color(tint, tint, tint))

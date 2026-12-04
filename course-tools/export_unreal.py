@@ -16,6 +16,7 @@ import rasterio
 from surface_map import PALETTE
 from water_geometry import build_water
 from shoreline_detail import detail_masks
+from solar_lighting import build_lighting
 from bridge_geometry import build_bridge
 from hole12_landscape_design import bunker_relief, planting, tree_role
 
@@ -59,7 +60,7 @@ def height_at(grid, x, y, spacing):
                  +v*((1-u)*grid[iy+1,ix]+u*grid[iy+1,ix+1]))
 
 
-def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0, bridge_config=None):
+def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0, bridge_config=None, solar_time=None):
     course = json.loads(Path(course_path).read_text())
     if course.get("schema_version") != 1 or size not in SIZES:
         raise ValueError("Unsupported course schema or landscape dimensions")
@@ -154,6 +155,8 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
                                   "note":"Optional visual estimate; original DEM unchanged"},
                  "height_quantization_cm":zscale/128,
                  "georeference":course["georeference"],"layers":layers}
+    if solar_time:
+        placement["lighting"]=build_lighting(course["georeference"],solar_time)
     def local_height(x,y):
         return height_at(sampled,x*(size-1)*spacing/x_extent,y*(size-1)*spacing/y_extent,spacing)
     if bridge_config:
@@ -220,9 +223,10 @@ def main():
     p.add_argument("--art-direction",action="store_true",help="Reference-guided planting and estimated forest composition")
     p.add_argument("--bunker-depth",type=float,default=0.0,help="Optional artistic basin depth (meters), coarse DEM only")
     p.add_argument("--bridge-config",type=Path,help="Verified WGS84 bridge endpoints and visual dimensions")
+    p.add_argument("--solar-time",help="ISO timestamp with UTC offset for daylight direction")
     a=p.parse_args()
     levels=json.loads(a.water_levels.read_text()) if a.water_levels else None
-    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint,levels,a.art_direction,a.bunker_depth,json.loads(a.bridge_config.read_text()) if a.bridge_config else None)
+    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint,levels,a.art_direction,a.bunker_depth,json.loads(a.bridge_config.read_text()) if a.bridge_config else None,a.solar_time)
 
 
 if __name__=="__main__":

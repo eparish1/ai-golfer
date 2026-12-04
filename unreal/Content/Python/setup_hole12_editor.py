@@ -27,12 +27,17 @@ if mode=="fresh":
     run("generate_hole12_map.py")
 elif mode=="upgrade":
     load()
+    run("upgrade_hole12_ground.py")
+    load()
     trees=[a for a in scene() if a.get_actor_label() in ("AI Golfer - pine","AI Golfer - broadleaf")]
-    def preview(a):
+    def tree_path(a):
         mesh=a.get_component_by_class(unreal.HierarchicalInstancedStaticMeshComponent)
         asset=mesh.get_editor_property("static_mesh") if mesh else None
-        return bool(asset and asset.get_path_name().startswith("/Game/AIGolfer/Vegetation/Preview/"))
-    if profile=="realistic" and (not trees or all(preview(a) for a in trees)):
+        return asset.get_path_name() if asset else ""
+    def generated(a):
+        role=a.get_actor_label().removeprefix("AI Golfer - ")
+        return tree_path(a).startswith(("/Game/AIGolfer/Vegetation/Preview/"+role+"/","/Game/AIGolfer/Vegetation/"+role+"/realistic_v1/","/Game/AIGolfer/Vegetation/"+role+"/canopy_v2/"))
+    if profile=="realistic" and all(generated(a) for a in trees) and (len(trees)!=2 or any("/canopy_v2/" not in tree_path(a) for a in trees)):
         run("upgrade_hole12_trees.py")
     elif profile=="preview" and not trees:
         run("add_preview_trees.py")

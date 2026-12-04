@@ -97,8 +97,7 @@ def main():
         "terrain_sha256": sha256(dem), "course_sha256": sha256(package),
         "statistics": stats, "grid": [data["width"], data["depth"]],
     }
-    (out / "provenance.json").write_text(json.dumps(provenance, indent=2) + "
-")
+    (out / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     print(json.dumps(provenance, indent=2))
 
 

@@ -10,6 +10,7 @@ const GRAVITY: float = 9.81
 @onready var collider: CollisionShape3D = $Collision
 var flying: bool = false
 var spawn_position: Vector3
+var spawn_yaw: float = 0.0
 
 func _ready() -> void:
 	spawn_position = global_position
@@ -64,7 +65,7 @@ func set_flying(enabled: bool) -> void:
 func reset_player() -> void:
 	set_flying(false)
 	global_position = spawn_position
-	rotation = Vector3.ZERO
+	rotation = Vector3(0.0, spawn_yaw, 0.0)
 	head.rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
 

@@ -91,13 +91,13 @@ def grass_type(label, mesh_key, density, cull_start, cull_end):
 
 
 def material():
-    name = "M_GolfGround_V2"
+    name = "M_GolfGround_V3"
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
         unreal.log_warning("Reusing existing generated material; delete manually to regenerate")
         return unreal.EditorAssetLibrary.load_asset(target)
-    for required in ("mask_non_turf.png","mask_turf.png"):
+    for required in ("mask_non_turf.png","mask_turf.png","mask_detail.png"):
         if required not in m.get("material_masks",{}) or not (DATA/required).is_file():
             raise RuntimeError("Regenerate landscape export with scripts/prepare-unreal-hole12.sh")
     mat = assets.create_asset(name, ASSET_ROOT, unreal.Material, unreal.MaterialFactoryNew())
@@ -153,6 +153,8 @@ def material():
     turf=sample(import_texture(DATA/"mask_turf.png","T_TurfMasks",kind="mask",clamp=True),uv,"mask")
     sand,wood,water=(non_turf,"R"),(non_turf,"G"),(non_turf,"B")
     fairway,green,path=(turf,"R"),(turf,"G"),(turf,"B")
+    detail=sample(import_texture(DATA/"mask_detail.png","T_DetailMasks",kind="mask",clamp=True),uv,"mask")
+    wet,collar,lip=(detail,"R"),(detail,"G"),(detail,"B")
     # Source photos are optional but are blended only into their intended terrain class.
     materials=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
     def local(stem):
@@ -187,9 +189,24 @@ def material():
     base=lerp(base,sand_color,sand)
     base=lerp(base,wood_color,wood)
     base=lerp(base,vector(.23,.20,.15),path)
+    # Broad low-contrast variations break repetitive ground texture tiling.
+    macro=node(unreal.MaterialExpressionDotProduct)
+    link(xy,macro,"A")
+    link(vec2(.00063,.00041),macro,"B")
+    slow=node(unreal.MaterialExpressionSine,period=1.0)
+    link(macro,slow,"Input")
+    macro_factor=op(unreal.MaterialExpressionAdd,const(1.0),op(unreal.MaterialExpressionMultiply,slow,const(.035)))
+    base=op(unreal.MaterialExpressionMultiply,base,macro_factor)
+    # Collar stays greener and smoother than adjacent rough; the wet bank
+    # darkens subtly, rather than becoming an artificial hard-edged mud band.
+    base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.88,.99,.79)),collar)
+    base=lerp(base,op(unreal.MaterialExpressionMultiply,base,const(.83)),lip)
+    base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.64,.70,.65)),wet)
     # Water here is intentionally creek-bed color, not an actual water surface.
     base=lerp(base,vector(.045,.075,.055),water)
-    normal=lerp(grass_normal,vector(0,0,1),green)
+    short_normal=lerp(grass_normal,vector(0,0,1),const(.78))
+    normal=lerp(grass_normal,short_normal,green)
+    normal=lerp(normal,short_normal,collar)
     normal=lerp(normal,sand_normal,sand)
     normal=lerp(normal,wood_normal,wood)
     normal=lerp(normal,vector(0,0,1),path)
@@ -197,6 +214,7 @@ def material():
     rough=lerp(grass_rough,sand_rough,sand)
     rough=lerp(rough,wood_rough,wood)
     rough=lerp(rough,const(.86),path)
+    rough=lerp(rough,const(.72),wet)
     rough=lerp(rough,const(.91),water)
     assign(base,unreal.MaterialProperty.MP_BASE_COLOR)
     assign(normal,unreal.MaterialProperty.MP_NORMAL)
@@ -210,6 +228,8 @@ def material():
     rough_weight=op(unreal.MaterialExpressionSubtract,const(1.0),
                     op(unreal.MaterialExpressionAdd,exclusions,short))
     rough_weight=op(unreal.MaterialExpressionMax,rough_weight,const(0.0))
+    rough_weight=op(unreal.MaterialExpressionMultiply,rough_weight,op(unreal.MaterialExpressionSubtract,const(1.0),collar))
+    rough_weight=op(unreal.MaterialExpressionMultiply,rough_weight,op(unreal.MaterialExpressionSubtract,const(1.0),lip))
     for key,label,weight,mesh_key,density,start,end in (
             ("AIGOLFER_ROUGH_GRASS_TYPE","Rough",rough_weight,"AIGOLFER_ROUGH_GRASS_MESH",450.0,2500,4500),
             ("AIGOLFER_FAIRWAY_GRASS_TYPE","Fairway",fairway,"AIGOLFER_FAIRWAY_GRASS_MESH",650.0,1500,3000)):

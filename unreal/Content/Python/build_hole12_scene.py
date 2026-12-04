@@ -64,12 +64,14 @@ def import_texture(path, name, kind="color", clamp=False):
 def grass_type(label, mesh_key, density, cull_start, cull_end):
     """Create a reusable native grass asset from an artist-imported mesh."""
     mesh_path=os.environ.get(mesh_key)
+    if os.environ.get("AIGOLFER_GENERATED_"+label.upper())=="1":
+        density,cull_start,cull_end=(60.0,1500,2200) if label=="Rough" else (90.0,900,1500)
     if not mesh_path:
         return None
     mesh=unreal.EditorAssetLibrary.load_asset(mesh_path)
     if not isinstance(mesh,unreal.StaticMesh):
         raise RuntimeError(mesh_key+" must identify an imported Static Mesh")
-    name="GT_"+label
+    name="GT_"+label+("_OriginalV1" if os.environ.get("AIGOLFER_GENERATED_"+label.upper())=="1" else "")
     target=ASSET_ROOT+"/"+name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         return unreal.EditorAssetLibrary.load_asset(target)
@@ -388,6 +390,9 @@ if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
     water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
     water_module["build_water_scene"](landscape,MANIFEST)
 place_bridge(landscape)
+if os.environ.get("AIGOLFER_SKIP_AMBIENCE")!="1":
+    audio_module=runpy.run_path(str(Path(__file__).with_name("place_hole12_ambience.py")))
+    audio_module["place_ambience"](landscape,MANIFEST)
 center,extent=landscape.get_actor_bounds(False)
 origin_z=landscape.get_actor_location().z
 for index,view in enumerate(m.get("reference_cameras",[])):

@@ -16,7 +16,11 @@ manifest=json.loads(path.read_text())
 if manifest.get("schema_version")!=1:
     raise RuntimeError("Unsupported vegetation manifest")
 roles={"pine":"AIGOLFER_TREE_MESH","rough":"AIGOLFER_ROUGH_GRASS_MESH",
-       "fairway":"AIGOLFER_FAIRWAY_GRASS_MESH"}
+       "fairway":"AIGOLFER_FAIRWAY_GRASS_MESH",
+       "broadleaf":"AIGOLFER_BROADLEAF_MESH",
+       "azalea_pink":"AIGOLFER_AZALEA_PINK_MESH",
+       "azalea_white":"AIGOLFER_AZALEA_WHITE_MESH",
+       "azalea_magenta":"AIGOLFER_AZALEA_MAGENTA_MESH"}
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 mesh_editor=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 if not hasattr(unreal,"GolfLandscapeLibrary"):
@@ -28,8 +32,21 @@ for entry in manifest["assets"]:
     if role not in roles or role in seen:
         raise RuntimeError("Invalid or duplicate vegetation role: "+role)
     seen.add(role)
-    if not all(entry.get(k) for k in ("source_url","license","file","sha256")):
+    if not all(entry.get(k) for k in ("source_url","license")):
         raise RuntimeError("Missing asset provenance: "+role)
+    if entry.get("existing_unreal_mesh"):
+        mesh=unreal.EditorAssetLibrary.load_asset(entry["existing_unreal_mesh"])
+        if not isinstance(mesh,unreal.StaticMesh):
+            raise RuntimeError("Existing asset is not a Static Mesh: "+role)
+        configured[roles[role]]=mesh.get_path_name().split(".")[0]
+        count=unreal.GolfLandscapeLibrary.count_mesh_triangles(mesh,0)
+        limit=30000 if role in ("pine","broadleaf") else 12000 if role.startswith("azalea") else 256
+        if count<=0 or count>limit:
+            raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({count} vs {limit})")
+        unreal.log(f"{role}: {count} triangles; using licensed existing Unreal mesh")
+        continue
+    if not all(entry.get(k) for k in ("file","sha256")):
+        raise RuntimeError("Missing source file/hash: "+role)
     source=(path.parent/entry["file"]).resolve()
     if not source.is_relative_to(path.parent.resolve()) or source.suffix.lower() not in (".glb",".fbx"):
         raise RuntimeError("Use a local GLB/FBX beneath the manifest directory")
@@ -59,12 +76,12 @@ for entry in manifest["assets"]:
     if len(meshes)!=1:
         raise RuntimeError("Expected one mesh for "+role+"; merge source mesh or specify mesh_asset_path")
     mesh=meshes[0]
-    limit=30000 if role=="pine" else 256
+    limit=30000 if role in ("pine","broadleaf") else 12000 if role.startswith("azalea") else 256
     triangles=unreal.GolfLandscapeLibrary.count_mesh_triangles(mesh,0)
     if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
     lod_count=mesh_editor.get_lod_count(mesh)
-    if role=="pine" and lod_count<3:
+    if role in ("pine","broadleaf") and lod_count<3:
         unreal.log_warning("Pine mesh has fewer than three LODs; configure reduction or authored LODs before performance testing")
     unreal.log(f"{role}: {triangles} triangles at LOD0, {lod_count} LODs")
     # Save only after explicit user action in editor.

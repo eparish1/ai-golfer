@@ -147,9 +147,14 @@ def main():
             else:
                 say("Using cached mapped surfaces")
             if not have(DETAIL/"bridge-config.json"):
-                script("fetch_hogan_bridge.py")
+                try:
+                    script("fetch_hogan_bridge.py")
+                except RuntimeError as exc:
+                    say("WARNING: Hogan Bridge acquisition failed; continuing without bridge: "+str(exc))
             else:
                 say("Using cached Hogan Bridge coordinates")
+            bridge_available=have(DETAIL/"bridge-config.json")
+            env["AIGOLFER_SETUP_BRIDGE"]="1" if bridge_available else "0"
             if not valid_materials(DATA/"materials"):
                 script("fetch_materials.py","--stone")
                 if not valid_materials(DATA/"materials"):
@@ -179,7 +184,7 @@ def main():
                     script("build_turf_meshes.py")
                 if env["AIGOLFER_SKIP_AMBIENCE"]!="1":
                     script("build_ambience.py")
-            else:
+            elif bridge_available:
                 script("export_hogan_bridge.py")
             script("export_smooth_water.py")
             if a.prepare_only:
@@ -195,6 +200,8 @@ def main():
                 "-ExecutePythonScript="+str(ROOT/"unreal/Content/Python/setup_hole12_editor.py"))
             if not have(MAP,marker) or marker.read_text().strip()!=env["AIGOLFER_SETUP_MODE"]:
                 raise RuntimeError("Unreal did not report successful completion; inspect editor log and preserve any partial map")
+            if not bridge_available:
+                say("WARNING: Bridge coordinates unavailable; rerun --upgrade to retry acquisition. Other requested steps completed.")
             say("COMPLETE. Launch with bash scripts/setup-hole12.sh --play")
     except Exception as exc:
         print(f"Setup failed during {stage}: {exc}\nLog: {log}",file=sys.stderr)

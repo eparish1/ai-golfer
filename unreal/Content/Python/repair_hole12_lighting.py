@@ -2,6 +2,7 @@
 
 Back up the saved map before running. No terrain rebuild or lighting bake.
 """
+import os
 import unreal
 
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -28,10 +29,24 @@ def find_component(label, cls, component_cls):
 
 sun = find_component("AI Golfer - Sun", unreal.DirectionalLight, unreal.DirectionalLightComponent)
 sky = find_component("AI Golfer - Skylight", unreal.SkyLight, unreal.SkyLightComponent)
-sun.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-sky.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+diagnostic = os.environ.get("AIGOLFER_DIAGNOSTIC_LIGHTING") == "1"
+sun.set_mobility(unreal.ComponentMobility.MOVABLE)
+sky.set_mobility(unreal.ComponentMobility.MOVABLE)
 sky.set_real_time_capture(False)
-sky.recapture_sky()
+if diagnostic:
+    # Isolate a conventional low-intensity directional light. This is a
+    # diagnostic scene, not the physically calibrated daylight profile.
+    unreal.log("Original sun intensity: " + str(sun.get_editor_property("intensity")))
+    sun.set_intensity(10.0)
+    sun.set_editor_property("atmosphere_sun_light", False)
+    sky.set_intensity(0.0)
+    sky.set_visibility(False)
+    for a in scene:
+        if isinstance(a, (unreal.SkyAtmosphere, unreal.ExponentialHeightFog)):
+            a.get_root_component().set_visibility(False, True)
+    unreal.log("AI Golfer: diagnostic lighting: sun 10 lux, skylight/atmosphere/fog disabled")
+else:
+    sky.recapture_sky()
 if not levels.save_current_level():
     raise RuntimeError("Could not save repaired Hole12")
 unreal.log("AI Golfer: repaired movable lighting and saved " + target)

@@ -20,13 +20,20 @@ if ! xcodebuild -version >/dev/null 2>&1 || ! xcrun --find clang >/dev/null 2>&1
   echo "Full Xcode must be installed and selected: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer" >&2
   exit 1
 fi
+if [[ "$mode" == generate ]]; then
+  bash scripts/prepare-unreal-hole12.sh
+  export AIGOLFER_LANDSCAPE_MANIFEST="${AIGOLFER_LANDSCAPE_MANIFEST:-${UNREAL_HOLE12_DATA_DIR:-$root/data/unreal/hole12}/landscape.json}"
+  "${PYTHON_BIN:-python3}" course-tools/validate_unreal_export.py "$AIGOLFER_LANDSCAPE_MANIFEST"
+  if [[ -f "$root/unreal/Content/Maps/Hole12.umap" ]]; then
+    echo "Hole12 already exists; use editor or play mode. No overwrite." >&2
+    exit 1
+  fi
+fi
 if [[ "${UNREAL_SKIP_BUILD:-0}" != 1 || "$mode" == build ]]; then
   bash "$build" AIGolferEditor Mac Development "-Project=$project" -WaitMutex
 fi
 if [[ "$mode" == build ]]; then exit 0; fi
 if [[ "$mode" == generate ]]; then
-  bash scripts/prepare-unreal-hole12.sh
-  export AIGOLFER_LANDSCAPE_MANIFEST="${AIGOLFER_LANDSCAPE_MANIFEST:-${UNREAL_HOLE12_DATA_DIR:-$root/data/unreal/hole12}/landscape.json}"
   # A new map is explicitly requested. The Python script refuses to overwrite it.
   exec "$editor" "$project" "-ExecutePythonScript=$root/unreal/Content/Python/generate_hole12_map.py" -log "$@"
 elif [[ "$mode" == play ]]; then

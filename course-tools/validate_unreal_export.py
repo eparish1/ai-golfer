@@ -41,6 +41,14 @@ def validate(path):
         with rasterio.open(root/name) as ds:
             require(ds.count==3 and ds.shape==shape and ds.dtypes[0]=="uint8","Invalid mask shape or format")
             require(np.isin(ds.read(),[0,255]).all(),"Nonbinary material mask")
+    require(m["material_masks"].get("mask_detail.png")==["wet_bank","green_collar","bunker_lip"],"Missing visual transition masks")
+    with rasterio.open(root/"mask_detail.png") as ds:
+        require(ds.count==3 and ds.shape==shape and ds.dtypes[0]=="uint8","Invalid transition mask")
+    if m.get("lighting"):
+        light=m["lighting"]
+        require(8<=light["altitude_deg"]<=90 and 0<=light["azimuth_deg"]<360 and
+                math.isfinite(light["light_yaw_deg"]) and math.isclose(light["light_pitch_deg"],-light["altitude_deg"]) and
+                0<light["intensity_lux"]<=150000,"Invalid daylight preset")
     start=m["player_start"]
     def location(v):
         v=np.asarray(v,dtype=float)

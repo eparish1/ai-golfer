@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import urllib.request
 import urllib.parse
+import urllib.error
+import time
 
 ASSETS = {"grass": "leafy_grass", "sand": "sand_03", "woodland": "forrest_ground_01"}
 API = "https://api.polyhaven.com/files/"
@@ -15,8 +17,16 @@ def request(url, limit):
     if urllib.parse.urlparse(url).scheme != "https":
         raise ValueError("Expected HTTPS asset URL")
     req = urllib.request.Request(url, headers={"User-Agent": "AI-Golfer/0.1 local material setup"})
-    with urllib.request.urlopen(req, timeout=60) as response:
-        data = response.read(limit + 1)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as response:
+                data = response.read(limit + 1)
+            break
+        except (urllib.error.URLError, TimeoutError) as exc:
+            retryable = not isinstance(exc, urllib.error.HTTPError) or exc.code in (408,429,500,502,503,504)
+            if not retryable or attempt == 2:
+                raise
+            time.sleep(2**attempt)
     if len(data) > limit:
         raise ValueError("Asset file exceeds download limit")
     return data
@@ -54,10 +64,14 @@ def main():
                 entry, ext, resolution = select_map(files, kind)
             except ValueError as exc:
                 raise ValueError(f"{slug}: {exc}; inspect {API + slug}") from exc
-            data = request(entry["url"], LIMIT)
-            if entry.get("md5") and hashlib.md5(data).hexdigest() != entry["md5"]:
-                raise ValueError("Checksum mismatch for " + slug + " " + key)
             name = f"{label}_{kind}.{ext}"
+            existing = a.output_dir / name
+            if existing.is_file() and entry.get("md5") and hashlib.md5(existing.read_bytes()).hexdigest() == entry["md5"]:
+                data = existing.read_bytes()
+            else:
+                data = request(entry["url"], LIMIT)
+            if entry.get("md5") and hashlib.md5(data).hexdigest() != entry["md5"]:
+                raise ValueError("Checksum mismatch for " + slug + " " + kind)
             destination = a.output_dir / name
             temporary = destination.with_suffix(".partial")
             temporary.write_bytes(data)

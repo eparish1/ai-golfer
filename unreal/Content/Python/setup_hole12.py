@@ -53,12 +53,15 @@ for cls,label,rot in [
         new_actor = actor(label,cls,origin,rot)
         if cls == unreal.DirectionalLight:
             component = new_actor.get_component_by_class(unreal.DirectionalLightComponent)
+            component.set_editor_property("mobility",unreal.ComponentMobility.MOVABLE)
             component.set_editor_property("atmosphere_sun_light",True)
             component.set_editor_property("intensity",float(lighting.get("intensity_lux",90000)))
             component.set_editor_property("light_source_angle",0.535)
         elif cls == unreal.SkyLight:
             component = new_actor.get_component_by_class(unreal.SkyLightComponent)
-            component.set_editor_property("real_time_capture",True)
+            component.set_editor_property("mobility",unreal.ComponentMobility.MOVABLE)
+            component.set_real_time_capture(False)
+            component.recapture_sky()
         elif cls == unreal.ExponentialHeightFog:
             component = new_actor.get_component_by_class(unreal.ExponentialHeightFogComponent)
             component.set_editor_property("fog_density",0.004)

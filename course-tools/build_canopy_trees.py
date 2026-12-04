@@ -14,15 +14,25 @@ import numpy as np
 
 REV="dcf309bd86bd521083d9c70f01f2de45fdc7c457"
 BASE="https://raw.githubusercontent.com/dgreenheck/ez-tree/"+REV+"/"
+MEDIA="https://media.githubusercontent.com/media/dgreenheck/ez-tree/"+REV+"/"
+LFS={
+    "src/app/public/textures/leaves/pine.png":("88be36a2387554ac4b7c7d1549eae454a37ad896e8e33a7d6ae5956bd169ab08",303684),
+    "src/app/public/textures/leaves/oak.png":("24451223cf396d22910a4932b8bb996a7274e63d81e24128c96a430ab67822b1",238115),
+    "src/app/public/textures/bark/Bark001_1K-JPG/Bark001_1K-JPG_Color.jpg":("2a7e8c742aa0110057d7a3ff0e8ec193c26ef23b77bc778fb9258c0e41b29474",831490),
+}
 OUT=Path("data/vegetation/canopy_v2")
 UP=np.array([0.,1.,0.])
 
 def fetch(rel,out):
-    if out.is_file() and out.stat().st_size>0:
+    expected=LFS.get(rel)
+    def valid(raw):
+        return bool(raw) and (not expected or (len(raw)==expected[1] and hashlib.sha256(raw).hexdigest()==expected[0]))
+    if out.is_file() and valid(out.read_bytes()):
         return out.read_bytes()
-    with urlopen(Request(BASE+rel,headers={"User-Agent":"AI-Golfer foliage setup"}),timeout=60) as r:
+    print("Fetching foliage input: "+rel,flush=True)
+    with urlopen(Request((MEDIA if expected else BASE)+rel,headers={"User-Agent":"AI-Golfer foliage setup"}),timeout=60) as r:
         raw=r.read(16*1024*1024+1)
-    if not raw or len(raw)>16*1024*1024:
+    if not valid(raw) or len(raw)>16*1024*1024:
         raise ValueError("Unexpected texture size: "+rel)
     tmp=out.with_suffix(".part")
     tmp.write_bytes(raw)
@@ -150,7 +160,7 @@ def write_glb(path,meshes,bark,foliage):
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
     tex=OUT/"textures";tex.mkdir(exist_ok=True)
-    notice=fetch("LICENSE",tex/"EZ-TREE-LICENSE.txt")
+    fetch("LICENSE",tex/"EZ-TREE-LICENSE.txt")
     fetch("src/app/public/textures/LICENSE.md",tex/"TEXTURE-ATTRIBUTION.md")
     bark=fetch("src/app/public/textures/bark/Bark001_1K-JPG/Bark001_1K-JPG_Color.jpg",tex/"bark.jpg")
     if not bark.startswith(b"\xff\xd8"):
@@ -158,7 +168,7 @@ def main():
     entries=[]
     for role,leaf,seed in (("pine","pine",71),("broadleaf","oak",72)):
         foliage=fetch("src/app/public/textures/leaves/"+leaf+".png",tex/(leaf+".png"))
-        if not foliage.startswith(b"\x89PNG\r\n\x1a\n"):
+        if not foliage.startswith(b"\x89PNG\r\n\x1a\n") or (foliage[25] not in (4,6) and b"tRNS" not in foliage):
             raise RuntimeError("Invalid foliage PNG")
         meshes=build_tree(role,seed)
         triangles=sum(len(m.i)//3 for m in meshes)
@@ -167,12 +177,15 @@ def main():
         path=OUT/(role+"_canopy_v2.glb")
         write_glb(path,meshes,bark,foliage)
         entries.append({"role":role,"file":path.name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "dependencies":{"textures/"+leaf+".png":hashlib.sha256(foliage).hexdigest()},
                         "source_url":"https://github.com/dgreenheck/ez-tree/tree/"+REV,
                         "license":"Original geometry; EZ-Tree leaf textures MIT (Daniel Greenheck); ambientCG bark CC0",
                         "asset_revision":"canopy_v2","triangle_count":triangles,
                         "foliage_card_mesh":True})
         print(f"{role}: {triangles:,} triangles; {len(meshes[1].i)//3:,} canopy triangles; {path}",flush=True)
-    (OUT/"assets.json").write_text(json.dumps({"schema_version":1,"assets":entries},indent=2)+"\n")
+    tmp=OUT/"assets.tmp"
+    tmp.write_text(json.dumps({"schema_version":1,"assets":entries},indent=2)+"\n")
+    tmp.replace(OUT/"assets.json")
 
 if __name__=="__main__":
     main()

@@ -1,0 +1,140 @@
+"""Convert existing course JSON into UE Landscape files, centimeters and placement data.
+
+Rows run north to south. Unreal X=east, Y=south, Z=up. No vertical exaggeration.
+The imported landscape must be centered at world XY=0 and have actor Z=0,
+or placement data must be translated by the actual landscape center.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import struct
+import zlib
+
+import numpy as np
+import rasterio
+from surface_map import PALETTE
+
+SIZES = (253, 505, 1009, 2017)
+
+
+def png_gray(path, data):
+    """Write exact 8/16-bit grayscale PNG without color profiles or gamma."""
+    a = np.asarray(data)
+    if a.ndim != 2 or a.dtype not in (np.dtype("uint8"), np.dtype("uint16")):
+        raise ValueError("Expected 8/16-bit unsigned grayscale grid")
+    bits = a.dtype.itemsize * 8
+    a = a.astype(">u2", copy=False) if bits == 16 else a
+    raw = b"".join(b"\x00" + row.tobytes() for row in a)
+    def chunk(tag, payload):
+        return (struct.pack(">I", len(payload)) + tag + payload
+                + struct.pack(">I", zlib.crc32(tag + payload) & 0xffffffff))
+    header = struct.pack(">IIBBBBB", a.shape[1], a.shape[0], bits, 0, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                     + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def resample(grid, n):
+    """Bilinear resampling preserves the source grid's endpoint coordinates."""
+    rows, cols = grid.shape
+    x = np.linspace(0, cols-1, n)
+    y = np.linspace(0, rows-1, n)
+    xx = np.arange(cols)
+    intermediate = np.stack([np.interp(x, xx, row) for row in grid])
+    return np.stack([np.interp(y, np.arange(rows), col) for col in intermediate.T], axis=1)
+
+
+def height_at(grid, x, y, spacing):
+    rows, cols = grid.shape
+    gx, gy = x/spacing+(cols-1)/2, y/spacing+(rows-1)/2
+    if not (0 <= gx <= cols-1 and 0 <= gy <= rows-1):
+        raise ValueError("Viewpoint outside terrain")
+    ix, iy = min(int(gx),cols-2), min(int(gy),rows-2)
+    u,v = gx-ix,gy-iy
+    return float((1-v)*((1-u)*grid[iy,ix]+u*grid[iy,ix+1])
+                 +v*((1-u)*grid[iy+1,ix]+u*grid[iy+1,ix+1]))
+
+
+def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None):
+    course = json.loads(Path(course_path).read_text())
+    if course.get("schema_version") != 1 or size not in SIZES:
+        raise ValueError("Unsupported course schema or landscape dimensions")
+    cols, rows, spacing = course["width"], course["depth"], float(course["spacing_m"])
+    if min(cols,rows)<2 or not math.isfinite(spacing) or spacing<=0:
+        raise ValueError("Invalid source grid")
+    grid = np.asarray(course["heights_m"], dtype=np.float64).reshape(rows,cols)
+    if not np.isfinite(grid).all():
+        raise ValueError("Nonfinite elevations")
+    x_extent, y_extent = (cols-1)*spacing,(rows-1)*spacing
+    sampled = resample(grid,size)
+    # UE landscape: local height cm = (uint16 - 32768) * ZScale / 128.
+    # Pick a symmetric range about the course reference datum, with 5% headroom.
+    zscale = max(1.0, math.ceil(float(np.abs(sampled).max())*100/255.0*1.05))
+    encoded = np.rint(sampled*100*128/zscale+32768)
+    if np.any((encoded<0)|(encoded>65535)):
+        raise ValueError("Height encoding overflow")
+    out = Path(out)
+    out.mkdir(parents=True,exist_ok=True)
+    png_gray(out/"height.png",encoded.astype(np.uint16))
+    layers = {}
+    if surface:
+        with rasterio.open(surface) as ds:
+            if ds.count!=3:
+                raise ValueError("Expected RGB course surface PNG")
+            rgb = ds.read().transpose(1,2,0)
+        # Existing surface image spans source pixel *edges*. Landscape
+        # vertices span the pixel centers. Map endpoints accordingly.
+        u = (np.linspace(0,cols-1,size)+0.5)/cols
+        v = (np.linspace(0,rows-1,size)+0.5)/rows
+        image = rgb[np.minimum((v*rgb.shape[0]).astype(int),rgb.shape[0]-1)[:,None],
+                    np.minimum((u*rgb.shape[1]).astype(int),rgb.shape[1]-1)[None,:]]
+        classified = np.zeros((size,size),dtype=bool)
+        for name,color in PALETTE.items():
+            mask = np.all(image==color,axis=2)
+            classified |= mask
+            png_gray(out/f"layer_{name}.png",mask.astype(np.uint8)*255)
+            layers[name]=f"layer_{name}.png"
+        if not classified.all():
+            raise ValueError("Surface map contains unknown palette colors")
+    placement = {"schema_version":1,"units":"cm","axes":"+X east, +Y south, +Z up",
+                 "heightmap":"height.png","size":size,
+                 "scale":[100*x_extent/(size-1),100*y_extent/(size-1),zscale],
+                 "extent_cm":[100*x_extent,100*y_extent],
+                 "source_spacing_m":spacing,
+                 "height_quantization_cm":zscale/128,
+                 "georeference":course["georeference"],"layers":layers}
+    if viewpoint:
+        v=json.loads(Path(viewpoint).read_text())
+        x,y=float(v["x"]),float(v["z"])
+        yaw=math.degrees(math.atan2(v["target_z"]-y,v["target_x"]-x))
+        placement["player_start"]={"location_cm":[100*x,100*y,100*height_at(grid,x,y,spacing)+110],
+                                   "yaw_deg":yaw,"name":v.get("name","Tee")}
+    if scenery:
+        data=json.loads(Path(scenery).read_text())
+        trees=[]
+        for t in data["trees"]:
+            x,y=t["x"],t["z"]
+            trees.append({"location_cm":[100*x,100*y,100*height_at(grid,x,y,spacing)],
+                          "height_cm":100*t["height"],"source":t["source"]})
+        (out/"trees.json").write_text(json.dumps(trees,separators=(",",":")))
+        placement["trees"]="trees.json"
+        placement["attribution"]=data.get("attribution","")
+    (out/"landscape.json").write_text(json.dumps(placement,indent=2)+"\n")
+    print(json.dumps({k:v for k,v in placement.items() if k!="georeference"},indent=2))
+    return placement
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--course",type=Path,required=True)
+    p.add_argument("--output-dir",type=Path,required=True)
+    p.add_argument("--size",type=int,choices=SIZES,default=505)
+    p.add_argument("--surface",type=Path)
+    p.add_argument("--scenery",type=Path)
+    p.add_argument("--viewpoint",type=Path)
+    a=p.parse_args()
+    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint)
+
+
+if __name__=="__main__":
+    main()

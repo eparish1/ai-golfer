@@ -29,41 +29,7 @@ if not hasattr(unreal, "GolfLandscapeLibrary"):
     raise RuntimeError("Rebuild the AIGolferEditor C++ target first")
 
 
-def import_texture(path, name, kind="color", clamp=False):
-    if not path.is_file():
-        raise RuntimeError("Missing texture "+str(path))
-    digest=hashlib.sha256(path.read_bytes()+f"{kind}:{clamp}".encode()).hexdigest()[:12]
-    name=name+"_"+digest
-    target = ASSET_ROOT + "/" + name
-    existing = unreal.EditorAssetLibrary.load_asset(target) if unreal.EditorAssetLibrary.does_asset_exist(target) else None
-    if existing:
-        return existing
-    if not path.is_file():
-        raise RuntimeError("Missing texture " + str(path))
-    task = unreal.AssetImportTask()
-    task.set_editor_property("filename", str(path))
-    task.set_editor_property("destination_path", ASSET_ROOT)
-    task.set_editor_property("destination_name", name)
-    task.set_editor_property("automated", True)
-    task.set_editor_property("replace_existing", False)
-    task.set_editor_property("save", False)
-    assets.import_asset_tasks([task])
-    imported = task.get_objects()
-    texture = next((x for x in imported if isinstance(x, unreal.Texture2D)), None)
-    if not texture:
-        raise RuntimeError("Failed texture import " + str(path))
-    texture.set_editor_property("srgb", kind == "color")
-    if kind == "normal":
-        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-        # Source nor_gl maps have OpenGL Y convention.
-        texture.set_editor_property("flip_green_channel", True)
-    elif kind == "mask":
-        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
-    if clamp:
-        texture.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
-        texture.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
-    texture.set_editor_property("virtual_texture_streaming", False)
-    return texture
+import_texture=runpy.run_path(str(Path(__file__).with_name("hole12_texture.py")))["import_texture"]
 
 
 def grass_type(label, mesh_key, density, cull_start, cull_end):
@@ -283,74 +249,12 @@ def material():
     return mat
 
 
-def bridge_material(deck=False):
-    override=os.environ.get("AIGOLFER_BRIDGE_DECK_MATERIAL" if deck else "AIGOLFER_BRIDGE_MATERIAL")
-    if override:
-        mat=unreal.EditorAssetLibrary.load_asset(override)
-        if not isinstance(mat,unreal.MaterialInterface):
-            raise RuntimeError("Invalid bridge material override")
-        return mat
-    name="M_HoganTurf" if deck else "M_HoganMasonry"
-    if unreal.EditorAssetLibrary.does_asset_exist(ASSET_ROOT+"/"+name):
-        return unreal.EditorAssetLibrary.load_asset(ASSET_ROOT+"/"+name)
-    mat=assets.create_asset(name,ASSET_ROOT,unreal.Material,unreal.MaterialFactoryNew())
-    if not mat:
-        raise RuntimeError("Cannot create bridge material")
-    folder=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
-    def local(stem):
-        return next((folder/(stem+ext) for ext in (".jpg",".png") if (folder/(stem+ext)).is_file()),None)
-    def prop(obj,output,property):
-        if not mel.connect_material_property(obj,output,property):
-            raise RuntimeError("Bridge material connection failed")
-    for suffix,kind,sampler,property,fallback in (
-        ("diff","color",unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,unreal.MaterialProperty.MP_BASE_COLOR,(.10,.24,.045) if deck else (.36,.32,.26)),
-        ("normal","normal",unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,unreal.MaterialProperty.MP_NORMAL,(0,0,1)),
-        ("rough","mask",unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,unreal.MaterialProperty.MP_ROUGHNESS,.86)):
-        file=local(("grass_" if deck else "stone_")+suffix)
-        if file:
-            tex=import_texture(file,("T_BridgeGrass_" if deck else "T_Stone_")+suffix,kind)
-            obj=mel.create_material_expression(mat,unreal.MaterialExpressionTextureSample)
-            obj.set_editor_property("texture",tex)
-            obj.set_editor_property("sampler_type",sampler)
-            prop(obj,"R" if kind=="mask" else "RGB",property)
-        elif isinstance(fallback,tuple):
-            obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant3Vector)
-            obj.set_editor_property("constant",unreal.LinearColor(*fallback,1))
-            prop(obj,"",property)
-        else:
-            obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant)
-            obj.set_editor_property("r",fallback)
-            prop(obj,"",property)
-    if not deck and not local("stone_diff"):
-        unreal.log_warning("Bridge masonry is untextured; fetch_materials.py --stone or supply a stone material")
-    mel.recompile_material(mat)
-    return mat
-
-
 def place_bridge(landscape):
     if not m.get("bridge"):
         unreal.log_warning("No verified bridge coordinates; Hogan Bridge omitted")
         return
-    data=json.loads((DATA/m["bridge"]).read_text())
-    center,extent=landscape.get_actor_bounds(False)
-    origin_z=landscape.get_actor_location().z
-    x,y,z=data["center_cm"]
-    material=bridge_material()
-    deck=bridge_material(deck=True)
-    if not data.get("stone_index_count"):
-        raise RuntimeError("Regenerate course assets for the separate bridge deck geometry")
-    actor=actors.spawn_actor_from_class(unreal.GolfBridge,
-        unreal.Vector(center.x+x,center.y+y,origin_z+z),
-        unreal.Rotator(roll=0,pitch=0,yaw=data["yaw_deg"]))
-    if not actor:
-        raise RuntimeError("Bridge actor spawn failed")
-    actor.set_actor_label("AI Golfer - Hogan Bridge")
-    if not actor.build_bridge([unreal.Vector(*v) for v in data["vertices_cm"]],
-        data["triangles"],[unreal.Vector(*v) for v in data["normals"]],
-        [unreal.Vector2D(*v) for v in data["uv"]],material,int(data["stone_index_count"]),deck):
-        actors.destroy_actor(actor)
-        raise RuntimeError("Invalid exported bridge mesh")
-    unreal.log("Hogan Bridge approximation placed; verify deck meets banks and collision")
+    module=runpy.run_path(str(Path(__file__).with_name("build_hole12_bridge.py")))
+    module["place_bridge"](landscape,json.loads((DATA/m["bridge"]).read_text()))
 
 
 mat = material()

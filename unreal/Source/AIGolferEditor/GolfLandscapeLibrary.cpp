@@ -80,7 +80,7 @@ AActor* UGolfLandscapeLibrary::PlaceTrees(UStaticMesh* Mesh, const TArray<FVecto
     const double ModelHeight = Box.Max.Z - Box.Min.Z;
     if (ModelHeight <= 0.01) return nullptr;
     for (int32 I=0; I<Locations.Num(); ++I)
-        if (Locations[I].ContainsNaN() || !FMath::IsFinite(Heights[I]) || Heights[I]<100 || Heights[I]>5000)
+        if (Locations[I].ContainsNaN() || !FMath::IsFinite(Heights[I]) || Heights[I]<50 || Heights[I]>5000)
             return nullptr;
     const FScopedTransaction Transaction(NSLOCTEXT("AIGolfer", "PlaceTrees", "Place golf trees"));
     AActor* Actor = World->SpawnActor<AActor>();

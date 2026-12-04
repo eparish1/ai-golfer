@@ -17,12 +17,12 @@ SIDE_M = 2600
 SPACING_M = 5
 
 
-def request_params():
+def request_params(spacing=SPACING_M):
     xs, ys = transform("EPSG:4326", f"EPSG:{CRS}", [CENTER[0]], [CENTER[1]])
-    x = round(xs[0] / SPACING_M) * SPACING_M
-    y = round(ys[0] / SPACING_M) * SPACING_M
+    x = round(xs[0] / spacing) * spacing
+    y = round(ys[0] / spacing) * spacing
     half = SIDE_M / 2
-    size = SIDE_M // SPACING_M
+    size = round(SIDE_M / spacing)
     bounds = [x-half, y-half, x+half, y+half]
     return {
         "bbox": ",".join(map(str, bounds)), "bboxSR": CRS, "imageSR": CRS,
@@ -48,7 +48,7 @@ def download(url, path):
         temp.unlink(missing_ok=True)
 
 
-def validate_dem(path, bounds, size):
+def validate_dem(path, bounds, size, spacing=SPACING_M):
     with rasterio.open(path) as ds:
         if ds.crs is None or ds.crs.to_epsg() != CRS or ds.count != 1 or (ds.width, ds.height) != (size, size):
             raise ValueError("Unexpected DEM CRS, band count or dimensions")
@@ -56,7 +56,7 @@ def validate_dem(path, bounds, size):
             raise ValueError("Expected floating-point elevation, not rendered imagery")
         if not np.allclose(list(ds.bounds), bounds, rtol=0, atol=0.05):
             raise ValueError("Returned DEM bounds differ from requested bounds")
-        if not np.allclose(ds.res, [SPACING_M, SPACING_M], rtol=0, atol=0.001):
+        if not np.allclose(ds.res, [spacing, spacing], rtol=0, atol=0.001):
             raise ValueError("Returned pixel spacing differs from requested spacing")
         heights = ds.read(1, masked=True)
         if np.ma.getmaskarray(heights).any() or not np.isfinite(heights.data).all():
@@ -71,22 +71,23 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output-dir", type=Path, default=Path("data/augusta"))
     p.add_argument("--reuse-dem", action="store_true")
+    p.add_argument("--spacing", type=float, choices=[5.0, 2.5], default=5.0)
     a = p.parse_args()
     out = a.output_dir
     out.mkdir(parents=True, exist_ok=True)
-    params, bounds, size = request_params()
+    params, bounds, size = request_params(a.spacing)
     url = SERVICE + "/exportImage?" + urllib.parse.urlencode(params)
     dem = out / "terrain.tif"
     if not a.reuse_dem:
         download(url, dem)
-    stats = validate_dem(dem, bounds, size)
+    stats = validate_dem(dem, bounds, size, a.spacing)
     package = out / "course.json"
-    data = export([dem], package, name="Augusta area - coarse terrain",
+    data = export([dem], package, name=f"Augusta area - {a.spacing:g} m terrain",
                   vertical_datum="USGS 3DEP service; source vertical datum unverified",
-                  spacing=SPACING_M)
+                  spacing=a.spacing)
     provenance = {
         "service": SERVICE, "request_url": url,
-        "requested_spacing_m": SPACING_M,
+        "requested_spacing_m": a.spacing,
         "source_resolution": "unverified; dynamic multi-resolution service",
         "vertical_datum": "unverified",
         "center_wgs84": CENTER,
@@ -96,7 +97,8 @@ def main():
         "terrain_sha256": sha256(dem), "course_sha256": sha256(package),
         "statistics": stats, "grid": [data["width"], data["depth"]],
     }
-    (out / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
+    (out / "provenance.json").write_text(json.dumps(provenance, indent=2) + "
+")
     print(json.dumps(provenance, indent=2))
 
 

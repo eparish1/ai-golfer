@@ -35,6 +35,10 @@ class UnrealExportTests(unittest.TestCase):
             self.assertAlmostEqual(h[0,0],-3,places=2)
             self.assertAlmostEqual(h[-1,-1],3,places=2)
             self.assertEqual(h[126,126],0)
+            raw=np.fromfile(out/"height.r16",dtype="<u2").reshape(253,253)
+            np.testing.assert_allclose((raw.astype(float)-32768)*result["scale"][2]/128/100,h)
+            self.assertEqual(result["surface_extent_cm"],[1500,1500])
+            self.assertEqual((out/"surface.png").read_bytes(),surface.read_bytes())
             with rasterio.open(out/"layer_green.png") as ds:
                 mask=ds.read(1)
             self.assertEqual(mask[0,0],255)

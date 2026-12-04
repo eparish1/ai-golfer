@@ -14,6 +14,7 @@ import zlib
 import numpy as np
 import rasterio
 from surface_map import PALETTE
+from water_geometry import build_water
 
 SIZES = (253, 505, 1009, 2017)
 
@@ -55,7 +56,7 @@ def height_at(grid, x, y, spacing):
                  +v*((1-u)*grid[iy+1,ix]+u*grid[iy+1,ix+1]))
 
 
-def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None):
+def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None):
     course = json.loads(Path(course_path).read_text())
     if course.get("schema_version") != 1 or size not in SIZES:
         raise ValueError("Unsupported course schema or landscape dimensions")
@@ -80,6 +81,7 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
     layers = {}
     surface_texture = None
     material_masks = {}
+    water_info = None
     if surface:
         with rasterio.open(surface) as ds:
             if ds.count!=3:
@@ -104,6 +106,15 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
             with rasterio.open(out/filename,"w",driver="PNG",width=rgb.shape[1],height=rgb.shape[0],count=3,dtype="uint8") as ds:
                 ds.write(channels)
             material_masks[filename] = list(names)
+        # Sample the same quantized, resampled surface used by Unreal.
+        decoded=(encoded-32768)*zscale/128/100
+        def terrain_cm(x,y):
+            return 100*height_at(decoded,x/100*(size-1)*spacing/x_extent,
+                                 y/100*(size-1)*spacing/y_extent,spacing)
+        water_info=build_water(np.all(rgb==PALETTE["water"],axis=2),
+            (100*cols*spacing,100*rows*spacing),(100*x_extent,100*y_extent),
+            terrain_cm,overrides=water_levels)
+        (out/"water.json").write_text(json.dumps(water_info,separators=(",",":")))
         classified = np.zeros((size,size),dtype=bool)
         for name,color in PALETTE.items():
             mask = np.all(image==color,axis=2)
@@ -118,6 +129,8 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
                  "extent_cm":[100*x_extent,100*y_extent],
                  "surface_texture":surface_texture,
                  "material_masks":material_masks,
+                 "water":"water.json" if water_info is not None else None,
+                 "water_bodies":[{k:v for k,v in b.items() if k not in ("vertices_cm","triangles")} for b in water_info["bodies"]] if water_info else [],
                  "surface_extent_cm":[100*cols*spacing,100*rows*spacing],
                  "source_spacing_m":spacing,
                  "height_quantization_cm":zscale/128,
@@ -151,8 +164,10 @@ def main():
     p.add_argument("--surface",type=Path)
     p.add_argument("--scenery",type=Path)
     p.add_argument("--viewpoint",type=Path)
+    p.add_argument("--water-levels",type=Path,help="JSON mapping water body IDs to local elevation in cm")
     a=p.parse_args()
-    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint)
+    levels=json.loads(a.water_levels.read_text()) if a.water_levels else None
+    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint,levels)
 
 
 if __name__=="__main__":

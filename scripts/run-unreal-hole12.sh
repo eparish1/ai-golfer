@@ -3,6 +3,9 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 project="$root/unreal/AIGolfer.uproject"
+map="${AIGOLFER_MAP_TARGET:-/Game/Maps/Hole12}"
+case "$map" in /Game/Maps/Hole12|/Game/Maps/Hole12_Lidar) ;; *) echo "Unsupported map target" >&2; exit 2;; esac
+map_file="$root/unreal/Content/${map#/Game/}.umap"
 mode="${1:-editor}"
 if [[ $# -gt 0 ]]; then shift; fi
 case "$mode" in
@@ -30,7 +33,7 @@ if [[ "$mode" == generate ]]; then
   fi
   export AIGOLFER_LANDSCAPE_MANIFEST="${AIGOLFER_LANDSCAPE_MANIFEST:-${UNREAL_HOLE12_DATA_DIR:-$root/data/unreal/hole12}/landscape.json}"
   "${PYTHON_BIN:-python3}" course-tools/validate_unreal_export.py "$AIGOLFER_LANDSCAPE_MANIFEST"
-  if [[ -f "$root/unreal/Content/Maps/Hole12.umap" ]]; then
+  if [[ -f "$map_file" ]]; then
     echo "Hole12 already exists; use editor or play mode. No overwrite." >&2
     exit 1
   fi
@@ -43,11 +46,11 @@ if [[ "$mode" == generate ]]; then
   # A new map is explicitly requested. The Python script refuses to overwrite it.
   exec "$editor" "$project" "-ExecutePythonScript=$root/unreal/Content/Python/generate_hole12_map.py" -log "$@"
 elif [[ "$mode" == play ]]; then
-  if [[ ! -f "$root/unreal/Content/Maps/Hole12.umap" ]]; then
+  if [[ ! -f "$map_file" ]]; then
     echo "No generated Hole12.umap. Run the generate mode first." >&2
     exit 1
   fi
-  exec "$editor" "$project" /Game/Maps/Hole12 -game -log -windowed -ResX=1600 -ResY=900 "$@"
+  exec "$editor" "$project" "$map" -game -log -windowed -ResX=1600 -ResY=900 "$@"
 else
   exec "$editor" "$project" -log "$@"
 fi

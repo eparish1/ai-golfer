@@ -48,6 +48,21 @@ func _run() -> void:
 				push_error("Terrain collision seam mismatch")
 				quit(1)
 				return
+	if OS.get_cmdline_user_args().has("--scenery"):
+		if world.get_node_or_null("Scenery") == null or world.scenery_tree_count <= 0:
+			push_error("Expected populated course scenery")
+			quit(1)
+			return
+		if not world.scenery_attribution.contains("OpenStreetMap"):
+			push_error("Missing source attribution")
+			quit(1)
+			return
+		var surface = terrain.get_node("Surface")
+		if not surface.material_override.get_shader_parameter("use_surface_map"):
+			push_error("Surface map not enabled")
+			quit(1)
+			return
+		print("Scenery smoke test passed: %d trees" % world.scenery_tree_count)
 	print("Terrain tiles: %d" % terrain.tile_count)
 	print("Real terrain smoke test passed: %d x %d at %.2f m" % [terrain.width, terrain.depth, terrain.spacing])
 	quit(0)

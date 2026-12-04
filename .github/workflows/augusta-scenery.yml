@@ -1,12 +1,6 @@
 name: Augusta scenery build
 on:
   workflow_dispatch:
-  push:
-    branches: [m0-walkable-terrain]
-    paths:
-      - course-tools/build_osm_scenery.py
-      - game/world/course_scenery.gd
-      - .github/workflows/augusta-scenery.yml
 permissions:
   contents: read
 jobs:

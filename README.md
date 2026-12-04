@@ -1,3 +1,13 @@
+# AI Golfer — Unreal Engine development
+
+The active visual benchmark targets Unreal Engine 5.7 on macOS. The previous Godot prototype remains available on the m0-walkable-terrain branch. Our geospatial data generation is engine-independent.
+
+Start with [Unreal setup and native Landscape import](docs/UNREAL.md). Use the existing local Hole 12 terrain and OSM cache; prepare Unreal files with `bash scripts/prepare-unreal-hole12.sh`. GitHub Actions are manual-only.
+
+---
+
+## Previous Godot prototype notes
+
 # AI Golfer
 
 A Mac-first 3D golf game with real-world, data-driven courses. The long-term goal is to combine engaging golf gameplay with physically realistic shots and optional launch-monitor integration.

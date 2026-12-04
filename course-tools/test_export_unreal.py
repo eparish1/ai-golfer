@@ -39,6 +39,15 @@ class UnrealExportTests(unittest.TestCase):
             np.testing.assert_allclose((raw.astype(float)-32768)*result["scale"][2]/128/100,h)
             self.assertEqual(result["surface_extent_cm"],[1500,1500])
             self.assertEqual((out/"surface.png").read_bytes(),surface.read_bytes())
+            with rasterio.open(out/"mask_turf.png") as ds:
+                masks=ds.read()
+            self.assertEqual(masks.shape,(3,6,6))
+            self.assertEqual(result["material_masks"]["mask_turf.png"],["fairway","green","path"])
+            self.assertEqual(masks[1,0,0],255)
+            self.assertEqual(masks[1,-1,-1],0)
+            self.assertEqual(int(masks[0].sum()+masks[2].sum()),0)
+            with rasterio.open(out/"mask_non_turf.png") as ds:
+                self.assertEqual(int(ds.read().sum()),0)
             with rasterio.open(out/"layer_green.png") as ds:
                 mask=ds.read(1)
             self.assertEqual(mask[0,0],255)

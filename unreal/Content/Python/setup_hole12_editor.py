@@ -37,7 +37,10 @@ elif mode=="upgrade":
     def generated(a):
         role=a.get_actor_label().removeprefix("AI Golfer - ")
         return tree_path(a).startswith(("/Game/AIGolfer/Vegetation/Preview/"+role+"/","/Game/AIGolfer/Vegetation/"+role+"/realistic_v1/","/Game/AIGolfer/Vegetation/"+role+"/canopy_v2/"))
-    if profile=="realistic" and all(generated(a) for a in trees) and (len(trees)!=2 or any("/canopy_v2/" not in tree_path(a) for a in trees)):
+    native=any(a.get_actor_label().startswith("AI Golfer - native ") for a in scene())
+    if native:
+        unreal.log("AI Golfer setup: installed native trees retained")
+    elif profile=="realistic" and all(generated(a) for a in trees) and (len(trees)!=2 or any("/canopy_v2/" not in tree_path(a) for a in trees)):
         run("upgrade_hole12_trees.py")
     elif profile=="preview" and not trees:
         run("add_preview_trees.py")

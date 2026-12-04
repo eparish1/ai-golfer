@@ -1,6 +1,7 @@
 """Shared generated landscape material, without level mutations."""
 import json
 import hashlib
+import math
 import os
 from pathlib import Path
 import runpy
@@ -12,6 +13,7 @@ MANIFEST = Path(os.environ.get("AIGOLFER_LANDSCAPE_MANIFEST",
 DATA = MANIFEST.parent
 m = json.loads(MANIFEST.read_text())
 ASSET_ROOT = "/Game/AIGolfer/Generated/Hole12"
+BENCHMARK = os.environ.get("AIGOLFER_BENCHMARK_TURF") == "1"
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 assets = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -24,6 +26,8 @@ def grass_type(label, mesh_key, density, cull_start, cull_end):
     mesh_path=os.environ.get(mesh_key)
     if os.environ.get("AIGOLFER_GENERATED_"+label.upper())=="1":
         density,cull_start,cull_end=(60.0,1500,2200) if label=="Rough" else (90.0,900,1500)
+        if BENCHMARK:
+            density,cull_start,cull_end=(180.0,900,1400) if label=="Rough" else (240.0,600,1000)
     if not mesh_path:
         return None
     mesh=unreal.EditorAssetLibrary.load_asset(mesh_path)
@@ -66,7 +70,9 @@ def material():
                 signature.update(path.read_bytes())
     for key in ("ROUGH_GRASS_TYPE","FAIRWAY_GRASS_TYPE","ROUGH_GRASS_MESH","FAIRWAY_GRASS_MESH","GENERATED_ROUGH","GENERATED_FAIRWAY"):
         signature.update((key+"="+os.environ.get("AIGOLFER_"+key,"")).encode())
-    name = "M_GolfGround_V6_"+signature.hexdigest()[:12]
+    if BENCHMARK:
+        signature.update(str(m["player_start"]["yaw_deg"]).encode())
+    name = ("M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
@@ -163,13 +169,30 @@ def material():
         link(vector(.2126,.7152,.0722),dot,"B")
         factor=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionMultiply,dot,const(2.0)),const(.65))
         base=op(unreal.MaterialExpressionMultiply,palette,factor)
-    # Subtle mowing stripes on fairways; green has weaker contrast and less normal relief.
-    axis=node(unreal.MaterialExpressionComponentMask,r=False,g=True,b=False,a=False)
-    link(xy,axis,"")
+    # Benchmark uses finer-scale photographic detail on closely mown turf.
+    if BENCHMARK and local("grass_diff"):
+        fine_uv=op(unreal.MaterialExpressionDivide,xy,const(45.0))
+        fine=sample(import_texture(local("grass_diff"),"T_grass_Color"),fine_uv,"color")
+        luminance=node(unreal.MaterialExpressionDotProduct)
+        link(fine,luminance,"A")
+        link(vector(.2126,.7152,.0722),luminance,"B")
+        fine_factor=op(unreal.MaterialExpressionAdd,const(.82),op(unreal.MaterialExpressionMultiply,luminance,const(.65)))
+        base=lerp(base,op(unreal.MaterialExpressionMultiply,palette,fine_factor),fairway)
+        green_factor=lerp(const(1.0),fine_factor,const(.4))
+        base=lerp(base,op(unreal.MaterialExpressionMultiply,palette,green_factor),green)
+    # Mowing pattern aligned with the mapped playing direction in the benchmark.
+    if BENCHMARK:
+        yaw=math.radians(m["player_start"]["yaw_deg"])
+        axis=node(unreal.MaterialExpressionDotProduct)
+        link(xy,axis,"A")
+        link(vec2(math.cos(yaw),math.sin(yaw)),axis,"B")
+    else:
+        axis=node(unreal.MaterialExpressionComponentMask,r=False,g=True,b=False,a=False)
+        link(xy,axis,"")
     stripe=node(unreal.MaterialExpressionSine,period=1.0)
-    link(op(unreal.MaterialExpressionDivide,axis,const(450.0)),stripe,"")
+    link(op(unreal.MaterialExpressionDivide,axis,const(900.0 if BENCHMARK else 450.0)),stripe,"")
     base=op(unreal.MaterialExpressionMultiply,base,op(unreal.MaterialExpressionAdd,const(1.0),
-        op(unreal.MaterialExpressionMultiply,op(unreal.MaterialExpressionMultiply,stripe,const(.045)),fairway)))
+        op(unreal.MaterialExpressionMultiply,op(unreal.MaterialExpressionMultiply,stripe,const(.065 if BENCHMARK else .045)),fairway)))
     base=lerp(base,sand_color,sand)
     base=lerp(base,wood_color,wood)
     base=lerp(base,vector(.23,.20,.15),path)
@@ -189,12 +212,19 @@ def material():
     # Water here is intentionally creek-bed color, not an actual water surface.
     base=lerp(base,vector(.045,.075,.055),water)
     short_normal=lerp(grass_normal,vector(0,0,1),const(.78))
+    if BENCHMARK and local("grass_normal"):
+        detail_normal=sample(import_texture(local("grass_normal"),"T_grass_Normal","normal"),op(unreal.MaterialExpressionDivide,xy,const(45.0)),"normal")
+        short_normal=lerp(detail_normal,vector(0,0,1),const(.88))
+        grass_normal=lerp(grass_normal,lerp(detail_normal,vector(0,0,1),const(.55)),fairway)
     normal=lerp(grass_normal,short_normal,green)
     normal=lerp(normal,short_normal,collar)
     normal=lerp(normal,sand_normal,sand)
     normal=lerp(normal,wood_normal,wood)
     normal=lerp(normal,vector(0,0,1),path)
     normal=lerp(normal,vector(0,0,1),water)
+    if BENCHMARK:
+        grass_rough=lerp(grass_rough,const(.83),fairway)
+        grass_rough=lerp(grass_rough,const(.79),green)
     rough=lerp(grass_rough,sand_rough,sand)
     rough=lerp(rough,wood_rough,wood)
     rough=lerp(rough,const(.86),path)

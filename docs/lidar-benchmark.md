@@ -1,0 +1,37 @@
+# LiDAR terrain and turf benchmark
+
+The existing Hole12 map and terrain export are retained. This benchmark acquires original USGS standard project-based 1-meter DEM tiles from the National Map catalog, requires complete coverage of the same 700 m crop and avoids combining survey projects. USGS describes this collection as LiDAR-derived bare-earth elevations in meters referenced to NAVD88: https://data.usgs.gov/datacatalog/data/USGS:77ae0551-c61e-4979-aedd-d797abdcde0e . This is not a creek bathymetry survey. Original tile availability for the exact course has not been verified from the development environment.
+
+## Run on the existing installation
+
+Close Unreal. From the repository root:
+
+```bash
+git pull
+bash scripts/setup-hole12.sh --lidar --prepare-only
+```
+
+The preparation stage queries the exact crop derived from the cached OSM hole endpoints, downloads only bounded official project tiles, validates their projected metric resolution and complete finite coverage, caches the files with hashes and records the chosen project, source URLs and datum in data/hole12-lidar/provenance.json. A failed acquisition is an explicit error; there is no fallback to the previous coarse terrain. Candidate products are listed in data/hole12-lidar/lidar-candidates.json after catalog retrieval. The optional --project argument restricts selection to a catalog project; --refresh-dem rechecks the catalog. Existing verified DEM data are reused by default.
+
+Build and play the benchmark:
+
+```bash
+bash scripts/setup-hole12.sh --lidar
+bash scripts/setup-hole12.sh --play --lidar
+```
+
+Return to the original:
+
+```bash
+bash scripts/setup-hole12.sh --play
+```
+
+The separate map is /Game/Maps/Hole12_Lidar. Its native Landscape uses 1009 x 1009 samples over 699 m (about 0.69 m vertex spacing, interpolated from actual 1 m DEM). This is not submeter source data. Mapped surfaces, tee, cameras, tree elevations, water levels and bridge geometry are recomputed in the new coordinate frame. Existing baseline pine/broadleaf mesh variants are reused, not regenerated or reimported. The same diagnostic lighting preset is used; ambient sound is omitted. The bridge is included if the baseline has its local verified configuration. Existing artist edits and shrub placements are not cloned. The source OSM geometry is reused rather than refreshed.
+
+The V7 benchmark terrain material retains white bunker sand, adds finer 45 cm photographic texture tiling on short turf, smoother putting-green normals, mowing stripes aligned to the mapped playing direction and class-specific roughness. Versioned grass meshes use 80/100 triangles per rough/fairway tuft with initial densities of 18/24 instances per square meter and culling within 14/10 m. These are performance-conscious visual starting points, not measured turf density or validated Mac frame rates. No physical lighting upgrade or creek carving is included.
+
+The original map file is checked by SHA-256 before and after the operation. Generated terrain material and turf mesh revisions are separate; existing tree, water and bridge materials may be shared between maps. Neither map is silently overwritten. If a failed benchmark leaves a partial .umap, inspect and archive that benchmark map explicitly before retrying. Preparation can be repeated using cached data. The editor writes a success marker only after saving the new map and its assets. Logs are under data/setup.
+
+## Evaluate
+
+Use V to compare fixed tee, green and elevated reference views. Use stat fps and stat unit to compare performance at identical render settings. If necessary use --play --lidar --quality low. The new source may not represent a significant improvement if the existing dynamic USGS service already used high-resolution LiDAR. Check the recorded original source project and actual visual results before adopting the benchmark. Local regression tests: python -m unittest discover -s course-tools -p test_lidar_benchmark.py. Live catalog access and Unreal execution remain unvalidated.

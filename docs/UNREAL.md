@@ -135,3 +135,17 @@ For Hogan Bridge, run `python course-tools/fetch_hogan_bridge.py` to query a uni
 Run `python course-tools/fetch_materials.py --stone` to include CC0 Rustic Stone Wall 02 maps (https://polyhaven.com/a/rustic_stone_wall_02). Optional AIGOLFER_BRIDGE_MATERIAL and AIGOLFER_BRIDGE_DECK_MATERIAL asset paths override the generated stone and turf materials. Without textures the material is a plain fallback. Existing generated assets are not overwritten.
 
 Three fixed camera actors (tee eye level, green looking back, elevated tee overview) are generated automatically. Pilot them in the editor for repeatable screenshot comparisons. They are not exact historical camera positions. Terrain import, lighting, bridge collision, shaders and actual screenshots still require Mac validation.
+
+## Hogan Bridge realism pass
+
+The three-arch stone span is documented at https://www.golfcompendium.com/2019/03/hogan-bridge-augusta-national.html. The public OSM way reference is https://www.openstreetmap.org/way/927385548 (indexed at https://mapcarta.com/W927385548). Fetching is opt-in:
+
+```sh
+python course-tools/fetch_hogan_bridge.py
+python course-tools/fetch_materials.py --stone
+bash scripts/prepare-unreal-hole12.sh
+```
+
+The first command attempts the named OSM way directly and falls back to a bounded named-way query; it refuses to overwrite an existing bridge configuration or accept a closed polygon. Inspect the endpoints before using them. If no valid bridge data are available, the scene can omit the landmark. No precise bridge dimensions were verified. The three-arch mesh, gently raised walkway and parapet proportions are reference-inspired approximations; the deck and stone render as separate material sections with collision. Masonry uses local stone texture maps when present, and the deck uses local turf maps. Artists can supply AIGOLFER_BRIDGE_MATERIAL and AIGOLFER_BRIDGE_DECK_MATERIAL asset paths. Re-export older bridge files after updating the source. Native compilation and the actual bridge/terrain fit remain to be verified on Mac.
+
+The bridge deck height follows the terrain sampled at the two endpoints, rather than imposing an assumed absolute elevation. Inspect both approaches for steps and check that the arches are not buried by the coarse DEM or water. Preflight checks the mesh indices, material split and upward-facing deck normals. The generated reference cameras, when available, provide repeatable views for scene comparison.

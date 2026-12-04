@@ -11,9 +11,9 @@ Fresh setup is the default. Existing maps are never overwritten.
 --upgrade preserves the existing terrain and installs missing visual upgrades.
 --prepare-only downloads/prepares local assets without running Unreal.
 --play launches the saved map without installing dependencies.
---profile preview avoids expensive Blender tree optimization.
+--profile preview uses simple proxy trees; realistic uses textured foliage cards.
 --daylight opts into experimental physical exposure (otherwise preserve working lighting).
-Set PYTHON_BIN to choose Python for venv creation, BLENDER_BIN to locate Blender,
+Set PYTHON_BIN to choose Python for venv creation,
 UE_ROOT to locate UE 5.7, UNREAL_SKIP_BUILD=1 to reuse a current native build.
 EOF
   exit 0

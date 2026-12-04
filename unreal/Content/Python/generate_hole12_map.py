@@ -26,11 +26,11 @@ vegetation=Path(os.environ.get("AIGOLFER_VEGETATION_MANIFEST",str(root/"data/veg
 if vegetation.is_file() or (root/"data/vegetation/assets.generated.json").is_file():
     runpy.run_path(str(Path(__file__).with_name("import_vegetation.py")),run_name="__main__")
 runpy.run_path(str(Path(__file__).with_name("build_hole12_scene.py")),run_name="__main__")
-if not levels.save_current_level():
-    raise RuntimeError("Failed to save generated Hole12 map")
 # Save only content owned by the generated scene and vegetation imports.
 for folder in ("/Game/AIGolfer/Generated/Hole12","/Game/AIGolfer/Vegetation"):
     if unreal.EditorAssetLibrary.does_directory_exist(folder):
         if not unreal.EditorAssetLibrary.save_directory(folder,only_if_is_dirty=True,recursive=True):
             raise RuntimeError("Failed to save generated assets in "+folder)
+if not levels.save_current_level():
+    raise RuntimeError("Failed to save generated Hole12 map")
 unreal.log("AI Golfer: generated and saved "+target)

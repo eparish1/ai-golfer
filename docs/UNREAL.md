@@ -149,3 +149,17 @@ bash scripts/prepare-unreal-hole12.sh
 The first command attempts the named OSM way directly and falls back to a bounded named-way query; it refuses to overwrite an existing bridge configuration or accept a closed polygon. Inspect the endpoints before using them. If no valid bridge data are available, the scene can omit the landmark. No precise bridge dimensions were verified. The three-arch mesh, gently raised walkway and parapet proportions are reference-inspired approximations; the deck and stone render as separate material sections with collision. Masonry uses local stone texture maps when present, and the deck uses local turf maps. Artists can supply AIGOLFER_BRIDGE_MATERIAL and AIGOLFER_BRIDGE_DECK_MATERIAL asset paths. Re-export older bridge files after updating the source. Native compilation and the actual bridge/terrain fit remain to be verified on Mac.
 
 The bridge deck height follows the terrain sampled at the two endpoints, rather than imposing an assumed absolute elevation. Inspect both approaches for steps and check that the arches are not buried by the coarse DEM or water. Preflight checks the mesh indices, material split and upward-facing deck normals. The generated reference cameras, when available, provide repeatable views for scene comparison.
+
+## Visual refinement and repeatable daylight
+
+The latest exporter creates mask_detail.png at surface-raster resolution: red is an estimated wet-bank falloff within 2.5 m of mapped water, green is a putting-green collar within 2 m, blue is a bunker-edge transition within 1.5 m. The masks are visual weights only. They do not move actual mapped boundaries, change water geometry, or carve terrain. The V3 landscape material uses these weights for localized color, roughness and fine normal detail, suppresses longer rough grass near collars and bunker edges, and adds restrained large-scale color variation. The collar appearance is an estimate rather than a mapped mowing boundary.
+
+For a reproducible April lighting setup, the preparation script defaults to a clear-sky artistic preset for 2026-04-10 at 14:30 EDT. Change the sun direction with an offset-aware timestamp:
+
+```sh
+UNREAL_SOLAR_TIME=2026-04-10T10:30:00-04:00 bash scripts/prepare-unreal-hole12.sh
+```
+
+The geometric direction uses course latitude/longitude and an approximate solar-position calculation; it does not include a surveyed grid-convergence correction or historical atmospheric conditions. The default sun intensity is 90,000 lux and the light source angle is 0.535 degrees. These are visual defaults, not measured tournament weather. A fresh scene uses the calculated sun direction; existing authored lights are left untouched.
+
+Regenerate the map for the new material and tagged cameras. In game, V cycles tee eye-level, green looking back, elevated tee overview and normal player view. R returns to the tee and normal view; F12 captures a screenshot. This makes before/after comparisons at consistent positions and lens settings possible. Use a stationary player on land when cycling views. The camera control, material graph and renderer still require native Unreal validation. The offline preflight checks detail mask dimensions, daylight data and camera positions.

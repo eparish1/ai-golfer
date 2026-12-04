@@ -1,0 +1,24 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "GolfWalker.generated.h"
+
+class UCameraComponent;
+
+UCLASS()
+class AIGOLFER_API AGolfWalker : public ACharacter
+{
+    GENERATED_BODY()
+public:
+    AGolfWalker();
+    virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+private:
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UCameraComponent> Camera;
+    void Forward(float Value);
+    void Right(float Value);
+    void LookYaw(float Value);
+    void LookPitch(float Value);
+    void Sprint();
+    void StopSprint();
+};

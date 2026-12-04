@@ -15,6 +15,9 @@ if [[ ! -f "$full/course.json" ]]; then
 fi
 if [[ ! -f "$detail/course.json" || ! -f "$detail/viewpoint.json" ]]; then
   hole_args=(--full-course "$full/course.json" --output-dir "$detail")
+  if [[ "${HOLE12_CACHED_DEM_ONLY:-0}" == "1" ]]; then
+    hole_args+=(--cached-dem-only)
+  fi
   if [[ -n "${HOLE12_OSM_WAY_ID:-}" ]]; then
     hole_args+=(--osm-way-id "$HOLE12_OSM_WAY_ID")
   fi

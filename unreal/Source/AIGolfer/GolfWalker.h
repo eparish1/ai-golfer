@@ -25,6 +25,8 @@ private:
     void Vertical(float Value);
     void ResetToTee();
     void CaptureScreenshot();
+    void CycleReferenceView();
+    int32 ReferenceView = -1;
     FVector TeeLocation;
     FRotator TeeRotation;
     virtual void BeginPlay() override;

@@ -42,6 +42,7 @@ player = actor("AI Golfer - Hole 12 Tee",unreal.PlayerStart,position,rotation)
 origin = unreal.Vector(center.x,center.y,base_z)
 zero = unreal.Rotator(0,0,0)
 lighting=manifest.get("lighting",{})
+safe=os.environ.get("AIGOLFER_SAFE_LIGHTING")=="1"
 sun_rotation=unreal.Rotator(roll=0,pitch=lighting.get("light_pitch_deg",-42),yaw=lighting.get("light_yaw_deg",-35))
 for cls,label,rot in [
     (unreal.DirectionalLight,"AI Golfer - Sun",sun_rotation),
@@ -55,16 +56,22 @@ for cls,label,rot in [
             component = new_actor.get_component_by_class(unreal.DirectionalLightComponent)
             component.set_editor_property("mobility",unreal.ComponentMobility.MOVABLE)
             component.set_editor_property("atmosphere_sun_light",True)
-            component.set_editor_property("intensity",float(lighting.get("intensity_lux",90000)))
+            component.set_editor_property("intensity",10.0 if safe else float(lighting.get("intensity_lux",90000)))
             component.set_editor_property("light_source_angle",0.535)
         elif cls == unreal.SkyLight:
             component = new_actor.get_component_by_class(unreal.SkyLightComponent)
             component.set_editor_property("mobility",unreal.ComponentMobility.MOVABLE)
             component.set_real_time_capture(False)
-            component.recapture_sky()
+            if safe:
+                component.set_intensity(0.0)
+                component.set_visibility(False)
+            else:
+                component.recapture_sky()
         elif cls == unreal.ExponentialHeightFog:
             component = new_actor.get_component_by_class(unreal.ExponentialHeightFogComponent)
             component.set_editor_property("fog_density",0.004)
+            if safe:
+                component.set_visibility(False,True)
 actors.set_selected_level_actors([player])
 unreal.log("AI Golfer: tee placed at "+str(position)+". Save the level, then use Play from default PlayerStart.")
 unreal.log("Check the tee faces the green. Use only one PlayerStart and verify landscape Y orientation.")

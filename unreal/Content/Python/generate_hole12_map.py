@@ -23,7 +23,7 @@ if actors.get_all_level_actors():
     # WorldSettings and other engine actors are expected; remove nothing.
     unreal.log("New level initialized")
 vegetation=Path(os.environ.get("AIGOLFER_VEGETATION_MANIFEST",str(root/"data/vegetation/assets.json")))
-if vegetation.is_file():
+if vegetation.is_file() or (root/"data/vegetation/assets.generated.json").is_file():
     runpy.run_path(str(Path(__file__).with_name("import_vegetation.py")),run_name="__main__")
 runpy.run_path(str(Path(__file__).with_name("build_hole12_scene.py")),run_name="__main__")
 if not levels.save_current_level():

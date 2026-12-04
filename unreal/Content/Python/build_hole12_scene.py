@@ -62,7 +62,7 @@ def import_texture(path, name, kind="color", clamp=False):
 
 
 def material():
-    name = "M_GolfGround"
+    name = "M_GolfGround_V2"
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
@@ -88,9 +88,16 @@ def material():
         return node(unreal.MaterialExpressionConstant2Vector,r=x,g=y)
     def op(cls,a,b):
         obj=node(cls)
-        link(a,obj,"A")
-        link(b,obj,"B")
+        link(a[0],obj,"A",a[1]) if isinstance(a,tuple) else link(a,obj,"A")
+        link(b[0],obj,"B",b[1]) if isinstance(b,tuple) else link(b,obj,"B")
         return obj
+    def lerp(a,b,weight):
+        obj=node(unreal.MaterialExpressionLinearInterpolate)
+        for pin,value in (("A",a),("B",b),("Alpha",weight)):
+            link(value[0],obj,pin,value[1]) if isinstance(value,tuple) else link(value,obj,pin)
+        return obj
+    def vector(r,g,b):
+        return node(unreal.MaterialExpressionConstant3Vector,constant=unreal.LinearColor(r,g,b,1))
     def sample(tex,uv,kind):
         sampler={"color":unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
                  "mask":unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,
@@ -107,27 +114,91 @@ def material():
     width,depth=m["surface_extent_cm"]
     uv=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionDivide,xy,vec2(width,depth)),vec2(.5,.5))
     palette=sample(import_texture(DATA/m["surface_texture"],"T_Surface",clamp=True),uv,"color")
-    base=palette
-    # Optional photographic materials, already downloaded or provided locally.
+    mask_files=m.get("material_masks",{})
+    if "mask_non_turf.png" not in mask_files or "mask_turf.png" not in mask_files:
+        raise RuntimeError("Regenerate landscape export with scripts/prepare-unreal-hole12.sh")
+    non_turf=sample(import_texture(DATA/"mask_non_turf.png","T_NonTurfMasks",kind="mask",clamp=True),uv,"mask")
+    turf=sample(import_texture(DATA/"mask_turf.png","T_TurfMasks",kind="mask",clamp=True),uv,"mask")
+    sand,wood,water=(non_turf,"R"),(non_turf,"G"),(non_turf,"B")
+    fairway,green,path=(turf,"R"),(turf,"G"),(turf,"B")
+    # Source photos are optional but are blended only into their intended terrain class.
     materials=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
     def local(stem):
         return next((materials/(stem+ext) for ext in (".jpg",".png") if (materials/(stem+ext)).is_file()),None)
-    # Use physically based grass detail as a starting point; mapped colors are
-    # maintained, and sand/woodland-specific PBR blending is a subsequent pass.
-    grass=local("grass_diff")
-    detail_uv=op(unreal.MaterialExpressionDivide,xy,const(180.0))
-    if grass:
-        photo=sample(import_texture(grass,"T_GrassColor"),detail_uv,"color")
+    def maps(label,tile,default_rough,default_color):
+        detail_uv=op(unreal.MaterialExpressionDivide,xy,const(tile))
+        color_path=local(label+"_diff")
+        normal_path=local(label+"_normal")
+        rough_path=local(label+"_rough")
+        color=sample(import_texture(color_path,"T_"+label+"_Color"),detail_uv,"color") if color_path else default_color
+        normal=sample(import_texture(normal_path,"T_"+label+"_Normal","normal"),detail_uv,"normal") if normal_path else vector(0,0,1)
+        rough=(sample(import_texture(rough_path,"T_"+label+"_Rough","mask"),detail_uv,"mask"),"R") if rough_path else const(default_rough)
+        return color,normal,rough
+    grass_color,grass_normal,grass_rough=maps("grass",180,.88,palette)
+    sand_color,sand_normal,sand_rough=maps("sand",140,.90,vector(.64,.55,.39))
+    wood_color,wood_normal,wood_rough=maps("woodland",250,.96,vector(.11,.075,.035))
+    # Preserve the mapped turf tint; modulate it by photographic luminance.
+    base=palette
+    if local("grass_diff"):
         dot=node(unreal.MaterialExpressionDotProduct)
-        weights=node(unreal.MaterialExpressionConstant3Vector,constant=unreal.LinearColor(.2126,.7152,.0722,1))
-        link(photo,dot,"A","RGB")
-        link(weights,dot,"B")
+        link(grass_color,dot,"A","RGB")
+        link(vector(.2126,.7152,.0722),dot,"B")
         factor=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionMultiply,dot,const(2.0)),const(.65))
         base=op(unreal.MaterialExpressionMultiply,palette,factor)
-    assign(base,unreal.MaterialProperty.MP_BASE_COLOR,"RGB" if base==palette else "")
-    assign(const(.87),unreal.MaterialProperty.MP_ROUGHNESS)
-    # Normal/rough maps are deliberately not applied everywhere: the mask-based
-    # PBR material will separate grass, bunker, woodland and creek bed.
+    # Subtle mowing stripes on fairways; green has weaker contrast and less normal relief.
+    axis=node(unreal.MaterialExpressionComponentMask,r=False,g=True,b=False,a=False)
+    link(xy,axis,"Input")
+    stripe=node(unreal.MaterialExpressionSine,period=1.0)
+    link(op(unreal.MaterialExpressionDivide,axis,const(450.0)),stripe,"Input")
+    base=op(unreal.MaterialExpressionMultiply,base,op(unreal.MaterialExpressionAdd,const(1.0),
+        op(unreal.MaterialExpressionMultiply,op(unreal.MaterialExpressionMultiply,stripe,const(.045)),fairway)))
+    base=lerp(base,sand_color,sand)
+    base=lerp(base,wood_color,wood)
+    base=lerp(base,vector(.23,.20,.15),path)
+    # Water here is intentionally creek-bed color, not an actual water surface.
+    base=lerp(base,vector(.045,.075,.055),water)
+    normal=lerp(grass_normal,vector(0,0,1),green)
+    normal=lerp(normal,sand_normal,sand)
+    normal=lerp(normal,wood_normal,wood)
+    normal=lerp(normal,vector(0,0,1),path)
+    normal=lerp(normal,vector(0,0,1),water)
+    rough=lerp(grass_rough,sand_rough,sand)
+    rough=lerp(rough,wood_rough,wood)
+    rough=lerp(rough,const(.86),path)
+    rough=lerp(rough,const(.91),water)
+    assign(base,unreal.MaterialProperty.MP_BASE_COLOR)
+    assign(normal,unreal.MaterialProperty.MP_NORMAL)
+    assign(rough,unreal.MaterialProperty.MP_ROUGHNESS)
+    # Optional artist-provided LandscapeGrassType assets; the engine streams
+    # instances according to each asset's density, mesh LODs and cull distances.
+    grass_specs=[]
+    exclusions=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionAdd,sand,wood),
+                  op(unreal.MaterialExpressionAdd,water,path))
+    short=op(unreal.MaterialExpressionAdd,fairway,green)
+    rough_weight=op(unreal.MaterialExpressionSubtract,const(1.0),
+                    op(unreal.MaterialExpressionAdd,exclusions,short))
+    for key,label,weight in (("AIGOLFER_ROUGH_GRASS_TYPE","Rough",rough_weight),
+                              ("AIGOLFER_FAIRWAY_GRASS_TYPE","Fairway",fairway)):
+        asset_path=os.environ.get(key)
+        if asset_path:
+            gt=unreal.EditorAssetLibrary.load_asset(asset_path)
+            if not isinstance(gt,unreal.LandscapeGrassType):
+                raise RuntimeError(key+" must identify a LandscapeGrassType")
+            grass_specs.append((label,gt,weight))
+    if grass_specs:
+        grass_out=node(unreal.MaterialExpressionLandscapeGrassOutput)
+        inputs=[]
+        for label,gt,weight in grass_specs:
+            entry=unreal.GrassInput()
+            entry.set_editor_property("name",label)
+            entry.set_editor_property("grass_type",gt)
+            inputs.append(entry)
+        grass_out.set_editor_property("grass_types",inputs)
+        for label,gt,weight in grass_specs:
+            if isinstance(weight,tuple):
+                link(weight[0],grass_out,label,weight[1])
+            else:
+                link(weight,grass_out,label)
     mel.recompile_material(mat)
     return mat
 

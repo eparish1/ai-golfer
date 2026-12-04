@@ -61,6 +61,35 @@ def import_texture(path, name, kind="color", clamp=False):
     return texture
 
 
+def grass_type(label, mesh_key, density, cull_start, cull_end):
+    """Create a reusable native grass asset from an artist-imported mesh."""
+    mesh_path=os.environ.get(mesh_key)
+    if not mesh_path:
+        return None
+    mesh=unreal.EditorAssetLibrary.load_asset(mesh_path)
+    if not isinstance(mesh,unreal.StaticMesh):
+        raise RuntimeError(mesh_key+" must identify an imported Static Mesh")
+    name="GT_"+label
+    target=ASSET_ROOT+"/"+name
+    if unreal.EditorAssetLibrary.does_asset_exist(target):
+        return unreal.EditorAssetLibrary.load_asset(target)
+    gt=assets.create_asset(name,ASSET_ROOT,unreal.LandscapeGrassType,unreal.LandscapeGrassTypeFactory())
+    if not gt:
+        raise RuntimeError("Grass type creation failed: "+label)
+    variety=unreal.GrassVariety(grass_mesh=mesh,
+        grass_density=unreal.PerPlatformFloat(default=density),
+        start_cull_distance=unreal.PerPlatformInt(default=cull_start),
+        end_cull_distance=unreal.PerPlatformInt(default=cull_end),
+        use_grid=True,placement_jitter=0.8,random_rotation=True,
+        align_to_surface=True,cast_dynamic_shadow=False,
+        affect_distance_field_lighting=False,
+        scale_x=unreal.FloatInterval(0.85,1.15),
+        scale_y=unreal.FloatInterval(0.85,1.15),
+        scale_z=unreal.FloatInterval(0.85,1.15))
+    gt.set_editor_property("grass_varieties",[variety])
+    return gt
+
+
 def material():
     name = "M_GolfGround_V2"
     target = ASSET_ROOT + "/" + name
@@ -68,6 +97,9 @@ def material():
         # Never overwrite artist-edited material.
         unreal.log_warning("Reusing existing generated material; delete manually to regenerate")
         return unreal.EditorAssetLibrary.load_asset(target)
+    for required in ("mask_non_turf.png","mask_turf.png"):
+        if required not in m.get("material_masks",{}) or not (DATA/required).is_file():
+            raise RuntimeError("Regenerate landscape export with scripts/prepare-unreal-hole12.sh")
     mat = assets.create_asset(name, ASSET_ROOT, unreal.Material, unreal.MaterialFactoryNew())
     if not mat:
         raise RuntimeError("Material creation failed")
@@ -177,14 +209,20 @@ def material():
     short=op(unreal.MaterialExpressionAdd,fairway,green)
     rough_weight=op(unreal.MaterialExpressionSubtract,const(1.0),
                     op(unreal.MaterialExpressionAdd,exclusions,short))
-    for key,label,weight in (("AIGOLFER_ROUGH_GRASS_TYPE","Rough",rough_weight),
-                              ("AIGOLFER_FAIRWAY_GRASS_TYPE","Fairway",fairway)):
+    rough_weight=op(unreal.MaterialExpressionMax,rough_weight,const(0.0))
+    for key,label,weight,mesh_key,density,start,end in (
+            ("AIGOLFER_ROUGH_GRASS_TYPE","Rough",rough_weight,"AIGOLFER_ROUGH_GRASS_MESH",450.0,2500,4500),
+            ("AIGOLFER_FAIRWAY_GRASS_TYPE","Fairway",fairway,"AIGOLFER_FAIRWAY_GRASS_MESH",650.0,1500,3000)):
         asset_path=os.environ.get(key)
         if asset_path:
             gt=unreal.EditorAssetLibrary.load_asset(asset_path)
             if not isinstance(gt,unreal.LandscapeGrassType):
                 raise RuntimeError(key+" must identify a LandscapeGrassType")
             grass_specs.append((label,gt,weight))
+        else:
+            gt=grass_type(label,mesh_key,density,start,end)
+            if gt:
+                grass_specs.append((label,gt,weight))
     if grass_specs:
         grass_out=node(unreal.MaterialExpressionLandscapeGrassOutput)
         inputs=[]

@@ -21,18 +21,18 @@ def validate(path):
         require(p.is_file(),"Missing "+str(p))
         return p
     require(m.get("schema_version")==1,"Unsupported manifest schema")
-    n=m["size"]
-    require(n in (253,505,1009,2017),"Unsupported landscape size")
+    landscape_size=m["size"]
+    require(landscape_size in (253,505,1009,2017),"Unsupported landscape size")
     scale=np.asarray(m["scale"],dtype=float)
     extent=np.asarray(m["extent_cm"],dtype=float)
     require(scale.shape==(3,) and np.isfinite(scale).all() and np.all(scale>0),"Invalid scale")
-    require(extent.shape==(2,) and np.allclose(extent,scale[:2]*(n-1)),"Landscape scale/extent mismatch")
+    require(extent.shape==(2,) and np.allclose(extent,scale[:2]*(landscape_size-1)),"Landscape scale/extent mismatch")
     raw=file("heightmap_raw")
-    require(raw.stat().st_size==2*n*n,"Incorrect R16 file size")
+    require(raw.stat().st_size==2*landscape_size*landscape_size,"Incorrect R16 file size")
     with rasterio.open(file("heightmap")) as ds:
-        require(ds.count==1 and ds.shape==(n,n) and ds.dtypes[0]=="uint16","Invalid height PNG format")
+        require(ds.count==1 and ds.shape==(landscape_size,landscape_size) and ds.dtypes[0]=="uint16","Invalid height PNG format")
         h=ds.read(1)
-    require(np.array_equal(h,np.fromfile(raw,dtype="<u2").reshape(n,n)),"Height PNG and R16 disagree")
+    require(np.array_equal(h,np.fromfile(raw,dtype="<u2").reshape(landscape_size,landscape_size)),"Height PNG and R16 disagree")
     with rasterio.open(file("surface_texture")) as ds:
         require(ds.count==3 and ds.dtypes[0]=="uint8","Invalid surface texture")
         shape=ds.shape
@@ -66,19 +66,19 @@ def validate(path):
     if m.get("bridge"):
         b=json.loads(file("bridge").read_text())
         v=np.asarray(b["vertices_cm"],dtype=float)
-        n=np.asarray(b["normals"],dtype=float)
+        normals=np.asarray(b["normals"],dtype=float)
         uv=np.asarray(b["uv"],dtype=float)
         t=np.asarray(b["triangles"])
         require(location(b["center_cm"]) and math.isfinite(b["yaw_deg"]),"Invalid bridge pose")
         require(v.ndim==2 and v.shape[1]==3 and 0<len(v)<=50000,"Invalid bridge vertices")
-        require(n.shape==v.shape and uv.shape==(len(v),2) and np.isfinite(v).all()
-                and np.isfinite(n).all() and np.isfinite(uv).all(),"Invalid bridge normals or UVs")
+        require(normals.shape==v.shape and uv.shape==(len(v),2) and np.isfinite(v).all()
+                and np.isfinite(normals).all() and np.isfinite(uv).all(),"Invalid bridge normals or UVs")
         require(t.ndim==1 and t.dtype.kind in "iu" and 0<len(t)<=150000 and len(t)%3==0
                 and t.min()>=0 and t.max()<len(v),"Invalid bridge indices")
         split=b["stone_index_count"]
         require(isinstance(split,int) and 0<split<len(t) and split%3==0 and b["deck_triangle_count"]==len(t)-split,"Invalid bridge material sections")
-        require(np.allclose(np.linalg.norm(n,axis=1),1,atol=1e-5),"Invalid unit bridge normals")
-        require(np.all(n[t[split:],2]>0),"Bridge deck normals must face up")
+        require(np.allclose(np.linalg.norm(normals,axis=1),1,atol=1e-5),"Invalid unit bridge normals")
+        require(np.all(normals[t[split:],2]>0),"Bridge deck normals must face up")
     for camera in m.get("reference_cameras",[]):
         require(location(camera["location_cm"]) and math.isfinite(camera["yaw_deg"])
                 and math.isfinite(camera["pitch_deg"]) and 20<=camera["horizontal_fov_deg"]<=120,"Invalid reference camera")
@@ -95,7 +95,7 @@ def validate(path):
         require(np.allclose(v[:,2],b["level_cm"],rtol=0,atol=.001),"Nonplanar water body")
         require(t.ndim==1 and 0<len(t)<=1200000 and len(t)%3==0 and t.dtype.kind in "iu","Invalid water indices")
         require(t.min()>=0 and t.max()<len(v),"Water index out of range")
-    return {"size":n,"terrain_extent_m":(extent/100).tolist(),"trees":len(trees),"water_bodies":len(seen)}
+    return {"size":landscape_size,"terrain_extent_m":(extent/100).tolist(),"trees":len(trees),"water_bodies":len(seen)}
 
 
 if __name__=="__main__":

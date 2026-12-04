@@ -50,6 +50,11 @@ def validate(path):
     require(len(trees)<=10000,"Too many trees")
     for t in trees:
         require(location(t["location_cm"]) and 100<=t["height_cm"]<=5000,"Invalid tree placement")
+    if m.get("planting"):
+        shrubs=json.loads(file("planting").read_text())
+        require(len(shrubs)<=2000,"Too many shrubs")
+        for p in shrubs:
+            require(location(p["location_cm"]) and 50<=p["height_cm"]<=300 and p["role"] in ("azalea_pink","azalea_white","azalea_magenta"),"Invalid shrub placement")
     water=json.loads(file("water").read_text())
     require(water["schema_version"]==1,"Invalid water schema")
     seen=set()

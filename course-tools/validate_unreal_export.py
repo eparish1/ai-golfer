@@ -55,6 +55,21 @@ def validate(path):
         require(len(shrubs)<=2000,"Too many shrubs")
         for p in shrubs:
             require(location(p["location_cm"]) and 50<=p["height_cm"]<=300 and p["role"] in ("azalea_pink","azalea_white","azalea_magenta"),"Invalid shrub placement")
+    if m.get("bridge"):
+        b=json.loads(file("bridge").read_text())
+        v=np.asarray(b["vertices_cm"],dtype=float)
+        n=np.asarray(b["normals"],dtype=float)
+        uv=np.asarray(b["uv"],dtype=float)
+        t=np.asarray(b["triangles"])
+        require(location(b["center_cm"]) and math.isfinite(b["yaw_deg"]),"Invalid bridge pose")
+        require(v.ndim==2 and v.shape[1]==3 and 0<len(v)<=50000,"Invalid bridge vertices")
+        require(n.shape==v.shape and uv.shape==(len(v),2) and np.isfinite(v).all()
+                and np.isfinite(n).all() and np.isfinite(uv).all(),"Invalid bridge normals or UVs")
+        require(t.ndim==1 and t.dtype.kind in "iu" and 0<len(t)<=150000 and len(t)%3==0
+                and t.min()>=0 and t.max()<len(v),"Invalid bridge indices")
+    for camera in m.get("reference_cameras",[]):
+        require(location(camera["location_cm"]) and math.isfinite(camera["yaw_deg"])
+                and math.isfinite(camera["pitch_deg"]) and 20<=camera["horizontal_fov_deg"]<=120,"Invalid reference camera")
     water=json.loads(file("water").read_text())
     require(water["schema_version"]==1,"Invalid water schema")
     seen=set()

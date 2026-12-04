@@ -21,4 +21,12 @@ private:
     void LookPitch(float Value);
     void Sprint();
     void StopSprint();
+    void ToggleFly();
+    void Vertical(float Value);
+    void ResetToTee();
+    void CaptureScreenshot();
+    FVector TeeLocation;
+    FRotator TeeRotation;
+    virtual void BeginPlay() override;
+    bool bFlying = false;
 };

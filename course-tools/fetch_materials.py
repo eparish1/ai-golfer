@@ -22,6 +22,24 @@ def request(url, limit):
     return data
 
 
+MAP_KEYS = {
+    "diff": ("Diffuse", "diff", "diffuse", "Color", "col"),
+    "normal": ("nor_gl",),
+    "rough": ("Rough", "rough", "Roughness", "roughness"),
+}
+
+
+def select_map(files, kind):
+    for resolution in ("2k", "1k"):
+        for key in MAP_KEYS[kind]:
+            variants = files.get(key, {}).get(resolution, {})
+            for ext in ("jpg", "png"):
+                entry = variants.get(ext)
+                if isinstance(entry, dict) and entry.get("url"):
+                    return entry, ext, resolution
+    raise ValueError(f"No supported 2k or 1k JPG/PNG for {kind}; available maps: {list(files)}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output-dir", type=Path, default=Path("data/materials"))
@@ -31,20 +49,26 @@ def main():
                 "credit": "Powered by Poly Haven", "files": {}}
     for label, slug in ASSETS.items():
         files = json.loads(request(API + slug, 2 * 1024 * 1024))
-        for kind, key in [("diff", "diff"), ("normal", "nor_gl"), ("rough", "rough")]:
-            variants = files.get(key, {}).get("2k", {})
-            ext = next((ext for ext in ("jpg", "png") if ext in variants), None)
-            if ext is None:
-                raise ValueError(f"No 2k JPG or PNG for {slug}/{key}; inspect {API + slug}")
-            entry = variants[ext]
+        for kind in MAP_KEYS:
+            try:
+                entry, ext, resolution = select_map(files, kind)
+            except ValueError as exc:
+                raise ValueError(f"{slug}: {exc}; inspect {API + slug}") from exc
             data = request(entry["url"], LIMIT)
             if entry.get("md5") and hashlib.md5(data).hexdigest() != entry["md5"]:
                 raise ValueError("Checksum mismatch for " + slug + " " + key)
             name = f"{label}_{kind}.{ext}"
-            (a.output_dir / name).write_bytes(data)
+            destination = a.output_dir / name
+            temporary = destination.with_suffix(".partial")
+            temporary.write_bytes(data)
+            temporary.replace(destination)
+            # Runtime prefers JPG, so remove any stale alternate format.
+            other = destination.with_suffix(".png" if ext == "jpg" else ".jpg")
+            other.unlink(missing_ok=True)
             manifest["files"][name] = {"asset": slug, "url": entry["url"],
-                                        "sha256": hashlib.sha256(data).hexdigest()}
-            print("Downloaded", name, flush=True)
+                                        "sha256": hashlib.sha256(data).hexdigest(),
+                                        "resolution": resolution}
+            print("Downloaded", name, resolution, flush=True)
     (a.output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
 

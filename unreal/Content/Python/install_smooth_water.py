@@ -32,7 +32,7 @@ actual=landscape.get_actor_scale3d()
 if any(not math.isclose(a,b,rel_tol=.01,abs_tol=1.) for a,b in zip((2*extent.x,2*extent.y),m["extent_cm"])) or any(not math.isclose(a,b,rel_tol=1e-5,abs_tol=1e-3) for a,b in zip((actual.x,actual.y,actual.z),m["scale"])):
     raise RuntimeError("Landscape bounds or scale mismatch")
 old=[a for a in scene if isinstance(a,unreal.GolfWaterSurface)]
-if not old:
+if not old and os.environ.get("AIGOLFER_SETUP_MODE")!="upgrade":
     raise RuntimeError("No existing generated water to replace")
 for a in old:
     mesh=a.get_component_by_class(unreal.ProceduralMeshComponent)

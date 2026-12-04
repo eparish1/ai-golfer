@@ -28,7 +28,7 @@ def tuft(seed, blades, height, radius):
             half=width*(1-.72*t)/2
             for u,sign in ((0.,-1),(1.,1)):
                 vertices.append(center+width_axis*half*sign)
-                colors.append([.045*shade*(.65+.35*t),.19*shade*(.65+.35*t),.027*shade,1.])
+                colors.append([.045*shade*(.65+.35*t),.19*shade*(.65+.35*t),.027*shade,t])
                 uv.append([u,t])
         vertices.append(root+np.array([0,h,0])+direction*bend)
         colors.append([.045*shade,.19*shade,.027*shade,1.])

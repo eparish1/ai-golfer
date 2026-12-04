@@ -70,13 +70,25 @@ def select():
                     raise RuntimeError("Native tree paths must refer to locally installed third-party assets")
             paths[role]=vals
     else:
-        for p in sorted(unreal.EditorAssetLibrary.list_assets(root,recursive=True,include_folder=False)):
-            p=str(p)
+        registry=unreal.AssetRegistryHelpers.get_asset_registry()
+        registry.wait_for_completion()
+        inventory=[]
+        for data in registry.get_assets_by_path(root,recursive=True) or []:
+            if str(data.asset_class_path.asset_name)!="StaticMesh":
+                continue
+            p=str(data.package_name)
             if not p.startswith("/Game/") or p.startswith(GENERATED):
                 continue
+            inventory.append(p)
             role=identify(p)
             if role:
                 paths[role].append(p)
+        report=ROOT/"data/setup/native-tree-inventory.txt"
+        report.parent.mkdir(parents=True,exist_ok=True)
+        report.write_text("\n".join(sorted(inventory))+"\n")
+        unreal.log(f"Native discovery: {len(inventory)} third-party static meshes, {len(paths['pine'])} pine and {len(paths['broadleaf'])} broadleaf name matches; inventory: {report}")
+        for role in ROLES:
+            paths[role].sort()
     selected={}
     for role in ROLES:
         candidates=[]

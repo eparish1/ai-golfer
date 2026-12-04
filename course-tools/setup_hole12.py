@@ -27,6 +27,10 @@ def valid_manifest(path,roles):
             p=(path.parent/e["file"]).resolve()
             if not p.is_relative_to(path.parent.resolve()) or hashlib.sha256(p.read_bytes()).hexdigest()!=e["sha256"]:
                 return False
+            for rel,digest in e.get("dependencies",{}).items():
+                dep=(path.parent/rel).resolve()
+                if not dep.is_relative_to(path.parent.resolve()) or hashlib.sha256(dep.read_bytes()).hexdigest()!=digest:
+                    return False
         return True
     except (OSError,ValueError,KeyError,TypeError):
         return False

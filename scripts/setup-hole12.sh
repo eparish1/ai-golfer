@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  cat <<'EOF'
+Usage: bash scripts/setup-hole12.sh [--upgrade | --play] [--prepare-only]
+                                   [--profile realistic|preview]
+                                   [--quality high|low] [--daylight]
+Fresh setup is the default. Existing maps are never overwritten.
+--upgrade preserves the existing terrain and installs missing visual upgrades.
+--prepare-only downloads/prepares local assets without running Unreal.
+--play launches the saved map without installing dependencies.
+--profile preview avoids expensive Blender tree optimization.
+--daylight opts into experimental physical exposure (otherwise preserve working lighting).
+Set PYTHON_BIN to choose Python for venv creation, BLENDER_BIN to locate Blender,
+UE_ROOT to locate UE 5.7, UNREAL_SKIP_BUILD=1 to reuse a current native build.
+EOF
+  exit 0
+fi
+if [[ "${1:-}" == --play ]]; then
+  shift
+  quality=high
+  if [[ "${1:-}" == --quality ]]; then
+    quality="${2:?Missing quality}"; shift 2
+  fi
+  case "$quality" in
+    high) res=(-ResX=1920 -ResY=1080); cmds="t.MaxFPS 60,sg.GlobalIlluminationQuality 2,sg.ReflectionQuality 3,sg.ShadowQuality 3,sg.TextureQuality 3,sg.AntiAliasingQuality 3,sg.EffectsQuality 3,sg.PostProcessQuality 3,sg.ViewDistanceQuality 3,sg.FoliageQuality 3,sg.ShadingQuality 3,r.AntiAliasingMethod 2,r.ScreenPercentage 100,r.MaxAnisotropy 16" ;;
+    low) res=(-ResX=960 -ResY=540); cmds="t.MaxFPS 30,sg.GlobalIlluminationQuality 0,sg.ReflectionQuality 0,sg.ShadowQuality 1,sg.TextureQuality 1,sg.PostProcessQuality 1,r.AntiAliasingMethod 2,r.ScreenPercentage 60" ;;
+    *) echo "Unknown quality: $quality" >&2; exit 2 ;;
+  esac
+  UNREAL_SKIP_BUILD=1 exec bash scripts/run-unreal-hole12.sh play "${res[@]}" "-ExecCmds=$cmds" "$@"
+fi
+if [[ ! -x .venv/bin/python ]]; then
+  python_bin="${PYTHON_BIN:-python3}"
+  "$python_bin" -m venv .venv
+fi
+exec .venv/bin/python -u course-tools/setup_hole12.py "$@"

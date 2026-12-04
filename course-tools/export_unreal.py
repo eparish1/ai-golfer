@@ -162,6 +162,18 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         yaw=math.degrees(math.atan2(v["target_z"]-y,v["target_x"]-x))
         placement["player_start"]={"location_cm":[100*x,100*y,100*local_height(x,y)+110],
                                    "yaw_deg":yaw,"name":v.get("name","Tee")}
+        gx,gy=float(v["target_x"]),float(v["target_z"])
+        def camera(label,px,py,height,tx,ty,target_height,fov):
+            pz=100*local_height(px,py)+height
+            tz=100*local_height(tx,ty)+target_height
+            return {"name":label,"location_cm":[100*px,100*py,pz],
+                    "yaw_deg":math.degrees(math.atan2(ty-py,tx-px)),
+                    "pitch_deg":math.degrees(math.atan2(tz-pz,100*math.hypot(tx-px,ty-py))),
+                    "horizontal_fov_deg":fov}
+        placement["reference_cameras"]=[
+            camera("Tee eye level",x,y,165,gx,gy,60,65),
+            camera("Green looking back",gx,gy,165,x,y,60,65),
+            camera("Elevated tee overview",x,y,2400,gx,gy,0,75)]
     if art_direction:
         if not viewpoint:
             raise ValueError("Art direction requires tee and green viewpoint")

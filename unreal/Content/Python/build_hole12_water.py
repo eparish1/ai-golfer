@@ -29,12 +29,12 @@ def build_water_scene(landscape, manifest_path):
         if not isinstance(mat,unreal.MaterialInterface):
             raise RuntimeError("Expected a water MaterialInterface asset")
     else:
-        target=asset_root+"/M_CreekWater"
+        target=asset_root+"/M_CreekWater_V2"
         if unreal.EditorAssetLibrary.does_asset_exist(target):
             mat=unreal.EditorAssetLibrary.load_asset(target)
         else:
             assets=unreal.AssetToolsHelpers.get_asset_tools()
-            mat=assets.create_asset("M_CreekWater",asset_root,unreal.Material,unreal.MaterialFactoryNew())
+            mat=assets.create_asset("M_CreekWater_V2",asset_root,unreal.Material,unreal.MaterialFactoryNew())
             mel=unreal.MaterialEditingLibrary
             mat.set_editor_property("shading_model",unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
             mat.set_editor_property("blend_mode",unreal.BlendMode.BLEND_OPAQUE)
@@ -64,7 +64,7 @@ def build_water_scene(landscape, manifest_path):
             def wave(direction,speed,strength):
                 phase=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionDotProduct,world,vector(*direction)),op(unreal.MaterialExpressionMultiply,clock,scalar(speed)))
                 sine=mel.create_material_expression(mat,unreal.MaterialExpressionSine)
-                if not mel.connect_material_expressions(phase,"",sine,"Input"):
+                if not mel.connect_material_expressions(phase,"",sine,""):
                     raise RuntimeError("Water wave connection failed")
                 return op(unreal.MaterialExpressionMultiply,sine,scalar(strength))
             x=wave((.011,.007,0),.55,.055)

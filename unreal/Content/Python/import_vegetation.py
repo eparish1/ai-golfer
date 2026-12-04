@@ -106,9 +106,10 @@ for entry,source_root in entries:
         unreal.log_warning("Pine mesh has fewer than three LODs; configure reduction or authored LODs before performance testing")
     unreal.log(f"{role}: {triangles} triangles at LOD0, {lod_count} LODs")
     if generated:
-        if not existing:
-            module=runpy.run_path(str(Path(__file__).with_name("build_turf_material.py")))
-            mesh.set_material(0,module["turf_material"]())
+        # Reapply the versioned project-generated material even after a partial import.
+        # Authored vegetation is unaffected.
+        module=runpy.run_path(str(Path(__file__).with_name("build_turf_material.py")))
+        mesh.set_material(0,module["turf_material"]())
         os.environ["AIGOLFER_GENERATED_"+role.upper()]="1"
     # Save only after explicit user action in editor.
     configured[roles[role]]=mesh.get_path_name().split(".")[0]

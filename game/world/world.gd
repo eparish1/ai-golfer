@@ -15,6 +15,14 @@ func _ready() -> void:
 	if terrain.imported:
 		player.spawn_position = Vector3(0, terrain.elevation(0.0, 0.0) + 0.5, 0)
 		player.reset_player()
+	var args := OS.get_cmdline_user_args()
+	var view_index: int = args.find("--viewpoint")
+	if view_index >= 0:
+		if view_index + 1 >= args.size() or not _apply_viewpoint(args[view_index + 1], terrain):
+			push_error("Invalid or missing viewpoint")
+			set_process(false)
+			get_tree().quit(2)
+			return
 	var world_environment := WorldEnvironment.new()
 	var environment := Environment.new()
 	var sky := Sky.new()
@@ -25,18 +33,26 @@ func _ready() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.7
+	environment.ambient_light_energy = 0.48
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.ssao_enabled = true
+	environment.ssao_radius = 1.5
+	environment.ssao_intensity = 1.5
+	environment.ssr_enabled = true
+	environment.fog_enabled = true
+	environment.fog_density = 0.0008
+	environment.fog_light_color = Color(0.65, 0.73, 0.82)
 	world_environment.environment = environment
 	add_child(world_environment)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
-	sun.light_energy = 1.1
+	sun.light_energy = 1.35
+	sun.directional_shadow_max_distance = 220.0
 	sun.shadow_enabled = true
 	add_child(sun)
 	if not terrain.imported:
 		_add_marker(Vector3(0, 0, 18), Color(0.9, 0.9, 0.9), 0.45)
 		_add_marker(Vector3(8, 0, -65), Color(0.9, 0.18, 0.12), 1.7)
-	var args := OS.get_cmdline_user_args()
 	var scenery_index: int = args.find("--scenery")
 	if scenery_index >= 0:
 		if scenery_index + 1 >= args.size() or not terrain.imported:
@@ -63,6 +79,28 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(hud)
 
+func _apply_viewpoint(path: String, terrain) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() > 64000:
+		return false
+	var data: Variant = JSON.parse_string(file.get_as_text())
+	if not data is Dictionary or data.get("schema_version") != 1:
+		return false
+	for key in ["x", "z", "target_x", "target_z"]:
+		var value: Variant = data.get(key)
+		if not (value is float or value is int) or not is_finite(float(value)):
+			return false
+	var x: float = data["x"]
+	var z: float = data["z"]
+	var tx: float = data["target_x"]
+	var tz: float = data["target_z"]
+	if not terrain.contains(x, z, 1.0) or not terrain.contains(tx, tz, 1.0):
+		return false
+	player.spawn_position = Vector3(x, terrain.elevation(x, z) + 0.5, z)
+	player.spawn_yaw = atan2(x - tx, z - tz)
+	player.reset_player()
+	return true
+
 func _add_marker(at: Vector3, color: Color, height: float) -> void:
 	var terrain = $Terrain
 	var pole := MeshInstance3D.new()
@@ -81,5 +119,7 @@ func _process(_delta: float) -> void:
 	var p: Vector3 = player.global_position
 	var mode: String = "FLY" if player.flying else "WALK"
 	hud.text = "AI GOLFER  |  %s\n%s  |  X %.1f  Y %.1f  Z %.1f m  |  %d FPS\nWASD: move   Shift: fast   F: fly/walk   Space/Ctrl: up/down (fly)\nR: reset   Esc: release mouse   Click: capture" % [$Terrain.course_name, mode, p.x, p.y, p.z, Engine.get_frames_per_second()]
+	if $Terrain.photographic_materials:
+		hud.text += "\nMaterials powered by Poly Haven"
 	if not scenery_attribution.is_empty():
 		hud.text += "\n%d trees | %s" % [scenery_tree_count, scenery_attribution]

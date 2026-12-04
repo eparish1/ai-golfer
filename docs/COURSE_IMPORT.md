@@ -26,9 +26,9 @@ python course-tools/export_dem.py data/tile1.tif data/tile2.tif \
 
 Here bounds are in **source projected meters**, not geographic degrees. Replace NAVD88 with the actual verified vertical datum and ensure elevations are in meters. Inputs must share a projected metric CRS and be north-up single-band rasters. The exporter mosaics overlapping tiles, resamples to requested spacing, refuses nodata and writes a source checksum manifest. It does not reproject, convert vertical units or resolve inter-survey offsets; inspect source compatibility before mosaicking.
 
-Schema v1 stores a row-major elevation grid (north to south), relative elevation, CRS WKT, projected origin and vertical datum. In Godot +X is east, +Y up and +Z south. The grid is centered horizontally and local height subtracts a reference elevation. Samples represent pixel centers. Rendering and collision share triangles; interpolated heights use the same diagonal. The runtime intentionally limits grids to 300,000 vertices and uses one mesh, so crop or increase spacing for a large area. Future tile streaming and Terrain3D integration will remove this prototype limitation.
+Schema v1 stores a row-major elevation grid (north to south), relative elevation, CRS WKT, projected origin and vertical datum. In Godot +X is east, +Y up and +Z south. The grid is centered horizontally and local height subtracts a reference elevation. Samples represent pixel centers. Rendering and collision share triangles; interpolated heights use the same diagonal. The runtime now partitions the grid into shared-edge 128-cell tiles with global-neighbor normals and matching collision triangles. The current total limit is 1,200,000 vertices (before shared edge duplication). All tiles are still resident; asynchronous streaming, adaptive LOD and Terrain3D evaluation are future work.
 
-Imported terrain is plain green and contains no inferred course features. No claim of actual Augusta geometry is made until products are acquired and inspected.
+Imported terrain is plain green and contains no inferred course features. The initial 5 m Augusta-area terrain download and collision smoke test passed; full course boundaries and underlying source resolution remain unverified.
 
 ## Test
 
@@ -52,3 +52,12 @@ python course-tools/build_augusta.py
 Install the course-tools requirements first. The build checks the raster bounds, CRS, pixel spacing, nodata and elevation range and writes a provenance file with request URL and checksums. Source vertical datum and resolution remain unverified. The separate Augusta terrain build workflow attempts the download, publishes a short-lived generated terrain artifact and runs a Godot collision/spawn smoke test. No imagery or mapped holes are included.
 
 Source: https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
+
+## Higher-resolution build
+
+```sh
+python course-tools/build_augusta.py --spacing 2.5 --output-dir data/augusta-2.5m
+./scripts/run-game.sh -- --course "$PWD/data/augusta-2.5m/course.json"
+```
+
+This requests 1,040 × 1,040 elevation samples over the same nominal 2.6 km extent, four times as many samples as the 5 m prototype. Requested sample spacing is not measured source resolution. The Augusta workflow tests both resolutions, including collision probes at tile boundaries. All tiles currently load at startup, and visual performance remains unmeasured.

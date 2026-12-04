@@ -135,7 +135,8 @@ func _ready() -> void:
 			return
 		for surface in ["grass", "sand", "woodland"]:
 			for kind in ["diff", "normal", "rough"]:
-				var filename: String = "%s/%s_%s.jpg" % [args[material_index + 1], surface, kind]
+				var basename: String = "%s/%s_%s" % [args[material_index + 1], surface, kind]
+				var filename: String = basename + ".jpg" if FileAccess.file_exists(basename + ".jpg") else basename + ".png"
 				var photo := Image.new()
 				if photo.load(filename) != OK:
 					load_error = "Cannot load photographic material: " + filename

@@ -109,6 +109,11 @@ for entry,source_root in entries:
     triangles=unreal.GolfLandscapeLibrary.count_mesh_triangles(mesh,0)
     if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
+    if entry.get("foliage_card_mesh"):
+        if revision!="canopy_v2" or role not in ("pine","broadleaf"):
+            raise RuntimeError("Unexpected canopy revision or role")
+        module=runpy.run_path(str(Path(__file__).with_name("canopy_material.py")))
+        module["apply"](mesh,role,source_root)
     lod_count=mesh_editor.get_lod_count(mesh)
     if entry.get("generate_lods") and lod_count<3:
         if role not in ("pine","broadleaf") or not revision:
@@ -120,7 +125,7 @@ for entry,source_root in entries:
         lod_count=mesh_editor.get_lod_count(mesh)
         if lod_count<3:
             raise RuntimeError("LOD generation failed for "+role)
-    if role in ("pine","broadleaf") and lod_count<3:
+    if role in ("pine","broadleaf") and lod_count<3 and not entry.get("foliage_card_mesh"):
         unreal.log_warning("Pine mesh has fewer than three LODs; configure reduction or authored LODs before performance testing")
     unreal.log(f"{role}: {triangles} triangles at LOD0, {lod_count} LODs")
     if generated:

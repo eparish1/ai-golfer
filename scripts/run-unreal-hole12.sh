@@ -22,6 +22,12 @@ if ! xcodebuild -version >/dev/null 2>&1 || ! xcrun --find clang >/dev/null 2>&1
 fi
 if [[ "$mode" == generate ]]; then
   bash scripts/prepare-unreal-hole12.sh
+  if [[ "${AIGOLFER_SKIP_GENERATED_TURF:-0}" != 1 ]]; then
+    "${PYTHON_BIN:-python3}" course-tools/build_turf_meshes.py
+  fi
+  if [[ "${AIGOLFER_SKIP_AMBIENCE:-0}" != 1 ]]; then
+    "${PYTHON_BIN:-python3}" course-tools/build_ambience.py
+  fi
   export AIGOLFER_LANDSCAPE_MANIFEST="${AIGOLFER_LANDSCAPE_MANIFEST:-${UNREAL_HOLE12_DATA_DIR:-$root/data/unreal/hole12}/landscape.json}"
   "${PYTHON_BIN:-python3}" course-tools/validate_unreal_export.py "$AIGOLFER_LANDSCAPE_MANIFEST"
   if [[ -f "$root/unreal/Content/Maps/Hole12.umap" ]]; then

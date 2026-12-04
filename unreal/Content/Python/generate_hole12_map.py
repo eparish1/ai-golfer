@@ -4,10 +4,12 @@ from pathlib import Path
 import runpy
 import unreal
 
-target="/Game/Maps/Hole12"
+target=os.environ.get("AIGOLFER_MAP_TARGET","/Game/Maps/Hole12")
+if target not in ("/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar"):
+    raise RuntimeError("Unsupported generated map target")
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 if unreal.EditorAssetLibrary.does_asset_exist(target):
-    raise RuntimeError("Hole12 already exists. Open it in editor or choose a fresh project; no overwrite.")
+    raise RuntimeError(target+" already exists; no overwrite.")
 root=Path(unreal.Paths.project_dir()).resolve().parent
 manifest=Path(os.environ.get("AIGOLFER_LANDSCAPE_MANIFEST",str(root/"data/unreal/hole12/landscape.json")))
 if not manifest.is_file():

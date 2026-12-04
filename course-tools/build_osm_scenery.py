@@ -1,7 +1,7 @@
 """Fetch OSM feature data and build aligned surface map and tree instances.
 
 OSM data: copyright OpenStreetMap contributors, ODbL 1.0.
-Only closed ways are imported in this first pass; unsupported relations are counted.
+Closed ways and complete multipolygon relations are imported; incomplete geometry is counted.
 """
 import argparse
 from collections import Counter
@@ -34,8 +34,92 @@ def classify(tags):
     return None
 
 
+def ring_coordinates(geometry):
+    return [(p["lon"], p["lat"]) for p in geometry]
+
+
+def join_rings(parts):
+    """Join reversible way fragments by matching OSM vertex coordinates.
+
+    Reject missing, ambiguous, or dangling segments rather than inventing edges.
+    """
+    pending = [list(p) for p in parts]
+    rings = []
+    if any(len(p) < 2 for p in pending):
+        raise ValueError("Missing member geometry")
+    while pending:
+        ring = pending.pop()
+        while ring[0] != ring[-1]:
+            matches = [(i, p[0] != ring[-1]) for i, p in enumerate(pending)
+                       if p[0] == ring[-1] or p[-1] == ring[-1]]
+            if len(matches) != 1:
+                raise ValueError("Unclosed or ambiguous multipolygon ring")
+            i, reverse = matches[0]
+            part = pending.pop(i)
+            if reverse:
+                part.reverse()
+            ring.extend(part[1:])
+        if len(ring) < 4 or len(set(ring[:-1])) < 3:
+            raise ValueError("Degenerate multipolygon ring")
+        rings.append(ring)
+    return rings
+
+
+def inside(point, ring):
+    x, y = point
+    result = False
+    for (a,b), (c,d) in zip(ring, ring[1:]):
+        if (b > y) != (d > y) and x < a+(y-b)*(c-a)/(d-b):
+            result = not result
+    return result
+
+
+def multipolygon(relation, ways):
+    roles = {"outer": [], "inner": []}
+    used = set()
+    for member in relation.get("members", []):
+        role = member.get("role", "") or "outer"
+        if member.get("type") != "way" or role not in roles:
+            raise ValueError("Unsupported multipolygon member")
+        ref = member["ref"]
+        if ref in used:
+            raise ValueError("Repeated multipolygon member")
+        used.add(ref)
+        geometry = member.get("geometry") or ways.get(ref, {}).get("geometry", [])
+        roles[role].append(ring_coordinates(geometry))
+    outer = join_rings(roles["outer"])
+    inner = join_rings(roles["inner"])
+    if not outer:
+        raise ValueError("Multipolygon lacks an outer ring")
+    polygons = [[ring] for ring in outer]
+    for hole in inner:
+        parents = [p for p in polygons if inside(hole[0], p[0])]
+        if len(parents) != 1:
+            raise ValueError("Unassigned or ambiguous multipolygon hole")
+        parents[0].append(hole)
+    return {"type": "MultiPolygon", "coordinates": polygons}, used
+
+
 def extract(elements):
     features, trees, skipped = [], [], Counter()
+    ways = {e["id"]:e for e in elements if e["type"]=="way"}
+    covered = set()
+    for e in elements:
+        tags = e.get("tags", {})
+        surface = classify(tags)
+        if e["type"] != "relation" or not surface:
+            continue
+        if tags.get("type") != "multipolygon":
+            skipped["relations"] += 1
+            continue
+        try:
+            geometry, members = multipolygon(e, ways)
+        except (ValueError, KeyError):
+            skipped["relations"] += 1
+            continue
+        covered.update((ref,surface) for ref in members)
+        features.append({"type":"Feature","properties":{"surface":surface,
+            "osm_id":e["id"],"osm_type":"relation"},"geometry":geometry})
     for e in elements:
         tags = e.get("tags", {})
         if e["type"] == "node" and tags.get("natural") == "tree":
@@ -44,15 +128,14 @@ def extract(elements):
         surface = classify(tags)
         if not surface:
             continue
-        if e["type"] != "way":
-            skipped["relations"] += 1
+        if e["type"] != "way" or (e["id"],surface) in covered:
             continue
         ring = [[p["lon"], p["lat"]] for p in e.get("geometry", [])]
         if len(ring) < 4 or ring[0] != ring[-1]:
             skipped["open_ways"] += 1
             continue
         features.append({"type": "Feature", "properties": {
-            "surface": surface, "osm_id": e["id"]},
+            "surface": surface, "osm_id": e["id"], "osm_type":"way"},
             "geometry": {"type": "Polygon", "coordinates": [ring]}})
     return {"type": "FeatureCollection", "features": features}, trees, dict(skipped)
 
@@ -61,11 +144,14 @@ def normalize_map(data):
     """Convert OSM API JSON node references into the geometry format we consume."""
     nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
     result = []
+    member_ids = {m["ref"] for e in data["elements"]
+                  if e["type"] == "relation" and classify(e.get("tags", {}))
+                  for m in e.get("members", []) if m.get("type")=="way"}
     for e in data["elements"]:
         tags = e.get("tags", {})
         if e["type"] == "node" and tags.get("natural") == "tree":
             result.append(e)
-        elif classify(tags) and e["type"] == "way":
+        elif e["type"] == "way" and (classify(tags) or e["id"] in member_ids):
             refs = e.get("nodes", [])
             geometry = [{"lat": nodes[n]["lat"], "lon": nodes[n]["lon"]}
                         for n in refs if n in nodes]
@@ -191,7 +277,7 @@ def main():
               "osm_base_timestamp": data.get("osm3s", {}).get("timestamp_osm_base"),
               "feature_counts": dict(counts), "surface_pixels": pixels,
               "tree_counts": dict(Counter(t["source"] for t in trees)),
-              "skipped": skipped, "limitations": "Closed ways only; tree heights and woodland placements are synthetic."}
+              "skipped": skipped, "limitations": "Complete closed ways and multipolygons only; tree heights and woodland placements are synthetic."}
     (out/"scenery-provenance.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
 

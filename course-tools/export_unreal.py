@@ -15,6 +15,7 @@ import numpy as np
 import rasterio
 from surface_map import PALETTE
 from water_geometry import build_water
+from shoreline_detail import detail_masks
 from bridge_geometry import build_bridge
 from hole12_landscape_design import bunker_relief, planting, tree_role
 
@@ -117,6 +118,10 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
             with rasterio.open(out/filename,"w",driver="PNG",width=rgb.shape[1],height=rgb.shape[0],count=3,dtype="uint8") as ds:
                 ds.write(channels)
             material_masks[filename] = list(names)
+        detail=detail_masks(rgb,(cols*spacing,rows*spacing))
+        with rasterio.open(out/"mask_detail.png","w",driver="PNG",width=rgb.shape[1],height=rgb.shape[0],count=3,dtype="uint8") as ds:
+            ds.write(detail)
+        material_masks["mask_detail.png"]=["wet_bank","green_collar","bunker_lip"]
         # Sample the same quantized, resampled surface used by Unreal.
         decoded=(encoded-32768)*zscale/128/100
         def terrain_cm(x,y):

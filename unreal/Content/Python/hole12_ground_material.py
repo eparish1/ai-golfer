@@ -14,6 +14,7 @@ DATA = MANIFEST.parent
 m = json.loads(MANIFEST.read_text())
 ASSET_ROOT = "/Game/AIGolfer/Generated/Hole12"
 BENCHMARK = os.environ.get("AIGOLFER_BENCHMARK_TURF") == "1"
+TEXTURED = BENCHMARK and os.environ.get("AIGOLFER_TEXTURED_TURF") == "1"
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 assets = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -28,6 +29,8 @@ def grass_type(label, mesh_key, density, cull_start, cull_end):
         density,cull_start,cull_end=(60.0,1500,2200) if label=="Rough" else (90.0,900,1500)
         if BENCHMARK:
             density,cull_start,cull_end=(180.0,900,1400) if label=="Rough" else (240.0,600,1000)
+    if TEXTURED:
+        density,cull_start,cull_end={"Rough":(280.,800,1400),"Fairway":(340.,450,900),"Fringe":(300.,550,1000)}[label]
     if not mesh_path:
         return None
     mesh=unreal.EditorAssetLibrary.load_asset(mesh_path)
@@ -72,7 +75,9 @@ def material():
         signature.update((key+"="+os.environ.get("AIGOLFER_"+key,"")).encode())
     if BENCHMARK:
         signature.update(str(m["player_start"]["yaw_deg"]).encode())
-    name = ("M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
+    if TEXTURED:
+        signature.update(os.environ.get("AIGOLFER_FRINGE_GRASS_MESH","").encode())
+    name = ("M_GolfGround_V8_" if TEXTURED else "M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
@@ -206,7 +211,7 @@ def material():
     base=op(unreal.MaterialExpressionMultiply,base,macro_factor)
     # Collar stays greener and smoother than adjacent rough; the wet bank
     # darkens subtly, rather than becoming an artificial hard-edged mud band.
-    base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.88,.99,.79)),collar)
+    base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.93,.99,.88) if TEXTURED else vector(.88,.99,.79)),collar)
     base=lerp(base,op(unreal.MaterialExpressionMultiply,base,const(.83)),lip)
     base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.64,.70,.65)),wet)
     # Water here is intentionally creek-bed color, not an actual water surface.
@@ -217,7 +222,7 @@ def material():
         short_normal=lerp(detail_normal,vector(0,0,1),const(.88))
         grass_normal=lerp(grass_normal,lerp(detail_normal,vector(0,0,1),const(.55)),fairway)
     normal=lerp(grass_normal,short_normal,green)
-    normal=lerp(normal,short_normal,collar)
+    normal=lerp(normal,lerp(grass_normal,short_normal,const(.65)) if TEXTURED else short_normal,collar)
     normal=lerp(normal,sand_normal,sand)
     normal=lerp(normal,wood_normal,wood)
     normal=lerp(normal,vector(0,0,1),path)
@@ -225,6 +230,8 @@ def material():
     if BENCHMARK:
         grass_rough=lerp(grass_rough,const(.83),fairway)
         grass_rough=lerp(grass_rough,const(.79),green)
+        if TEXTURED:
+            grass_rough=lerp(grass_rough,const(.82),collar)
     rough=lerp(grass_rough,sand_rough,sand)
     rough=lerp(rough,wood_rough,wood)
     rough=lerp(rough,const(.86),path)
@@ -244,9 +251,18 @@ def material():
     rough_weight=op(unreal.MaterialExpressionMax,rough_weight,const(0.0))
     rough_weight=op(unreal.MaterialExpressionMultiply,rough_weight,op(unreal.MaterialExpressionSubtract,const(1.0),collar))
     rough_weight=op(unreal.MaterialExpressionMultiply,rough_weight,op(unreal.MaterialExpressionSubtract,const(1.0),lip))
-    for key,label,weight,mesh_key,density,start,end in (
+    fairway_weight=fairway
+    if TEXTURED:
+        fairway_weight=op(unreal.MaterialExpressionMultiply,fairway,op(unreal.MaterialExpressionSubtract,const(1.0),collar))
+        fairway_weight=op(unreal.MaterialExpressionMultiply,fairway_weight,op(unreal.MaterialExpressionSubtract,const(1.0),lip))
+        fringe_weight=op(unreal.MaterialExpressionMultiply,collar,op(unreal.MaterialExpressionSubtract,const(1.0),green))
+        fringe_weight=op(unreal.MaterialExpressionMultiply,fringe_weight,op(unreal.MaterialExpressionSubtract,const(1.0),lip))
+    specs=(
             ("AIGOLFER_ROUGH_GRASS_TYPE","Rough",rough_weight,"AIGOLFER_ROUGH_GRASS_MESH",450.0,2500,4500),
-            ("AIGOLFER_FAIRWAY_GRASS_TYPE","Fairway",fairway,"AIGOLFER_FAIRWAY_GRASS_MESH",650.0,1500,3000)):
+            ("AIGOLFER_FAIRWAY_GRASS_TYPE","Fairway",fairway_weight,"AIGOLFER_FAIRWAY_GRASS_MESH",650.0,1500,3000))
+    if TEXTURED:
+        specs+=(("AIGOLFER_FRINGE_GRASS_TYPE","Fringe",fringe_weight,"AIGOLFER_FRINGE_GRASS_MESH",300.,550,1000),)
+    for key,label,weight,mesh_key,density,start,end in specs:
         asset_path=os.environ.get(key)
         if asset_path:
             gt=unreal.EditorAssetLibrary.load_asset(asset_path)

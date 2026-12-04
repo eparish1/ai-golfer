@@ -42,17 +42,21 @@ def main():
     p.add_argument("--refresh-dem",action="store_true")
     p.add_argument("--project",help="Restrict catalog selection to one project")
     p.add_argument("--polygon-trees",action="store_true",help="Separate polygon tree map from the existing LiDAR export")
+    p.add_argument("--textured-turf",action="store_true",help="Separate textured turf comparison map from existing LiDAR export")
     a=p.parse_args()
+    if a.polygon_trees and a.textured_turf:
+        p.error("Choose one comparison variant")
+    comparison=a.polygon_trees or a.textured_turf
     os.chdir(ROOT)
     if not BASEMAP.is_file():
         p.error("A working Hole12 baseline map is required")
-    target=MAP.with_name("Hole12_Lidar_Polygon.umap") if a.polygon_trees else MAP
+    target=MAP.with_name("Hole12_Lidar_Turf.umap") if a.textured_turf else MAP.with_name("Hole12_Lidar_Polygon.umap") if a.polygon_trees else MAP
     if target.exists():
         p.error(target.name+" already exists; archive it explicitly before retrying")
-    if a.polygon_trees and (a.refresh_dem or a.project or not MAP.is_file()):
-        p.error("Polygon comparison requires an existing LiDAR map, without a DEM refresh or project override")
-    lidar_hash=sha256(MAP) if a.polygon_trees else None
-    vegetation=TURF.parent.parent/"polygon_v1"/"assets.json" if a.polygon_trees else TURF
+    if comparison and (a.refresh_dem or a.project or not MAP.is_file()):
+        p.error("Comparison requires an existing LiDAR map, without a DEM refresh or project override")
+    lidar_hash=sha256(MAP) if comparison else None
+    vegetation=TURF.parent.parent/"textured_turf_v1"/"assets.json" if a.textured_turf else TURF.parent.parent/"polygon_v1"/"assets.json" if a.polygon_trees else TURF
     if not all((BASE/name).is_file() for name in ("course.json","hole-osm.json","osm-source.json")):
         p.error("Missing original course data or cached OSM geometry; baseline setup required")
     baseline_hash=sha256(BASEMAP)
@@ -69,6 +73,7 @@ def main():
     # Deliberately use separate data paths and material/grass versions.
     for k in ("UNREAL_BUNKER_DEPTH","UNREAL_WATER_LEVELS","UNREAL_BRIDGE_CONFIG",
               "AIGOLFER_TREE_MESH","AIGOLFER_BROADLEAF_MESH","AIGOLFER_ROUGH_GRASS_TYPE","AIGOLFER_FAIRWAY_GRASS_TYPE",
+              "AIGOLFER_FRINGE_GRASS_MESH","AIGOLFER_FRINGE_GRASS_TYPE","AIGOLFER_GENERATED_FRINGE",
               "AIGOLFER_ROUGH_GRASS_MESH","AIGOLFER_FAIRWAY_GRASS_MESH","AIGOLFER_SKIP_WATER","AIGOLFER_WATER_MATERIAL",
               "AIGOLFER_BRIDGE_MATERIAL","AIGOLFER_BRIDGE_DECK_MATERIAL",
               "AIGOLFER_AZALEA_PINK_MESH","AIGOLFER_AZALEA_WHITE_MESH","AIGOLFER_AZALEA_MAGENTA_MESH"):
@@ -81,6 +86,7 @@ def main():
         AIGOLFER_MAP_TARGET="/Game/Maps/"+target.stem,
         AIGOLFER_SETUP_MARKER=str(marker),AIGOLFER_SAFE_LIGHTING="1",
         AIGOLFER_POLYGON_WATER="1",AIGOLFER_BENCHMARK_TURF="1",
+        AIGOLFER_TEXTURED_TURF="1" if a.textured_turf else "0",
         AIGOLFER_VEGETATION_MANIFEST=str(vegetation),AIGOLFER_SKIP_GENERATED_TURF="0",
         AIGOLFER_SKIP_AMBIENCE="1")
     env.setdefault("UNREAL_SKIP_BUILD","1")
@@ -108,22 +114,25 @@ def main():
                     return False
             if not all(matches(s) for s in specs):
                 run(sys.executable,"-m","pip","install",*specs)
-            if a.polygon_trees:
+            if comparison:
+                roles={"rough","fairway","fringe"} if a.textured_turf else {"pine","broadleaf","rough","fairway"}
+                marker_value="turf" if a.textured_turf else "polygon"
+                play_flag="--textured-turf" if a.textured_turf else "--polygon-trees"
                 if not valid_dem() or not valid_materials(ROOT/"data/materials"):
                     raise RuntimeError("Existing LiDAR source or materials invalid; comparison inputs will not be rebuilt")
                 script("validate_unreal_export.py",str(EXPORT/"landscape.json"))
-                if not valid_manifest(vegetation,{"pine","broadleaf","rough","fairway"}):
-                    script("build_polygon_trees.py")
-                if not valid_manifest(vegetation,{"pine","broadleaf","rough","fairway"}):
-                    raise RuntimeError("Invalid polygon tree manifest")
+                if not valid_manifest(vegetation,roles):
+                    script("build_textured_turf.py" if a.textured_turf else "build_polygon_trees.py")
+                if not valid_manifest(vegetation,roles):
+                    raise RuntimeError("Invalid comparison vegetation manifest")
                 if not a.prepare_only:
                     run("bash","scripts/run-unreal-hole12.sh","editor","-unattended","-nosound",
                         "-ExecutePythonScript="+str(ROOT/"unreal/Content/Python/generate_lidar_benchmark.py"))
-                    if not target.is_file() or not marker.is_file() or marker.read_text().strip()!="polygon":
-                        raise RuntimeError("Polygon map generation failed; preserve any partial map")
-                    say("COMPLETE: bash scripts/setup-hole12.sh --play --polygon-trees")
+                    if not target.is_file() or not marker.is_file() or marker.read_text().strip()!=marker_value:
+                        raise RuntimeError("Comparison map generation failed; preserve any partial map")
+                    say("COMPLETE: bash scripts/setup-hole12.sh --play "+play_flag)
                 else:
-                    say("Polygon tree assets prepared; no map created")
+                    say("Comparison assets prepared; no map created")
                 return
             if a.refresh_dem or not valid_dem() or (a.project and json.loads((DETAIL/"provenance.json").read_text())["project"]!=a.project):
                 script("acquire_lidar_hole12.py",*(["--project",a.project] if a.project else []))

@@ -31,7 +31,7 @@ if fallback.is_file() and os.environ.get("AIGOLFER_SKIP_GENERATED_TURF")!="1":
         if role not in authored and not any(os.environ.get("AIGOLFER_"+role.upper()+suffix)
                 for suffix in ("_GRASS_MESH","_GRASS_TYPE")):
             entries.append((entry,fallback.parent))
-roles={"pine":"AIGOLFER_TREE_MESH","rough":"AIGOLFER_ROUGH_GRASS_MESH",
+roles={"pine":"AIGOLFER_TREE_MESH","rough":"AIGOLFER_ROUGH_GRASS_MESH","fringe":"AIGOLFER_FRINGE_GRASS_MESH",
        "fairway":"AIGOLFER_FAIRWAY_GRASS_MESH",
        "broadleaf":"AIGOLFER_BROADLEAF_MESH",
        "azalea_pink":"AIGOLFER_AZALEA_PINK_MESH",
@@ -48,7 +48,7 @@ for entry,source_root in entries:
     if role not in roles or role in seen:
         raise RuntimeError("Invalid or duplicate vegetation role: "+role)
     seen.add(role)
-    if not entry.get("generated_turf") and role in ("rough","fairway"):
+    if not entry.get("generated_turf") and role in ("rough","fairway","fringe"):
         os.environ.pop("AIGOLFER_GENERATED_"+role.upper(),None)
     if not all(entry.get(k) for k in ("source_url","license")):
         raise RuntimeError("Missing asset provenance: "+role)
@@ -73,7 +73,7 @@ for entry,source_root in entries:
     if hashlib.sha256(source.read_bytes()).hexdigest().lower()!=entry["sha256"].lower():
         raise RuntimeError("Asset hash mismatch: "+str(source))
     generated=bool(entry.get("generated_turf"))
-    if generated and role not in ("rough","fairway"):
+    if generated and role not in ("rough","fairway","fringe"):
         raise RuntimeError("Generated turf must be a grass role")
     preview=bool(entry.get("preview_tree"))
     if preview and (generated or role not in ("pine","broadleaf")):
@@ -137,7 +137,15 @@ for entry,source_root in entries:
         # Reapply the versioned project-generated material even after a partial import.
         # Authored vegetation is unaffected.
         module=runpy.run_path(str(Path(__file__).with_name("build_turf_material.py")))
-        mesh.set_material(0,module["turf_material"]())
+        if revision=="textured_v1":
+            texture=(source_root/entry["blade_texture"]).resolve()
+            if not texture.is_relative_to(source_root.resolve()) or not texture.is_file():
+                raise RuntimeError("Invalid blade texture path")
+            if hashlib.sha256(texture.read_bytes()).hexdigest()!=entry["dependencies"][entry["blade_texture"]]:
+                raise RuntimeError("Blade texture hash mismatch")
+            mesh.set_material(0,module["turf_material"](role,texture))
+        else:
+            mesh.set_material(0,module["turf_material"]())
         os.environ["AIGOLFER_GENERATED_"+role.upper()]="1"
     if role in ("pine","broadleaf") and mesh.get_path_name().startswith("/Game/AIGolfer/Vegetation/"):
         repair=runpy.run_path(str(Path(__file__).with_name("repair_tree_materials.py")))

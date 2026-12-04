@@ -17,6 +17,8 @@ Fresh setup is the default. Existing maps are never overwritten.
 --play --lidar launches the benchmark instead of the original map.
 --lidar --polygon-trees creates a separate solid polygon tree comparison map.
 --play --polygon-trees launches the polygon tree comparison map.
+--lidar --textured-turf creates a separate textured grass comparison map.
+--play --textured-turf launches the textured turf comparison map.
 --profile preview uses simple proxy trees; realistic uses textured foliage cards.
 --daylight opts into experimental physical exposure (otherwise preserve working lighting).
 Set PYTHON_BIN to choose Python for venv creation,
@@ -37,6 +39,7 @@ if [[ "${1:-}" == --play ]]; then
     case "$1" in
       --lidar) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar; shift ;;
       --polygon-trees) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Polygon; shift ;;
+      --textured-turf) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Turf; shift ;;
       --quality) quality="${2:?Missing quality}"; shift 2 ;;
       *) break ;;
     esac

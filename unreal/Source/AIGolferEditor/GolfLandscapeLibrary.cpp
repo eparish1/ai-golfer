@@ -7,6 +7,8 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "ScopedTransaction.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 
 ALandscape* UGolfLandscapeLibrary::ImportHeightfield(const FString& RawPath,
     int32 Size, FVector Scale, UMaterialInterface* Material)
@@ -61,4 +63,47 @@ ALandscape* UGolfLandscapeLibrary::ImportHeightfield(const FString& RawPath,
     Landscape->PostEditChange();
     Landscape->MarkPackageDirty();
     return Landscape;
+}
+
+AActor* UGolfLandscapeLibrary::PlaceTrees(UStaticMesh* Mesh, const TArray<FVector>& Locations,
+    const TArray<float>& Heights, const FString& Label, float CullDistanceCm)
+{
+    if (!GEditor || !Mesh || Locations.Num() == 0 || Locations.Num() != Heights.Num()
+        || Locations.Num() > 10000 || CullDistanceCm <= 0)
+        return nullptr;
+    UWorld* World = GEditor->GetEditorWorldContext().World();
+    if (!World) return nullptr;
+    for (TActorIterator<AActor> It(World); It; ++It)
+        if (It->GetActorLabel() == Label) return nullptr;
+    const FBox Box = Mesh->GetBoundingBox();
+    const double ModelHeight = Box.Max.Z - Box.Min.Z;
+    if (ModelHeight <= 0.01) return nullptr;
+    for (int32 I=0; I<Locations.Num(); ++I)
+        if (Locations[I].ContainsNaN() || !FMath::IsFinite(Heights[I]) || Heights[I]<100 || Heights[I]>5000)
+            return nullptr;
+    const FScopedTransaction Transaction(NSLOCTEXT("AIGolfer", "PlaceTrees", "Place golf trees"));
+    AActor* Actor = World->SpawnActor<AActor>();
+    if (!Actor) return nullptr;
+    Actor->SetActorLabel(Label);
+    auto* Instances = NewObject<UHierarchicalInstancedStaticMeshComponent>(Actor, NAME_None, RF_Transactional);
+    Actor->AddInstanceComponent(Instances);
+    Actor->SetRootComponent(Instances);
+    Instances->SetStaticMesh(Mesh);
+    Instances->SetMobility(EComponentMobility::Static);
+    Instances->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Instances->SetCullDistances(FMath::RoundToInt(CullDistanceCm*0.85f), FMath::RoundToInt(CullDistanceCm));
+    Instances->RegisterComponent();
+    const FVector Bottom(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z);
+    TArray<FTransform> Transforms;
+    Transforms.Reserve(Locations.Num());
+    for (int32 I=0; I<Locations.Num(); ++I)
+    {
+        const double Scale = Heights[I] / ModelHeight;
+        const FQuat Rotation(FVector::UpVector, FMath::Fmod(I*2.39996323, 2*PI));
+        const FVector Position = Locations[I] - Rotation.RotateVector(Bottom*Scale);
+        Transforms.Emplace(Rotation, Position, FVector(Scale));
+    }
+    Instances->AddInstances(Transforms, false, true, true);
+    Actor->MarkPackageDirty();
+    return Actor;
 }

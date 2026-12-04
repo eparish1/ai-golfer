@@ -31,9 +31,17 @@ void fragment() {
 	}
 	vec2 p = world_position.xz;
 	float broad = value_noise(p * 0.24) - 0.5;
+	// Approximate water/sand from the fixed surface palette. This is a
+	// ground material effect, not a flat water mesh or hydrodynamic model.
+	float water = use_surface_map ? smoothstep(0.01, 0.05, base.b - base.r) : 0.0;
+	float sand = use_surface_map ? smoothstep(0.04, 0.14, base.r - base.g) : 0.0;
 	float footprint = max(length(dFdx(p)), length(dFdy(p)));
 	float fine = (value_noise(p * 24.0) - 0.5) * (1.0 - smoothstep(0.012, 0.07, footprint));
-	ALBEDO = base * (1.0 + detail_strength * (broad + fine));
-	ROUGHNESS = 0.93;
-	SPECULAR = 0.22;
+	float mowing = sin(p.y * 0.72 + 0.15 * sin(p.x * 0.05));
+	float stripe = 0.035 * mowing * (1.0 - water) * (1.0 - sand);
+	float ripple = 0.025 * sin(p.x * 1.8 + p.y * 2.3 + TIME * 1.1)
+		+ 0.015 * sin(p.x * 3.3 - p.y * 0.7 - TIME * 0.8);
+	ALBEDO = base * (1.0 + detail_strength * (broad + fine) * (1.0 - water) + stripe + water * ripple);
+	ROUGHNESS = mix(0.93, 0.17, water);
+	SPECULAR = mix(0.22, 0.65, water);
 }

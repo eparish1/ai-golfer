@@ -390,7 +390,7 @@ if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
 place_bridge(landscape)
 center,extent=landscape.get_actor_bounds(False)
 origin_z=landscape.get_actor_location().z
-for view in m.get("reference_cameras",[]):
+for index,view in enumerate(m.get("reference_cameras",[])):
     x,y,z=view["location_cm"]
     camera=actors.spawn_actor_from_class(unreal.CameraActor,
         unreal.Vector(center.x+x,center.y+y,origin_z+z),
@@ -398,5 +398,6 @@ for view in m.get("reference_cameras",[]):
     if not camera:
         raise RuntimeError("Unable to create reference camera")
     camera.set_actor_label("AI Golfer - "+view["name"])
+    camera.set_editor_property("tags",[unreal.Name("AIGolferReference"+str(index))])
     camera.get_component_by_class(unreal.CameraComponent).set_editor_property("field_of_view",view["horizontal_fov_deg"])
 unreal.log("Scene built. Inspect terrain alignment and save the level and generated content manually.")

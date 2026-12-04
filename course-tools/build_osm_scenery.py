@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 import urllib.parse
 import urllib.request
+import urllib.error
+import sys
 
 import numpy as np
 import rasterio
@@ -16,6 +18,8 @@ from rasterio.warp import transform, transform_bounds
 from surface_map import build, PALETTE
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
+OSM_MAP = "https://api.openstreetmap.org/api/0.6/map.json"
+MAX_RESPONSE = 32 * 1024 * 1024
 GOLF = {"fairway": "fairway", "green": "green", "tee": "tee", "bunker": "bunker",
         "rough": "rough", "water_hazard": "water", "lateral_water_hazard": "water"}
 
@@ -53,6 +57,38 @@ def extract(elements):
     return {"type": "FeatureCollection", "features": features}, trees, dict(skipped)
 
 
+def normalize_map(data):
+    """Convert OSM API JSON node references into the geometry format we consume."""
+    nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
+    result = []
+    for e in data["elements"]:
+        tags = e.get("tags", {})
+        if e["type"] == "node" and tags.get("natural") == "tree":
+            result.append(e)
+        elif classify(tags) and e["type"] == "way":
+            refs = e.get("nodes", [])
+            geometry = [{"lat": nodes[n]["lat"], "lon": nodes[n]["lon"]}
+                        for n in refs if n in nodes]
+            # Never silently bridge missing vertices.
+            if len(geometry) != len(refs):
+                geometry = []
+            result.append({**e, "geometry": geometry})
+        elif classify(tags) and e["type"] == "relation":
+            result.append(e)
+    return {"elements": result, "_source": OSM_MAP}
+
+
+def read_json(request, timeout):
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        raw = response.read(MAX_RESPONSE + 1)
+    if len(raw) > MAX_RESPONSE:
+        raise ValueError("Oversized OSM response")
+    data = json.loads(raw)
+    if data.get("remark") or not isinstance(data.get("elements"), list):
+        raise ValueError("Incomplete OSM response: " + str(data.get("remark")))
+    return data
+
+
 def acquire(bounds):
     w, s, e, n = bounds
     bbox = f"({s},{w},{n},{e})"
@@ -66,14 +102,19 @@ def acquire(bounds):
     query = "[out:json][timeout:60];(" + "".join(x+bbox+";" for x in selectors) + ");out geom;"
     request = urllib.request.Request(OVERPASS, data=urllib.parse.urlencode({"data": query}).encode(),
                                      headers={"User-Agent": "ai-golfer research terrain builder"})
-    with urllib.request.urlopen(request, timeout=100) as response:
-        raw = response.read(32 * 1024 * 1024 + 1)
-    if len(raw) > 32 * 1024 * 1024:
-        raise ValueError("Oversized Overpass response")
-    data = json.loads(raw)
-    if data.get("remark") or not isinstance(data.get("elements"), list):
-        raise ValueError("Incomplete Overpass response: " + str(data.get("remark")))
-    return data
+    try:
+        data = read_json(request, timeout=75)
+        data["_source"] = OVERPASS
+        return data
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        print(f"Overpass unavailable ({exc}); trying OSM map API once", file=sys.stderr)
+    # Use a single small bounded read request, not a scraping loop.
+    if (e-w)*(n-s) > 0.01:
+        raise ValueError("Fallback bounding box too large; supply an offline extract")
+    url = OSM_MAP + "?" + urllib.parse.urlencode({"bbox": ",".join(map(str, bounds))})
+    request = urllib.request.Request(url, headers={"User-Agent": "ai-golfer research terrain builder",
+                                                   "Accept": "application/json"})
+    return normalize_map(read_json(request, timeout=75))
 
 
 def vegetation(course, surface_path, mapped):
@@ -134,6 +175,8 @@ def main():
     out = a.output_dir
     out.mkdir(parents=True, exist_ok=True)
     data = json.loads(a.osm_json.read_text()) if a.osm_json else acquire(bounds)
+    if any(e.get("type") == "way" and "nodes" in e and "geometry" not in e for e in data["elements"]):
+        data = normalize_map(data)
     features, mapped, skipped = extract(data["elements"])
     counts = Counter(f["properties"]["surface"] for f in features["features"])
     if not all(counts[k] > 0 for k in ("fairway", "green", "bunker")):
@@ -144,7 +187,7 @@ def main():
     trees = vegetation(course, out/"surface.png", mapped)
     attribution = "© OpenStreetMap contributors — ODbL 1.0 (https://www.openstreetmap.org/copyright)"
     (out/"scenery.json").write_text(json.dumps({"schema_version": 1, "attribution": attribution, "trees": trees}))
-    report = {"attribution": attribution, "source": OVERPASS, "bounds_wgs84": bounds,
+    report = {"attribution": attribution, "source": data.get("_source", "offline extract" if a.osm_json else OVERPASS), "bounds_wgs84": bounds,
               "osm_base_timestamp": data.get("osm3s", {}).get("timestamp_osm_base"),
               "feature_counts": dict(counts), "surface_pixels": pixels,
               "tree_counts": dict(Counter(t["source"] for t in trees)),

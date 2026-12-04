@@ -19,6 +19,8 @@ roles={"pine":"AIGOLFER_TREE_MESH","rough":"AIGOLFER_ROUGH_GRASS_MESH",
        "fairway":"AIGOLFER_FAIRWAY_GRASS_MESH"}
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 mesh_editor=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+if not hasattr(unreal,"GolfLandscapeLibrary"):
+    raise RuntimeError("Rebuild the editor module before importing vegetation")
 seen=set()
 configured={}
 for entry in manifest["assets"]:
@@ -58,11 +60,13 @@ for entry in manifest["assets"]:
         raise RuntimeError("Expected one mesh for "+role+"; merge source mesh or specify mesh_asset_path")
     mesh=meshes[0]
     limit=30000 if role=="pine" else 256
-    triangles=mesh_editor.get_number_verts(mesh,0) # conservative vertex budget; triangle count checked below
-    if hasattr(mesh,"get_num_triangles"):
-        triangles=mesh.get_num_triangles(0)
-    if triangles>limit:
+    triangles=unreal.GolfLandscapeLibrary.count_mesh_triangles(mesh,0)
+    if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
+    lod_count=mesh_editor.get_lod_count(mesh)
+    if role=="pine" and lod_count<3:
+        unreal.log_warning("Pine mesh has fewer than three LODs; configure reduction or authored LODs before performance testing")
+    unreal.log(f"{role}: {triangles} triangles at LOD0, {lod_count} LODs")
     # Save only after explicit user action in editor.
     configured[roles[role]]=mesh.get_path_name().split(".")[0]
 for key,value in configured.items():

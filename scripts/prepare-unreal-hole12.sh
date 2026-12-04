@@ -5,10 +5,18 @@ cd "$root"
 python_bin="${PYTHON_BIN:-python3}"
 detail="${HOLE12_DATA_DIR:-$root/data/hole12}"
 out="${UNREAL_HOLE12_DATA_DIR:-$root/data/unreal/hole12}"
+if [[ "${UNREAL_REBUILD_SURFACES:-0}" == "1" ]]; then
+  full="${AUGUSTA_DATA_DIR:-$root/data/augusta}"
+  "$python_bin" course-tools/build_osm_scenery.py --course "$detail/course.json" --output-dir "$detail" --osm-json "$full/osm-source.json"
+fi
 for file in course.json surface.png scenery.json viewpoint.json; do
   if [[ ! -f "$detail/$file" ]]; then
     echo "Missing $detail/$file; generate Hole 12 course/scenery first (see docs/UNREAL.md)." >&2
     exit 1
   fi
 done
-exec "$python_bin" course-tools/export_unreal.py --course "$detail/course.json" --surface "$detail/surface.png" --scenery "$detail/scenery.json" --viewpoint "$detail/viewpoint.json" --size "${UNREAL_LANDSCAPE_SIZE:-505}" --output-dir "$out"
+args=(--course "$detail/course.json" --surface "$detail/surface.png" --scenery "$detail/scenery.json" --viewpoint "$detail/viewpoint.json" --size "${UNREAL_LANDSCAPE_SIZE:-505}" --output-dir "$out")
+if [[ -n "${UNREAL_WATER_LEVELS:-}" ]]; then
+  args+=(--water-levels "$UNREAL_WATER_LEVELS")
+fi
+exec "$python_bin" course-tools/export_unreal.py "${args[@]}"

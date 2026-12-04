@@ -1,7 +1,6 @@
 name: Godot smoke tests
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

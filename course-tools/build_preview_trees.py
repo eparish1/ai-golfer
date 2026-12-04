@@ -66,7 +66,7 @@ def build(out=Path("data/vegetation/preview")):
             "sha256":hashlib.sha256(p.read_bytes()).hexdigest(),
             "source_url":"https://github.com/eparish1/ai-golfer",
             "license":"Original project-generated preview geometry",
-            "triangle_count":len(geo[-1])})
+            "preview_tree":True,"triangle_count":len(geo[-1])})
     (out/"assets.json").write_text(json.dumps({"schema_version":1,"assets":entries},indent=2)+"\n")
     return entries
 

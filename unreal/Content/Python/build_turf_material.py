@@ -1,0 +1,53 @@
+"""Apply only to project-generated turf. Licensed foliage materials remain untouched."""
+import unreal
+
+
+def turf_material():
+    assets=unreal.AssetToolsHelpers.get_asset_tools()
+    mel=unreal.MaterialEditingLibrary
+    folder="/Game/AIGolfer/Vegetation/Generated"
+    name="M_OriginalTurf_V1"
+    if unreal.EditorAssetLibrary.does_asset_exist(folder+"/"+name):
+        return unreal.EditorAssetLibrary.load_asset(folder+"/"+name)
+    mat=assets.create_asset(name,folder,unreal.Material,unreal.MaterialFactoryNew())
+    if not mat:
+        raise RuntimeError("Failed to create generated turf material")
+    mat.set_editor_property("two_sided",True)
+    mat.set_editor_property("shading_model",unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    mat.set_editor_property("blend_mode",unreal.BlendMode.BLEND_OPAQUE)
+    def node(cls,**props):
+        n=mel.create_material_expression(mat,cls)
+        for k,v in props.items():
+            n.set_editor_property(k,v)
+        return n
+    def link(a,b,pin,out=""):
+        if not mel.connect_material_expressions(a,out,b,pin):
+            raise RuntimeError("Turf material expression connection failed: "+pin)
+    def prop(a,pin,out=""):
+        if not mel.connect_material_property(a,out,pin):
+            raise RuntimeError("Turf material property connection failed")
+    def const(v):
+        return node(unreal.MaterialExpressionConstant,r=v)
+    def vec(x,y,z):
+        return node(unreal.MaterialExpressionConstant3Vector,constant=unreal.LinearColor(x,y,z,1))
+    def op(cls,a,b,a_out="",b_out=""):
+        c=node(cls)
+        link(a,c,"A",a_out);link(b,c,"B",b_out)
+        return c
+    mul=unreal.MaterialExpressionMultiply
+    add=unreal.MaterialExpressionAdd
+    vc=node(unreal.MaterialExpressionVertexColor)
+    prop(vc,unreal.MaterialProperty.MP_BASE_COLOR,"RGB")
+    prop(op(mul,vc,const(.65),"RGB"),unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    prop(const(.86),unreal.MaterialProperty.MP_ROUGHNESS)
+    world=node(unreal.MaterialExpressionWorldPosition)
+    time=node(unreal.MaterialExpressionTime)
+    phase=op(add,op(unreal.MaterialExpressionDotProduct,world,vec(.008,.005,0)),op(mul,time,const(.7)))
+    wave=node(unreal.MaterialExpressionSine,period=1.0)
+    link(phase,wave,"Input")
+    weight=op(mul,vc,vc,"A","A")
+    # alpha=0 at the blade root, 1 at its tip. Maximum motion about 1 cm.
+    offset=op(mul,op(mul,wave,weight),vec(.85,.45,0))
+    prop(offset,unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    mel.recompile_material(mat)
+    return mat

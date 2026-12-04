@@ -4,6 +4,15 @@ extends Node3D
 var hud: Label
 
 func _ready() -> void:
+	var terrain = $Terrain
+	if not terrain.valid:
+		push_error(terrain.load_error)
+		set_process(false)
+		get_tree().quit(2)
+		return
+	if terrain.imported:
+		player.spawn_position = Vector3(0, terrain.elevation(0.0, 0.0) + 0.5, 0)
+		player.reset_player()
 	var world_environment := WorldEnvironment.new()
 	var environment := Environment.new()
 	var sky := Sky.new()
@@ -22,8 +31,9 @@ func _ready() -> void:
 	sun.light_energy = 1.1
 	sun.shadow_enabled = true
 	add_child(sun)
-	_add_marker(Vector3(0, 0, 18), Color(0.9, 0.9, 0.9), 0.45)
-	_add_marker(Vector3(8, 0, -65), Color(0.9, 0.18, 0.12), 1.7)
+	if not terrain.imported:
+		_add_marker(Vector3(0, 0, 18), Color(0.9, 0.9, 0.9), 0.45)
+		_add_marker(Vector3(8, 0, -65), Color(0.9, 0.18, 0.12), 1.7)
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	hud = Label.new()
@@ -50,4 +60,4 @@ func _add_marker(at: Vector3, color: Color, height: float) -> void:
 func _process(_delta: float) -> void:
 	var p: Vector3 = player.global_position
 	var mode: String = "FLY" if player.flying else "WALK"
-	hud.text = "AI GOLFER  |  Synthetic practice terrain\n%s  |  X %.1f  Y %.1f  Z %.1f m  |  %d FPS\nWASD: move   Shift: fast   F: fly/walk   Space/Ctrl: up/down (fly)\nR: reset   Esc: release mouse   Click: capture" % [mode, p.x, p.y, p.z, Engine.get_frames_per_second()]
+	hud.text = "AI GOLFER  |  %s\n%s  |  X %.1f  Y %.1f  Z %.1f m  |  %d FPS\nWASD: move   Shift: fast   F: fly/walk   Space/Ctrl: up/down (fly)\nR: reset   Esc: release mouse   Click: capture" % [$Terrain.course_name, mode, p.x, p.y, p.z, Engine.get_frames_per_second()]

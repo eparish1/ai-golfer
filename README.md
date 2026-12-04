@@ -4,7 +4,7 @@ A Mac-first 3D golf game with real-world, data-driven courses. The long-term goa
 
 ## Current status
 
-M0 prototype: procedural practice terrain, first-person walking, free flight and a diagnostic HUD. Runtime and Mac acceptance tests are pending.
+M0 prototype: procedural practice terrain, first-person walking, free flight and a diagnostic HUD. The initial headless smoke tests passed. M1 adds a DEM import pipeline; imported-terrain CI and Mac acceptance are pending.
 
 ## First objective
 
@@ -14,13 +14,17 @@ The first release focuses on terrain, first-person exploration, realistic golf-c
 
 ## Run locally
 
-Install [Godot 4.5.1 stable](https://godotengine.org/download/archive/4.5.1-stable/) (standard edition, not .NET). Open `game/project.godot` in Godot and press F6/F5 (F5 launches the main scene), or run:
+Install [Godot 4.5.1 stable](https://godotengine.org/download/archive/4.5.1-stable/) (standard edition, not .NET). Open `game/project.godot` in Godot and press F5, or run:
 
 ```sh
 ./scripts/run-game.sh
 ```
 
 Set `GODOT_BIN` if Godot is not in `/Applications/Godot.app/Contents/MacOS/Godot` or on your PATH. See [development guide](docs/DEVELOPMENT.md) for controls and tests.
+
+## Import a course
+
+See [course import instructions](docs/COURSE_IMPORT.md) for USGS discovery, DEM export and launching the game with an imported terrain. Real Augusta data has not yet been acquired or verified.
 
 ## Development
 

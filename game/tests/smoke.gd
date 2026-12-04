@@ -20,6 +20,15 @@ func _run() -> void:
 	root.add_child(world)
 	var terrain = world.get_node("Terrain")
 	var player = world.get_node("Player")
+	_check(terrain.valid, "Terrain failed to load")
+	if not terrain.valid:
+		quit(1)
+		return
+	if OS.get_cmdline_user_args().has("--course"):
+		_check(terrain.imported, "Expected imported terrain")
+		_check(terrain.width == 9 and terrain.depth == 9, "Imported grid dimensions mismatch")
+		_check(absf(terrain.elevation(0, 0) - 0.0) < 0.001, "Imported center elevation mismatch")
+		_check(absf(terrain.elevation(2, -2) - 0.3) < 0.001, "Imported coordinate orientation mismatch")
 	_check(terrain.get_node_or_null("Surface") != null, "Terrain surface missing")
 	_check(terrain.get_node_or_null("GroundCollision") != null, "Terrain collision missing")
 	for i in range(100):

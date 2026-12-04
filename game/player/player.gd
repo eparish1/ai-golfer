@@ -52,17 +52,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func set_flying(enabled: bool) -> void:
 	if flying and not enabled:
 		# Return to the surface, never enable collision from inside terrain.
-		var probe := PhysicsRayQueryParameters3D.create(
-			Vector3(global_position.x, 1000.0, global_position.z),
-			Vector3(global_position.x, -1000.0, global_position.z)
-		)
-		probe.exclude = [get_rid()]
-		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(probe)
-		if hit.is_empty():
+		var terrain = get_parent().get_node("Terrain")
+		if not terrain.contains(global_position.x, global_position.z, 0.5):
 			global_position = spawn_position
 		else:
-			var ground: Vector3 = hit["position"]
-			global_position = ground + Vector3.UP * 0.2
+			global_position.y = terrain.elevation(global_position.x, global_position.z) + 0.5
 	flying = enabled
 	collider.set_deferred("disabled", enabled)
 	velocity = Vector3.ZERO
@@ -91,5 +85,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
-	if global_position.y < -30.0 or absf(global_position.x) > 127.0 or absf(global_position.z) > 127.0:
+	var terrain = get_parent().get_node("Terrain")
+	if not terrain.contains(global_position.x, global_position.z, 0.5) or global_position.y < terrain.elevation(global_position.x, global_position.z) - 10.0:
 		reset_player()

@@ -2,7 +2,7 @@
 
 The active visual benchmark targets Unreal Engine 5.7 on macOS. The previous Godot prototype remains available on the m0-walkable-terrain branch. Our geospatial data generation is engine-independent.
 
-Install Unreal 5.7, Xcode, Python and Blender, then run `bash scripts/setup-hole12.sh` for a fresh course or `bash scripts/setup-hole12.sh --upgrade` for an existing map. Launch with `bash scripts/setup-hole12.sh --play`. See the [setup and recovery guide](docs/UNREAL.md). GitHub Actions are manual-only.
+Install Unreal 5.7, Xcode and Python, then run `bash scripts/setup-hole12.sh` for a fresh course or `bash scripts/setup-hole12.sh --upgrade` for an existing map. Launch with `bash scripts/setup-hole12.sh --play`. See the [setup and recovery guide](docs/UNREAL.md). GitHub Actions are manual-only.
 
 ---
 

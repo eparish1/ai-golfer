@@ -14,7 +14,7 @@ spin-axis tilt and wind; no in-game controls for these yet.
 
 Fixed 240 Hz midpoint integration with drag, Magnus force and spin decay.
 Impact uses normal restitution and Coulomb-limited tangential impulse,
-then slope-dependent rolling resistance. Surface classification comes from the
+with additional empirical turf energy loss, then slope-dependent rolling resistance. Surface classification comes from the
 existing export's RGB map, converted on launch to a small local binary raster.
 The runtime uses Unreal sweep/ground queries; water hazards are inferred from
 the classified terrain on contact, not water-mesh elevation. No tree canopy

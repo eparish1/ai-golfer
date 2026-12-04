@@ -39,6 +39,7 @@ int main(){
         else break;
     }
     assert(carry>90 && carry<220 && shot.phase==Phase::Rest);
+    assert(shot.pos.x>=carry && shot.pos.x-carry<30);
     std::cout<<"7 iron carry "<<carry<<" m, total "<<shot.pos.x<<" m\n";
     std::cout<<"Golf physics tests passed\n";
 }

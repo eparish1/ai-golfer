@@ -18,15 +18,15 @@ constexpr double Pi=3.14159265358979323846, Radius=.021335, Mass=.04593, G=9.806
 constexpr double Dt=1./240.;
 enum class Surface { Rough, Fairway, Tee, Green, Bunker, Water, Path, Woodland };
 enum class Phase { Rest, Flight, Roll, Water };
-struct Ground { double restitution, friction, rollDecel; };
+struct Ground { double restitution, friction, rollDecel, tangentialRetention; };
 inline Ground properties(Surface s){
     switch(s){
-    case Surface::Green:return {.25,.26,.55};
-    case Surface::Fairway:case Surface::Tee:return {.36,.30,1.35};
-    case Surface::Rough:case Surface::Woodland:return {.15,.52,3.4};
-    case Surface::Bunker:return {.08,.65,6.0};
-    case Surface::Path:return {.60,.18,.7};
-    default:return {0,1,10};
+    case Surface::Green:return {.25,.26,.55,.73};
+    case Surface::Fairway:case Surface::Tee:return {.28,.30,1.7,.78};
+    case Surface::Rough:case Surface::Woodland:return {.15,.52,3.4,.60};
+    case Surface::Bunker:return {.08,.65,6.0,.35};
+    case Surface::Path:return {.60,.18,.7,.95};
+    default:return {0,1,10,0};
     }
 }
 struct Launch { double mph=120,elevation=17,rpm=6500,axisDeg=0,yawDeg=0; };
@@ -70,7 +70,7 @@ inline void impact(Ball& b,Vec normal,Surface surface){
     Vec slip=tangent+cross(b.spin,normal*(-Radius));
     double limit=p.friction*(1+p.restitution)*(-vn);
     Vec dv=unit(slip)*(-std::min(limit,norm(slip)/3.5));
-    b.vel=tangent+dv+normal*(-p.restitution*vn);
+    b.vel=(tangent+dv)*p.tangentialRetention+normal*(-p.restitution*vn);
     b.spin=b.spin+cross(normal*(-Radius),dv)*(2.5/(Radius*Radius));
     if(-p.restitution*vn<.65){
         b.vel=b.vel-normal*dot(b.vel,normal);

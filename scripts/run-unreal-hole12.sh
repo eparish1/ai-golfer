@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+project="$root/unreal/AIGolfer.uproject"
+mode="${1:-editor}"
+if [[ $# -gt 0 ]]; then shift; fi
+case "$mode" in
+  editor|generate|play|build) ;;
+  *) echo "Usage: bash scripts/run-unreal-hole12.sh [editor|generate|play|build] [Unreal arguments...]" >&2; exit 2 ;;
+esac
+engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.7}"
+editor="$engine/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+build="$engine/Engine/Build/BatchFiles/Mac/Build.sh"
+if [[ ! -x "$editor" || ! -f "$build" ]]; then
+  echo "Unreal Engine not found at $engine. Set UE_ROOT to the installed UE_5.7 directory." >&2
+  exit 1
+fi
+if ! xcodebuild -version >/dev/null 2>&1 || ! xcrun --find clang >/dev/null 2>&1; then
+  echo "Full Xcode must be installed and selected: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer" >&2
+  exit 1
+fi
+if [[ "${UNREAL_SKIP_BUILD:-0}" != 1 || "$mode" == build ]]; then
+  bash "$build" AIGolferEditor Mac Development "-Project=$project" -WaitMutex
+fi
+if [[ "$mode" == build ]]; then exit 0; fi
+if [[ "$mode" == generate ]]; then
+  bash scripts/prepare-unreal-hole12.sh
+  export AIGOLFER_LANDSCAPE_MANIFEST="${AIGOLFER_LANDSCAPE_MANIFEST:-${UNREAL_HOLE12_DATA_DIR:-$root/data/unreal/hole12}/landscape.json}"
+  # A new map is explicitly requested. The Python script refuses to overwrite it.
+  exec "$editor" "$project" "-ExecutePythonScript=$root/unreal/Content/Python/generate_hole12_map.py" -log "$@"
+elif [[ "$mode" == play ]]; then
+  if [[ ! -f "$root/unreal/Content/Maps/Hole12.umap" ]]; then
+    echo "No generated Hole12.umap. Run the generate mode first." >&2
+    exit 1
+  fi
+  exec "$editor" "$project" /Game/Maps/Hole12 -game -log -windowed -ResX=1600 -ResY=900 "$@"
+else
+  exec "$editor" "$project" -log "$@"
+fi

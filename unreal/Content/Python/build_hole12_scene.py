@@ -241,14 +241,14 @@ def material():
     return mat
 
 
-def bridge_material():
-    override=os.environ.get("AIGOLFER_BRIDGE_MATERIAL")
+def bridge_material(deck=False):
+    override=os.environ.get("AIGOLFER_BRIDGE_DECK_MATERIAL" if deck else "AIGOLFER_BRIDGE_MATERIAL")
     if override:
         mat=unreal.EditorAssetLibrary.load_asset(override)
         if not isinstance(mat,unreal.MaterialInterface):
             raise RuntimeError("Invalid bridge material override")
         return mat
-    name="M_HoganMasonry"
+    name="M_HoganTurf" if deck else "M_HoganMasonry"
     if unreal.EditorAssetLibrary.does_asset_exist(ASSET_ROOT+"/"+name):
         return unreal.EditorAssetLibrary.load_asset(ASSET_ROOT+"/"+name)
     mat=assets.create_asset(name,ASSET_ROOT,unreal.Material,unreal.MaterialFactoryNew())
@@ -261,12 +261,12 @@ def bridge_material():
         if not mel.connect_material_property(obj,output,property):
             raise RuntimeError("Bridge material connection failed")
     for suffix,kind,sampler,property,fallback in (
-        ("diff","color",unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,unreal.MaterialProperty.MP_BASE_COLOR,(.36,.32,.26)),
+        ("diff","color",unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,unreal.MaterialProperty.MP_BASE_COLOR,(.10,.24,.045) if deck else (.36,.32,.26)),
         ("normal","normal",unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,unreal.MaterialProperty.MP_NORMAL,(0,0,1)),
         ("rough","mask",unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,unreal.MaterialProperty.MP_ROUGHNESS,.86)):
-        file=local("stone_"+suffix)
+        file=local(("grass_" if deck else "stone_")+suffix)
         if file:
-            tex=import_texture(file,"T_Stone_"+suffix,kind)
+            tex=import_texture(file,("T_BridgeGrass_" if deck else "T_Stone_")+suffix,kind)
             obj=mel.create_material_expression(mat,unreal.MaterialExpressionTextureSample)
             obj.set_editor_property("texture",tex)
             obj.set_editor_property("sampler_type",sampler)
@@ -279,7 +279,7 @@ def bridge_material():
             obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant)
             obj.set_editor_property("r",fallback)
             prop(obj,"",property)
-    if not local("stone_diff"):
+    if not deck and not local("stone_diff"):
         unreal.log_warning("Bridge masonry is untextured; fetch_materials.py --stone or supply a stone material")
     mel.recompile_material(mat)
     return mat

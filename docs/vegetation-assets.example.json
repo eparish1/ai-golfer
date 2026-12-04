@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "role": "pine",
+      "file": "pine_optimized.glb",
+      "sha256": "REPLACE_WITH_SHA256",
+      "source_url": "https://polyhaven.com/a/pine_tree_01",
+      "license": "CC0"
+    },
+    {
+      "role": "rough",
+      "file": "rough_optimized.glb",
+      "sha256": "REPLACE_WITH_SHA256",
+      "source_url": "https://polyhaven.com/a/grass_medium_01",
+      "license": "CC0"
+    },
+    {
+      "role": "fairway",
+      "file": "fairway_optimized.glb",
+      "sha256": "REPLACE_WITH_SHA256",
+      "source_url": "https://polyhaven.com/a/grass_bermuda_01",
+      "license": "CC0"
+    }
+  ]
+}

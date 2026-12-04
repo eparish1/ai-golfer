@@ -16,6 +16,9 @@ var origin_z: float = -HALF_SIZE
 var samples := PackedFloat32Array()
 var course_name: String = "Synthetic practice terrain"
 var imported: bool = false
+var photographic_materials: bool = false
+var surface_image: Image
+var georeference: Dictionary = {}
 var valid: bool = false
 var load_error: String = ""
 
@@ -95,6 +98,7 @@ func _load_course(path: String) -> bool:
 	origin_x = -0.5 * (width - 1) * spacing
 	origin_z = -0.5 * (depth - 1) * spacing
 	course_name = str(data.get("name", "Imported terrain"))
+	georeference = data.get("georeference", {})
 	imported = true
 	return true
 
@@ -121,8 +125,25 @@ func _ready() -> void:
 		if image.load(args[map_index + 1]) != OK or image.get_width() < 2 or image.get_height() < 2:
 			load_error = "Cannot load surface map"
 			return
+		surface_image = image
 		material.set_shader_parameter("surface_map", ImageTexture.create_from_image(image))
 		material.set_shader_parameter("use_surface_map", true)
+	var material_index: int = args.find("--materials")
+	if material_index >= 0:
+		if material_index + 1 >= args.size():
+			load_error = "Missing --materials directory"
+			return
+		for surface in ["grass", "sand", "woodland"]:
+			for kind in ["diff", "normal", "rough"]:
+				var filename: String = "%s/%s_%s.jpg" % [args[material_index + 1], surface, kind]
+				var photo := Image.new()
+				if photo.load(filename) != OK:
+					load_error = "Cannot load photographic material: " + filename
+					return
+				photo.generate_mipmaps(kind == "normal")
+				material.set_shader_parameter("%s_%s" % [surface, kind], ImageTexture.create_from_image(photo))
+		photographic_materials = true
+		material.set_shader_parameter("use_photographic_materials", true)
 	for start_z in range(0, depth - 1, TILE_CELLS):
 		for start_x in range(0, width - 1, TILE_CELLS):
 			_build_tile(start_x, start_z, mini(start_x + TILE_CELLS, width - 1), mini(start_z + TILE_CELLS, depth - 1), material)
@@ -136,6 +157,7 @@ func _sample_grid(ix: int, iz: int) -> float:
 func _build_tile(start_x: int, start_z: int, end_x: int, end_z: int, material: Material) -> void:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
@@ -149,6 +171,8 @@ func _build_tile(start_x: int, start_z: int, end_x: int, end_z: int, material: M
 			var dx: float = (_sample_grid(ix + 1, iz) - _sample_grid(ix - 1, iz)) / (spacing * (1.0 if ix == 0 or ix == width - 1 else 2.0))
 			var dz: float = (_sample_grid(ix, iz + 1) - _sample_grid(ix, iz - 1)) / (spacing * (1.0 if iz == 0 or iz == depth - 1 else 2.0))
 			normals.append(Vector3(-dx, 1.0, -dz).normalized())
+			var tangent := Vector3(1.0, dx, 0.0).normalized()
+			tangents.append_array(PackedFloat32Array([tangent.x, tangent.y, tangent.z, -1.0]))
 			colors.append(_surface_color(x, z))
 			uvs.append(Vector2((ix + 0.5) / width, (iz + 0.5) / depth))
 	for iz in range(end_z - start_z):
@@ -162,6 +186,7 @@ func _build_tile(start_x: int, start_z: int, end_x: int, end_z: int, material: M
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices

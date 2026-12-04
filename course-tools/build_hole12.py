@@ -14,6 +14,9 @@ import time
 import sys
 
 import rasterio
+import numpy as np
+from rasterio.warp import reproject, Resampling
+from rasterio.transform import from_bounds
 
 from rasterio.warp import transform, transform_bounds
 from build_augusta import SERVICE, CRS, download, validate_dem
@@ -88,6 +91,45 @@ def acquire_detail(url, dem, bounds, size, cached, cached_only=False, reuse=Fals
     return cached, crop, spacing, "cached_full_course_dem", None
 
 
+def local_lidar_mosaic(inputs, bounds, output):
+    """Mosaic original metric lidar DEM tiles into the fixed Hole 12 grid.
+
+    All tiles must have matching source vertical datum (verified by caller).
+    Reprojection changes only horizontal coordinates.
+    """
+    size=round(SIDE/SPACING)
+    dst_transform=from_bounds(*bounds,size,size)
+    dst=np.full((size,size),np.nan,dtype=np.float32)
+    resolutions=[]
+    for path in inputs:
+        with rasterio.open(path) as ds:
+            if (ds.crs is None or not ds.crs.is_projected or
+                abs(ds.crs.linear_units_factor[1]-1)>1e-9 or ds.count!=1 or
+                max(ds.res)>1.01 or ds.dtypes[0] not in ("float32","float64")):
+                raise ValueError(f"Expected original <=1 m metric floating point DEM: {path}")
+            tile=np.full_like(dst,np.nan)
+            reproject(source=rasterio.band(ds,1),destination=tile,
+                src_transform=ds.transform,src_crs=ds.crs,src_nodata=ds.nodata,
+                dst_transform=dst_transform,dst_crs=f"EPSG:{CRS}",
+                dst_nodata=np.nan,resampling=Resampling.bilinear)
+            take=np.isfinite(tile)&~np.isfinite(dst)
+            dst[take]=tile[take]
+            resolutions.append(list(ds.res))
+    if not np.isfinite(dst).all():
+        raise ValueError("Local lidar tiles do not fully cover the Hole 12 crop")
+    temp=output.with_suffix(".partial.tif")
+    try:
+        with rasterio.open(temp,"w",driver="GTiff",width=size,height=size,count=1,
+                dtype="float32",crs=f"EPSG:{CRS}",transform=dst_transform,
+                nodata=-9999,compress="deflate") as ds:
+            ds.write(dst,1)
+        stats=validate_dem(temp,bounds,size,SPACING)
+        temp.replace(output)
+    finally:
+        temp.unlink(missing_ok=True)
+    return stats,resolutions
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--full-course", type=Path, default=Path("data/augusta/course.json"))
@@ -95,7 +137,11 @@ def main():
     p.add_argument("--osm-way-id", type=int)
     p.add_argument("--reuse-dem", action="store_true")
     p.add_argument("--cached-dem-only", action="store_true", help="Skip USGS and crop the cached full-course terrain")
+    p.add_argument("--lidar-dem", type=Path, nargs="+", help="Original <=1 m USGS GeoTIFF tiles")
+    p.add_argument("--vertical-datum", help="Verified common vertical datum; elevations in meters")
     a = p.parse_args()
+    if a.lidar_dem and (not a.vertical_datum or a.reuse_dem or a.cached_dem_only):
+        p.error("--lidar-dem requires --vertical-datum and cannot be combined with reuse/cache-only")
     full = json.loads(a.full_course.read_text())
     g = full["georeference"]
     x, y = g["origin_easting_m"], g["origin_northing_m"]
@@ -124,11 +170,17 @@ def main():
     dem = out/"terrain.tif"
     if a.reuse_dem and a.cached_dem_only:
         p.error("--reuse-dem and --cached-dem-only are mutually exclusive")
-    source, crop, spacing, mode, stats = acquire_detail(
-        url, dem, bb, size, a.full_course.parent/"terrain.tif",
-        cached_only=a.cached_dem_only, reuse=a.reuse_dem)
+    resolutions=None
+    if a.lidar_dem:
+        dem=out/"lidar-terrain.tif"
+        stats,resolutions=local_lidar_mosaic(a.lidar_dem,bb,dem)
+        source,crop,spacing,mode=dem,bb,SPACING,"local_lidar_tiles"
+    else:
+        source, crop, spacing, mode, stats = acquire_detail(
+            url, dem, bb, size, a.full_course.parent/"terrain.tif",
+            cached_only=a.cached_dem_only, reuse=a.reuse_dem)
     course = export([source], out/"course.json", name=f"Golden Bell — {spacing:g} m visual benchmark",
-                    vertical_datum="USGS 3DEP; source vertical datum unverified", spacing=spacing,
+                    vertical_datum=a.vertical_datum if a.lidar_dem else "USGS 3DEP; source vertical datum unverified", spacing=spacing,
                     bounds=crop)
     if stats is None:
         z0 = course["georeference"]["origin_elevation_m"]
@@ -140,12 +192,14 @@ def main():
     view = {"schema_version": 1, "name": "Hole 12 mapped tee", "x": tee[0], "z": tee[1],
             "target_x": green[0], "target_z": green[1]}
     (out/"viewpoint.json").write_text(json.dumps(view, indent=2))
-    (out/"provenance.json").write_text(json.dumps({"source": url if mode != "cached_full_course_dem" else str(source),
+    (out/"provenance.json").write_text(json.dumps({"source": str(source) if mode in ("cached_full_course_dem","local_lidar_tiles") else url,
         "requested_detail_url": url, "terrain_mode": mode, "terrain_sha256": sha256(source),
         "osm_way_id": hole["id"],
         "attribution": "© OpenStreetMap contributors — ODbL 1.0",
         "mapped_hole_distance_m": distance, "requested_spacing_m": SPACING, "actual_spacing_m": spacing,
-        "source_resolution": "unverified", "statistics": stats}, indent=2))
+        "source_resolution": resolutions if resolutions is not None else "unverified",
+        "source_tiles": [{"file":str(p),"sha256":sha256(p)} for p in a.lidar_dem] if a.lidar_dem else [],
+        "vertical_datum":course["georeference"]["vertical_datum"], "statistics": stats}, indent=2))
     print(json.dumps(view, indent=2))
 
 

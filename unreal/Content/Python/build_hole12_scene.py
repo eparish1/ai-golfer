@@ -241,6 +241,73 @@ def material():
     return mat
 
 
+def bridge_material():
+    override=os.environ.get("AIGOLFER_BRIDGE_MATERIAL")
+    if override:
+        mat=unreal.EditorAssetLibrary.load_asset(override)
+        if not isinstance(mat,unreal.MaterialInterface):
+            raise RuntimeError("Invalid bridge material override")
+        return mat
+    name="M_HoganMasonry"
+    if unreal.EditorAssetLibrary.does_asset_exist(ASSET_ROOT+"/"+name):
+        return unreal.EditorAssetLibrary.load_asset(ASSET_ROOT+"/"+name)
+    mat=assets.create_asset(name,ASSET_ROOT,unreal.Material,unreal.MaterialFactoryNew())
+    if not mat:
+        raise RuntimeError("Cannot create bridge material")
+    folder=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
+    def local(stem):
+        return next((folder/(stem+ext) for ext in (".jpg",".png") if (folder/(stem+ext)).is_file()),None)
+    def prop(obj,output,property):
+        if not mel.connect_material_property(obj,output,property):
+            raise RuntimeError("Bridge material connection failed")
+    for suffix,kind,sampler,property,fallback in (
+        ("diff","color",unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,unreal.MaterialProperty.MP_BASE_COLOR,(.36,.32,.26)),
+        ("normal","normal",unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,unreal.MaterialProperty.MP_NORMAL,(0,0,1)),
+        ("rough","mask",unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,unreal.MaterialProperty.MP_ROUGHNESS,.86)):
+        file=local("stone_"+suffix)
+        if file:
+            tex=import_texture(file,"T_Stone_"+suffix,kind)
+            obj=mel.create_material_expression(mat,unreal.MaterialExpressionTextureSample)
+            obj.set_editor_property("texture",tex)
+            obj.set_editor_property("sampler_type",sampler)
+            prop(obj,"R" if kind=="mask" else "RGB",property)
+        elif isinstance(fallback,tuple):
+            obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant3Vector)
+            obj.set_editor_property("constant",unreal.LinearColor(*fallback,1))
+            prop(obj,"",property)
+        else:
+            obj=mel.create_material_expression(mat,unreal.MaterialExpressionConstant)
+            obj.set_editor_property("r",fallback)
+            prop(obj,"",property)
+    if not local("stone_diff"):
+        unreal.log_warning("Bridge masonry is untextured; fetch_materials.py --stone or supply a stone material")
+    mel.recompile_material(mat)
+    return mat
+
+
+def place_bridge(landscape):
+    if not m.get("bridge"):
+        unreal.log_warning("No verified bridge coordinates; Hogan Bridge omitted")
+        return
+    data=json.loads((DATA/m["bridge"]).read_text())
+    center,extent=landscape.get_actor_bounds(False)
+    origin_z=landscape.get_actor_location().z
+    x,y,z=data["center_cm"]
+    material=bridge_material()
+    actor=actors.spawn_actor_from_class(unreal.GolfBridge,
+        unreal.Vector(center.x+x,center.y+y,origin_z+z),
+        unreal.Rotator(roll=0,pitch=0,yaw=data["yaw_deg"]))
+    if not actor:
+        raise RuntimeError("Bridge actor spawn failed")
+    actor.set_actor_label("AI Golfer - Hogan Bridge")
+    if not actor.build_bridge([unreal.Vector(*v) for v in data["vertices_cm"]],
+        data["triangles"],[unreal.Vector(*v) for v in data["normals"]],
+        [unreal.Vector2D(*v) for v in data["uv"]],material):
+        actors.destroy_actor(actor)
+        raise RuntimeError("Invalid exported bridge mesh")
+    unreal.log("Hogan Bridge approximation placed; verify deck meets banks and collision")
+
+
 mat = material()
 landscape = unreal.GolfLandscapeLibrary.import_heightfield(
     str(DATA/m["heightmap_raw"]), int(m["size"]), unreal.Vector(*m["scale"]), mat)
@@ -255,4 +322,5 @@ vegetation_module["place_vegetation"](landscape,MANIFEST)
 if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
     water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
     water_module["build_water_scene"](landscape,MANIFEST)
+place_bridge(landscape)
 unreal.log("Scene built. Inspect terrain alignment and save the level and generated content manually.")

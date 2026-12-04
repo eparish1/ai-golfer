@@ -78,7 +78,8 @@ def main():
     env.update(PYTHON_BIN=PY,PYTHONUNBUFFERED="1",AIGOLFER_LANDSCAPE_MANIFEST=str(EXPORT/"landscape.json"),
                AIGOLFER_SETUP_MODE="upgrade" if a.upgrade else "fresh",
                AIGOLFER_SETUP_PROFILE=a.profile,AIGOLFER_SETUP_DAYLIGHT="1" if a.daylight else "0",
-               AIGOLFER_SAFE_LIGHTING="1",AIGOLFER_POLYGON_WATER="1")
+               AIGOLFER_SAFE_LIGHTING="1",AIGOLFER_POLYGON_WATER="1",
+               AIGOLFER_MAP_TARGET="/Game/Maps/Hole12",AIGOLFER_BENCHMARK_TURF="0")
     env.setdefault("UNREAL_LANDSCAPE_SIZE","505" if a.profile=="preview" else "1009")
     env.setdefault("AIGOLFER_SKIP_GENERATED_TURF","1" if a.profile=="preview" else "0")
     env.setdefault("AIGOLFER_SKIP_AMBIENCE","1" if a.profile=="preview" else "0")

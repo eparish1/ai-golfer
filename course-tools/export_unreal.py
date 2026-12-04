@@ -15,6 +15,7 @@ import numpy as np
 import rasterio
 from surface_map import PALETTE
 from water_geometry import build_water
+from hole12_landscape_design import bunker_relief, planting, tree_role
 
 SIZES = (253, 505, 1009, 2017)
 
@@ -56,7 +57,7 @@ def height_at(grid, x, y, spacing):
                  +v*((1-u)*grid[iy+1,ix]+u*grid[iy+1,ix+1]))
 
 
-def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None):
+def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0):
     course = json.loads(Path(course_path).read_text())
     if course.get("schema_version") != 1 or size not in SIZES:
         raise ValueError("Unsupported course schema or landscape dimensions")
@@ -68,6 +69,24 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         raise ValueError("Nonfinite elevations")
     x_extent, y_extent = (cols-1)*spacing,(rows-1)*spacing
     sampled = resample(grid,size)
+    rgb = None
+    relief = np.zeros_like(sampled)
+    if surface:
+        with rasterio.open(surface) as ds:
+            if ds.count!=3:
+                raise ValueError("Expected RGB course surface PNG")
+            rgb=ds.read().transpose(1,2,0)
+        u=(np.linspace(0,cols-1,size)+.5)/cols
+        v=(np.linspace(0,rows-1,size)+.5)/rows
+        image=rgb[np.minimum((v*rgb.shape[0]).astype(int),rgb.shape[0]-1)[:,None],
+                  np.minimum((u*rgb.shape[1]).astype(int),rgb.shape[1]-1)[None,:]]
+        if bunker_depth:
+            if spacing<2.5:
+                raise ValueError("Artistic bunker relief is restricted to coarse DEMs (>=2.5 m spacing)")
+            relief=bunker_relief(rgb,image,x_extent/(size-1),y_extent/(size-1),bunker_depth)
+            sampled+=relief
+    elif bunker_depth or art_direction:
+        raise ValueError("Art direction requires mapped surface image")
     # UE landscape: local height cm = (uint16 - 32768) * ZScale / 128.
     # Pick a symmetric range about the course reference datum, with 5% headroom.
     zscale = max(1.0, math.ceil(float(np.abs(sampled).max())*100/255.0*1.05))
@@ -83,16 +102,7 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
     material_masks = {}
     water_info = None
     if surface:
-        with rasterio.open(surface) as ds:
-            if ds.count!=3:
-                raise ValueError("Expected RGB course surface PNG")
-            rgb = ds.read().transpose(1,2,0)
-        # Existing surface image spans source pixel *edges*. Landscape
-        # vertices span the pixel centers. Map endpoints accordingly.
-        u = (np.linspace(0,cols-1,size)+0.5)/cols
-        v = (np.linspace(0,rows-1,size)+0.5)/rows
-        image = rgb[np.minimum((v*rgb.shape[0]).astype(int),rgb.shape[0]-1)[:,None],
-                    np.minimum((u*rgb.shape[1]).astype(int),rgb.shape[1]-1)[None,:]]
+        # Surface image spans pixel edges; landscape spans the pixel centers.
         # Preserve the full surface map pixel resolution, including boundaries finer than terrain.
         surface_texture = "surface.png"
         import shutil
@@ -133,21 +143,40 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
                  "water_bodies":[{k:v for k,v in b.items() if k not in ("vertices_cm","triangles")} for b in water_info["bodies"]] if water_info else [],
                  "surface_extent_cm":[100*cols*spacing,100*rows*spacing],
                  "source_spacing_m":spacing,
+                 "art_direction":{"enabled":art_direction,"bunker_relief_requested_m":bunker_depth,
+                                  "max_applied_depth_m":float(-relief.min()),
+                                  "note":"Optional visual estimate; original DEM unchanged"},
                  "height_quantization_cm":zscale/128,
                  "georeference":course["georeference"],"layers":layers}
+    def local_height(x,y):
+        return height_at(sampled,x*(size-1)*spacing/x_extent,y*(size-1)*spacing/y_extent,spacing)
     if viewpoint:
         v=json.loads(Path(viewpoint).read_text())
         x,y=float(v["x"]),float(v["z"])
         yaw=math.degrees(math.atan2(v["target_z"]-y,v["target_x"]-x))
-        placement["player_start"]={"location_cm":[100*x,100*y,100*height_at(sampled,x*(size-1)*spacing/x_extent,y*(size-1)*spacing/y_extent,spacing)+110],
+        placement["player_start"]={"location_cm":[100*x,100*y,100*local_height(x,y)+110],
                                    "yaw_deg":yaw,"name":v.get("name","Tee")}
+    if art_direction:
+        if not viewpoint:
+            raise ValueError("Art direction requires tee and green viewpoint")
+        plants=planting(rgb,(cols*spacing,rows*spacing),v,local_height)
+        (out/"planting.json").write_text(json.dumps(plants,separators=(",",":")))
+        placement["planting"]="planting.json"
+        placement["art_direction"]["shrub_count"]=len(plants)
     if scenery:
         data=json.loads(Path(scenery).read_text())
         trees=[]
         for t in data["trees"]:
             x,y=t["x"],t["z"]
-            trees.append({"location_cm":[100*x,100*y,100*height_at(sampled,x*(size-1)*spacing/x_extent,y*(size-1)*spacing/y_extent,spacing)],
-                          "height_cm":100*t["height"],"source":t["source"]})
+            role=tree_role(x,y,t["source"]) if art_direction else "pine"
+            height=float(t["height"])
+            if art_direction and t["source"]=="procedural_woodland":
+                height *= 1.5 if role=="pine" else 1.1
+            if art_direction and t["source"]=="procedural_woodland" and any(
+                (100*x-p["location_cm"][0])**2+(100*y-p["location_cm"][1])**2 < 240**2 for p in plants):
+                continue
+            trees.append({"location_cm":[100*x,100*y,100*local_height(x,y)],
+                          "height_cm":100*height,"source":t["source"],"role":role})
         (out/"trees.json").write_text(json.dumps(trees,separators=(",",":")))
         placement["trees"]="trees.json"
         placement["attribution"]=data.get("attribution","")
@@ -165,9 +194,11 @@ def main():
     p.add_argument("--scenery",type=Path)
     p.add_argument("--viewpoint",type=Path)
     p.add_argument("--water-levels",type=Path,help="JSON mapping water body IDs to local elevation in cm")
+    p.add_argument("--art-direction",action="store_true",help="Reference-guided planting and estimated forest composition")
+    p.add_argument("--bunker-depth",type=float,default=0.0,help="Optional artistic basin depth (meters), coarse DEM only")
     a=p.parse_args()
     levels=json.loads(a.water_levels.read_text()) if a.water_levels else None
-    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint,levels)
+    build(a.course,a.output_dir,a.size,a.surface,a.scenery,a.viewpoint,levels,a.art_direction,a.bunker_depth)
 
 
 if __name__=="__main__":

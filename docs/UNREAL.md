@@ -4,14 +4,14 @@ The primary development direction is Unreal Engine 5.7 (selected baseline, not a
 
 ## Recommended one-command setup
 
-Install UE 5.7, full Xcode, Python 3.10+ (3.12 recommended) and Blender. Close any running Unreal instances. From the repository root:
+Install UE 5.7, full Xcode and Python 3.10+ (3.12 recommended). Blender is no longer required for the default tree pipeline. Close any running Unreal instances. From the repository root:
 
 ```bash
 bash scripts/setup-hole12.sh
 bash scripts/setup-hole12.sh --play
 ```
 
-Fresh setup creates/reuses .venv, installs pinned Python dependencies, acquires USGS terrain and mapped OSM data, downloads CC0 ground/stone textures and tree assets, prepares trees with Blender, exports and validates the Landscape, creates the native module, builds the scene with polygon water, bridge, trees, turf, atmosphere and reference cameras, and saves the map. Blender and UE are not installed automatically. The default realistic asset profile uses a 1009 grid (resampling, not new elevation detail). Use UNREAL_LANDSCAPE_SIZE=505 to match the smaller benchmark or choose the preview profile:
+Fresh setup creates/reuses .venv, installs pinned Python dependencies, acquires USGS terrain and mapped OSM data, downloads CC0 ground/stone textures and pinned EZ-Tree leaf/ambientCG bark textures, generates runtime-budget trees with full textured canopies, exports and validates the Landscape, creates the native module, builds the scene with polygon water, bridge, trees, turf, atmosphere and reference cameras, and saves the map. UE and Xcode are not installed automatically. The default realistic asset profile uses a 1009 grid (resampling, not new elevation detail). Use UNREAL_LANDSCAPE_SIZE=505 to match the smaller benchmark or choose the preview profile:
 
 ```bash
 bash scripts/setup-hole12.sh --profile preview
@@ -28,13 +28,27 @@ bash scripts/setup-hole12.sh --upgrade
 bash scripts/setup-hole12.sh --upgrade --daylight
 ```
 
-Upgrade does not regenerate terrain and requires the original data/unreal/hole12/landscape.json, height.r16 and data/hole12/course.json used for the map. It automatically backs up the map to failed_maps, adds missing bridge and water, replaces all-preview trees in the realistic profile, and retains existing non-preview/custom trees and already installed polygon water. It leaves lighting unchanged unless --daylight is supplied. It does not replace custom water or overwrite an existing bridge. Mixed preview/custom tree groups are retained for manual review. It does not add generated turf/audio to existing maps. To prepare assets only, append --prepare-only (with --upgrade if a map already exists).
+Upgrade does not regenerate terrain and requires the original data/unreal/hole12/landscape.json, height.r16 and data/hole12/course.json used for the map. It automatically backs up the map to failed_maps, adds missing bridge and water, replaces previous generated preview or decimated trees with canopy_v2 trees in the realistic profile and upgrades the generated ground material to white quartz sand, and retains existing non-preview/custom trees and already installed polygon water. It leaves lighting unchanged unless --daylight is supplied. It does not replace custom water or overwrite an existing bridge. Mixed generated/custom tree groups are retained for manual review. It does not add generated turf/audio to existing maps. To prepare assets only, append --prepare-only (with --upgrade if a map already exists).
 
-The setup checks for required cache files, validates texture and tree hashes, and resumes completed tree preprocessing with per-role checkpoints. Subsequent runs reuse a complete verified tree manifest and skip Blender. Terrain/source-data cache files are reused rather than automatically refreshed. If a failure occurs, look at the printed stage and log under data/setup. Rerun the same command; already prepared assets and successfully saved upgrades are retained. A failed fresh build may have created a partial .umap. Inspect/archive it explicitly before retrying fresh setup; the script never overwrites an existing map. If a hard interruption leaves data/setup/lock, remove the empty lock directory only after confirming no setup is running. The editor writes a unique success marker after all requested operations; a zero Unreal exit code by itself is not considered success.
+The setup checks for required cache files, validates texture and tree hashes, and verifies the canopy textures referenced by the manifest. Subsequent runs reuse the completed tree mesh and texture cache. The older Blender decimation scripts are retained for experimental use but not called by setup. Terrain/source-data cache files are reused rather than automatically refreshed. If a failure occurs, look at the printed stage and log under data/setup. Rerun the same command; already prepared assets and successfully saved upgrades are retained. A failed fresh build may have created a partial .umap. Inspect/archive it explicitly before retrying fresh setup; the script never overwrites an existing map. If a hard interruption leaves data/setup/lock, remove the empty lock directory only after confirming no setup is running. The editor writes a unique success marker after all requested operations; a zero Unreal exit code by itself is not considered success.
 
-Set BLENDER_BIN, UE_ROOT or PYTHON_BIN (for creating .venv) if installed in nonstandard locations. Use UNREAL_SKIP_BUILD=1 only when the native module is already current. Download availability, tree reduction, map coordinates, local shader compilation and appearance still require verification. Azalea assets, actual bathymetry, original high-resolution DEM acquisition and fully calibrated daylight remain separate work; the automated pipeline uses the existing dynamic USGS DEM and visual approximations. No cloud CI is triggered.
+Set UE_ROOT or PYTHON_BIN (for creating .venv) if installed in nonstandard locations. Use UNREAL_SKIP_BUILD=1 only when the native module is already current. Download availability, canopy rendering, map coordinates, local shader compilation and appearance still require verification. Azalea assets, actual bathymetry, original high-resolution DEM acquisition and fully calibrated daylight remain separate work; the automated pipeline uses the existing dynamic USGS DEM and visual approximations. No cloud CI is triggered.
 
 Local cache tests: `python -m unittest discover -s course-tools -p test_setup_hole12.py`.
+
+## Tree canopy and white bunker upgrade
+
+The original Poly Haven decimation experiments could destroy leaf coverage and leave bare branches. The default setup now generates a textured tree at runtime geometry budget from the start (no Blender). Two different material slots retain bark and canopy. The canopy uses pinned leaf textures from [EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT, Daniel Greenheck), CC0 ambientCG bark, and an explicit Unreal masked two-sided foliage material; the downloader validates the upstream Git LFS SHA-256 and size. Licenses are stored under data/vegetation/canopy_v2/textures. These are authored procedural approximations, not photogrammetry, and have not yet been visually validated. No automatic collapse-based LODs are generated; rendering performance and coverage-preserving LODs require further testing. Native artist-authored game-ready trees remain supported by the local vegetation manifest importer; do not redistribute third-party marketplace content without appropriate rights.
+
+The V6 ground material makes bunker albedo near-white, preserves subdued grayscale sand grain and reduces normal-map relief. Existing generated V5 materials are replaced only on the landscape actor, with existing recognizable generated grass type references retained. The old material asset is preserved. Unknown/custom ground and tree assets are not overwritten.
+
+```bash
+git pull
+UNREAL_SKIP_BUILD=1 bash scripts/setup-hole12.sh --upgrade
+bash scripts/setup-hole12.sh --play
+```
+
+Run the local geometry tests with `python -m unittest discover -s course-tools -p test_canopy_trees.py`. Unreal import, leaf opacity, bunker appearance and GPU performance still require local validation.
 
 ## Mac setup
 

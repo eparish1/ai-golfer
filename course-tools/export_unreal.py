@@ -53,8 +53,10 @@ def resample(grid, n):
 def height_at(grid, x, y, spacing):
     rows, cols = grid.shape
     gx, gy = x/spacing+(cols-1)/2, y/spacing+(rows-1)/2
-    if not (0 <= gx <= cols-1 and 0 <= gy <= rows-1):
+    if not (-1e-8 <= gx <= cols-1+1e-8 and -1e-8 <= gy <= rows-1+1e-8):
         raise ValueError("Viewpoint outside terrain")
+    # Avoid roundoff failures at an exactly clipped raster edge.
+    gx,gy=min(cols-1,max(0.,gx)),min(rows-1,max(0.,gy))
     ix, iy = min(int(gx),cols-2), min(int(gy),rows-2)
     u,v = gx-ix,gy-iy
     return float((1-v)*((1-u)*grid[iy,ix]+u*grid[iy,ix+1])
@@ -137,6 +139,10 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         water_info=build_water(water_mask,
             (100*cols*spacing,100*rows*spacing),(100*x_extent,100*y_extent),
             terrain_cm,overrides=water_levels,merge_runs=bool(water_features))
+        if water_levels:
+            missing=set(water_levels)-{b["id"] for b in water_info["bodies"]}
+            if missing:
+                raise ValueError("Water level overrides refer to unknown body IDs: "+str(sorted(missing)))
         water_info['shoreline_source']='mapped polygons' if water_features else 'classified surface raster'
         water_info['pixel_spacing_m']=[cols*spacing/water_mask.shape[1],rows*spacing/water_mask.shape[0]]
         (out/"water.json").write_text(json.dumps(water_info,separators=(",",":")))

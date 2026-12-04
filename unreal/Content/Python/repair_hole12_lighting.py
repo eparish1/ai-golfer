@@ -30,6 +30,13 @@ def find_component(label, cls, component_cls):
 sun = find_component("AI Golfer - Sun", unreal.DirectionalLight, unreal.DirectionalLightComponent)
 sky = find_component("AI Golfer - Skylight", unreal.SkyLight, unreal.SkyLightComponent)
 diagnostic = os.environ.get("AIGOLFER_DIAGNOSTIC_LIGHTING") == "1"
+restore_atmosphere = os.environ.get("AIGOLFER_RESTORE_ATMOSPHERE") == "1"
+if diagnostic and restore_atmosphere:
+    raise RuntimeError("Choose diagnostic lighting or restore atmosphere, not both")
+atmosphere = None
+if restore_atmosphere:
+    atmosphere = find_component("AI Golfer - Sky", unreal.SkyAtmosphere, unreal.SkyAtmosphereComponent)
+    fog = find_component("AI Golfer - Fog", unreal.ExponentialHeightFog, unreal.ExponentialHeightFogComponent)
 sun.set_mobility(unreal.ComponentMobility.MOVABLE)
 sky.set_mobility(unreal.ComponentMobility.MOVABLE)
 sky.set_real_time_capture(False)
@@ -52,9 +59,20 @@ if diagnostic:
             raise RuntimeError("Missing atmosphere or fog component: " + a.get_actor_label())
         component.set_visibility(False, True)
     unreal.log("AI Golfer: diagnostic lighting: sun 10 lux, skylight/atmosphere/fog disabled")
+elif restore_atmosphere:
+    # Change only atmosphere and its sun association relative to the diagnostic scene.
+    sun.set_intensity(10.0)
+    sun.set_editor_property("atmosphere_sun_light", True)
+    atmosphere.set_visibility(True, True)
+    sky.set_intensity(0.0)
+    sky.set_visibility(False)
+    fog.set_visibility(False, True)
 else:
     sky.recapture_sky()
 if not levels.save_current_level():
     raise RuntimeError("Could not save repaired Hole12")
 unreal.log("AI Golfer: repaired movable lighting and saved " + target)
 unreal.log("AI Golfer: saved sun intensity: " + str(sun.get_editor_property("intensity")))
+
+if restore_atmosphere:
+    unreal.log("AI Golfer: saved atmosphere enabled; sun 10 lux; skylight and fog disabled")

@@ -25,4 +25,11 @@ fi
 if [[ -n "${UNREAL_BUNKER_DEPTH:-}" ]]; then
   args+=(--bunker-depth "$UNREAL_BUNKER_DEPTH")
 fi
+bridge="${UNREAL_BRIDGE_CONFIG:-$detail/bridge-config.json}"
+if [[ -f "$bridge" ]]; then
+  args+=(--bridge-config "$bridge")
+elif [[ -n "${UNREAL_BRIDGE_CONFIG:-}" ]]; then
+  echo "Missing requested bridge config: $bridge" >&2
+  exit 1
+fi
 exec "$python_bin" course-tools/export_unreal.py "${args[@]}"

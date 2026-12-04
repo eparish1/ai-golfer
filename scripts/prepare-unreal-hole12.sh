@@ -32,5 +32,10 @@ elif [[ -n "${UNREAL_BRIDGE_CONFIG:-}" ]]; then
   echo "Missing requested bridge config: $bridge" >&2
   exit 1
 fi
+# Original polygon outlines can be rasterized independently of the 1 m
+# classification texture; preserve legacy body IDs when overrides are used.
+if [[ "${UNREAL_REFINE_WATER:-1}" == 1 && -z "${UNREAL_WATER_LEVELS:-}" && -f "$detail/features.geojson" ]]; then
+  args+=(--water-features "$detail/features.geojson" --water-spacing "${UNREAL_WATER_SPACING:-0.5}")
+fi
 args+=(--solar-time "${UNREAL_SOLAR_TIME:-2026-04-10T14:30:00-04:00}")
 exec "$python_bin" course-tools/export_unreal.py "${args[@]}"

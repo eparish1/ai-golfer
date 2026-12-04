@@ -2,6 +2,40 @@
 
 The primary development direction is Unreal Engine 5.7 (selected baseline, not a claim of the latest release). The Godot prototype is retained on m0-walkable-terrain; the Python geospatial pipeline and local cache are reusable. No GitHub Actions should run automatically.
 
+## Recommended one-command setup
+
+Install UE 5.7, full Xcode, Python 3.10+ (3.12 recommended) and Blender. Close any running Unreal instances. From the repository root:
+
+```bash
+bash scripts/setup-hole12.sh
+bash scripts/setup-hole12.sh --play
+```
+
+Fresh setup creates/reuses .venv, installs pinned Python dependencies, acquires USGS terrain and mapped OSM data, downloads CC0 ground/stone textures and tree assets, prepares trees with Blender, exports and validates the Landscape, creates the native module, builds the scene with polygon water, bridge, trees, turf, atmosphere and reference cameras, and saves the map. Blender and UE are not installed automatically. The default realistic asset profile uses a 1009 grid (resampling, not new elevation detail). Use UNREAL_LANDSCAPE_SIZE=505 to match the smaller benchmark or choose the preview profile:
+
+```bash
+bash scripts/setup-hole12.sh --profile preview
+bash scripts/setup-hole12.sh --play --quality low
+```
+
+Preview uses original lightweight trees, a 505 grid, and omits generated grass and synthetic ambient sound by default. Both profiles use the known-working 10-lux sunlight, enabled atmosphere, disabled skylight and fog for fresh maps. --daylight opts into the experimental physical exposure calibration; apply it separately if validating appearance. The default play preset is 1080p with Lumen GI at high and Epic scalability for most other features.
+
+For an existing Hole12 installation:
+
+```bash
+bash scripts/setup-hole12.sh --upgrade
+# Optional, after validating vegetation, bridge and water:
+bash scripts/setup-hole12.sh --upgrade --daylight
+```
+
+Upgrade does not regenerate terrain and requires the original data/unreal/hole12/landscape.json, height.r16 and data/hole12/course.json used for the map. It automatically backs up the map to failed_maps, adds missing bridge and water, replaces all-preview trees in the realistic profile, and retains existing non-preview/custom trees and already installed polygon water. It leaves lighting unchanged unless --daylight is supplied. It does not replace custom water or overwrite an existing bridge. Mixed preview/custom tree groups are retained for manual review. It does not add generated turf/audio to existing maps. To prepare assets only, append --prepare-only (with --upgrade if a map already exists).
+
+The setup checks for required cache files, validates texture and tree hashes, and resumes completed tree preprocessing with per-role checkpoints. Subsequent runs reuse a complete verified tree manifest and skip Blender. Terrain/source-data cache files are reused rather than automatically refreshed. If a failure occurs, look at the printed stage and log under data/setup. Rerun the same command; already prepared assets and successfully saved upgrades are retained. A failed fresh build may have created a partial .umap. Inspect/archive it explicitly before retrying fresh setup; the script never overwrites an existing map. If a hard interruption leaves data/setup/lock, remove the empty lock directory only after confirming no setup is running. The editor writes a unique success marker after all requested operations; a zero Unreal exit code by itself is not considered success.
+
+Set BLENDER_BIN, UE_ROOT or PYTHON_BIN (for creating .venv) if installed in nonstandard locations. Use UNREAL_SKIP_BUILD=1 only when the native module is already current. Download availability, tree reduction, map coordinates, local shader compilation and appearance still require verification. Azalea assets, actual bathymetry, original high-resolution DEM acquisition and fully calibrated daylight remain separate work; the automated pipeline uses the existing dynamic USGS DEM and visual approximations. No cloud CI is triggered.
+
+Local cache tests: `python -m unittest discover -s course-tools -p test_setup_hole12.py`.
+
 ## Mac setup
 
 Install Epic Games Launcher and Unreal Engine 5.7, and the full Xcode version compatible with that engine and your macOS version. Open Xcode once, accept its license and install required components; select its developer directory using xcode-select if needed. Consult https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine?application_version=5.7 for the SDK requirements. The native C++ game module needs the compiler. Existing Python venv and dependencies suffice for the exporter.

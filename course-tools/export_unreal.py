@@ -79,6 +79,7 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
     (out/"height.r16").write_bytes(encoded.astype("<u2").tobytes())
     layers = {}
     surface_texture = None
+    material_masks = {}
     if surface:
         with rasterio.open(surface) as ds:
             if ds.count!=3:
@@ -95,6 +96,14 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         import shutil
         if Path(surface).resolve() != (out/surface_texture).resolve():
             shutil.copyfile(surface,out/surface_texture)
+        # Full-resolution linear masks; each RGB channel represents one class.
+        # Do not resample these to the coarser landscape height grid.
+        for filename, names in (("mask_non_turf.png", ("bunker","woodland","water")),
+                                ("mask_turf.png", ("fairway","green","path"))):
+            channels = np.stack([np.all(rgb==PALETTE[name],axis=2) for name in names]).astype(np.uint8)*255
+            with rasterio.open(out/filename,"w",driver="PNG",width=rgb.shape[1],height=rgb.shape[0],count=3,dtype="uint8") as ds:
+                ds.write(channels)
+            material_masks[filename] = list(names)
         classified = np.zeros((size,size),dtype=bool)
         for name,color in PALETTE.items():
             mask = np.all(image==color,axis=2)
@@ -108,6 +117,7 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
                  "scale":[100*x_extent/(size-1),100*y_extent/(size-1),zscale],
                  "extent_cm":[100*x_extent,100*y_extent],
                  "surface_texture":surface_texture,
+                 "material_masks":material_masks,
                  "surface_extent_cm":[100*cols*spacing,100*rows*spacing],
                  "source_spacing_m":spacing,
                  "height_quantization_cm":zscale/128,

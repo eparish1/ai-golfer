@@ -15,6 +15,8 @@ public:
     static ALandscape* ImportHeightfield(const FString& RawPath, int32 Size,
         FVector Scale, UMaterialInterface* Material);
     UFUNCTION(BlueprintCallable, Category="AI Golfer|Editor")
+    static int32 CountMeshTriangles(UStaticMesh* Mesh, int32 LODIndex);
+    UFUNCTION(BlueprintCallable, Category="AI Golfer|Editor")
     static AActor* PlaceTrees(UStaticMesh* Mesh, const TArray<FVector>& Locations,
         const TArray<float>& Heights, const FString& Label, float CullDistanceCm);
 };

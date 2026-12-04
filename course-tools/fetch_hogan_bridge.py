@@ -1,0 +1,50 @@
+"""Opt-in, bounded query for a named Hogan Bridge way; never infer unnamed ways."""
+import argparse
+import json
+from pathlib import Path
+import urllib.parse
+import urllib.request
+
+def parse(data):
+    ways=[]
+    for e in data.get("elements",[]):
+        tags=e.get("tags",{})
+        names=(tags.get("name","")+" "+tags.get("bridge:name","")).lower()
+        geometry=e.get("geometry",[])
+        if e.get("type")=="way" and "hogan" in names and "bridge" in names and len(geometry)>=2:
+            ways.append(e)
+    if len(ways)!=1:
+        raise ValueError("Expected one uniquely named bridge way; inspect source or supply independently verified endpoints.")
+    way=ways[0]
+    points=way["geometry"]
+    return {"schema_version":1,"source":"OpenStreetMap way "+str(way["id"])+" (ODbL 1.0); endpoints require visual verification",
+            "endpoints_lon_lat":[[p["lon"],p["lat"]] for p in (points[0],points[-1])],
+            "width_cm":230,"rise_cm":55,"foundation_depth_cm":170}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--output",type=Path,default=Path("data/hole12/bridge-config.json"))
+    p.add_argument("--osm-json",type=Path)
+    a=p.parse_args()
+    if a.output.exists():
+        raise ValueError("Refusing to overwrite bridge configuration")
+    if a.osm_json:
+        data=json.loads(a.osm_json.read_text())
+    else:
+        query='[out:json][timeout:25];(way["name"~"Hogan.*Bridge",i](33.490,-82.030,33.500,-82.015);way["bridge:name"~"Hogan.*Bridge",i](33.490,-82.030,33.500,-82.015););out geom;'
+        req=urllib.request.Request("https://overpass-api.de/api/interpreter",
+            data=urllib.parse.urlencode({"data":query}).encode(),headers={"User-Agent":"AI-Golfer terrain research"})
+        with urllib.request.urlopen(req,timeout=45) as response:
+            raw=response.read(1024*1024+1)
+        if len(raw)>1024*1024:
+            raise ValueError("Oversized bridge response")
+        data=json.loads(raw)
+    if data.get("remark"):
+        raise ValueError(data["remark"])
+    config=parse(data)
+    a.output.parent.mkdir(parents=True,exist_ok=True)
+    a.output.write_text(json.dumps(config,indent=2)+"\n")
+    print(json.dumps(config,indent=2))
+
+if __name__=="__main__":
+    main()

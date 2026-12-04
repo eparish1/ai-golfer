@@ -5,7 +5,9 @@ const HALF_SIZE: float = 128.0
 const CELLS: int = 128
 const SPACING: float = 2.0
 
-const MAX_VERTICES: int = 300000
+const MAX_VERTICES: int = 1200000
+const TILE_CELLS: int = 128
+var tile_count: int = 0
 var width: int = CELLS + 1
 var depth: int = CELLS + 1
 var spacing: float = SPACING
@@ -58,7 +60,7 @@ func _load_course(path: String) -> bool:
 	if file == null:
 		load_error = "Cannot open course: " + path
 		return false
-	if file.get_length() > 16000000:
+	if file.get_length() > 32000000:
 		load_error = "Course exceeds prototype file size limit"
 		return false
 	var json := JSON.new()
@@ -108,27 +110,41 @@ func _ready() -> void:
 			return
 		if not _load_course(args[index + 1]):
 			return
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.95
+	for start_z in range(0, depth - 1, TILE_CELLS):
+		for start_x in range(0, width - 1, TILE_CELLS):
+			_build_tile(start_x, start_z, mini(start_x + TILE_CELLS, width - 1), mini(start_z + TILE_CELLS, depth - 1), material)
+	valid = true
+
+func _sample_grid(ix: int, iz: int) -> float:
+	if imported:
+		return samples[clampi(iz, 0, depth - 1) * width + clampi(ix, 0, width - 1)]
+	return _synthetic_elevation(origin_x + ix * spacing, origin_z + iz * spacing)
+
+func _build_tile(start_x: int, start_z: int, end_x: int, end_z: int, material: Material) -> void:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var stride: int = width
-	for iz in range(depth):
-		for ix in range(width):
+	var stride: int = end_x - start_x + 1
+	for iz in range(start_z, end_z + 1):
+		for ix in range(start_x, end_x + 1):
 			var x: float = origin_x + ix * spacing
 			var z: float = origin_z + iz * spacing
-			vertices.append(Vector3(x, elevation(x, z), z))
-			var dx: float = (elevation(x + 0.05, z) - elevation(x - 0.05, z)) / 0.1
-			var dz: float = (elevation(x, z + 0.05) - elevation(x, z - 0.05)) / 0.1
+			vertices.append(Vector3(x, _sample_grid(ix, iz), z))
+			# Global neighbors give identical normals on both sides of a tile boundary.
+			var dx: float = (_sample_grid(ix + 1, iz) - _sample_grid(ix - 1, iz)) / (spacing * (1.0 if ix == 0 or ix == width - 1 else 2.0))
+			var dz: float = (_sample_grid(ix, iz + 1) - _sample_grid(ix, iz - 1)) / (spacing * (1.0 if iz == 0 or iz == depth - 1 else 2.0))
 			normals.append(Vector3(-dx, 1.0, -dz).normalized())
 			colors.append(_surface_color(x, z))
-	for iz in range(depth - 1):
-		for ix in range(width - 1):
+	for iz in range(end_z - start_z):
+		for ix in range(end_x - start_x):
 			var a: int = iz * stride + ix
 			var b: int = a + 1
 			var c: int = a + stride
 			var d: int = c + 1
-			# Godot uses clockwise front-facing triangles.
 			indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -138,16 +154,13 @@ func _ready() -> void:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.95
 	var visual := MeshInstance3D.new()
-	visual.name = "Surface"
+	visual.name = "Surface" if tile_count == 0 else "Surface_%d" % tile_count
 	visual.mesh = mesh
 	visual.material_override = material
 	add_child(visual)
 	var collider := CollisionShape3D.new()
-	collider.name = "GroundCollision"
+	collider.name = "GroundCollision" if tile_count == 0 else "GroundCollision_%d" % tile_count
 	collider.shape = mesh.create_trimesh_shape()
 	add_child(collider)
-	valid = true
+	tile_count += 1

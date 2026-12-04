@@ -252,6 +252,7 @@ def main():
     p.add_argument("--course", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--osm-json", type=Path, help="Reuse saved Overpass JSON")
+    p.add_argument("--surface-spacing",type=float,default=1.0,choices=[.25,.5,1.0],help="Rasterize mapped boundaries at finer resolution; not new survey detail")
     a = p.parse_args()
     course = json.loads(a.course.read_text())
     g = course["georeference"]
@@ -269,13 +270,13 @@ def main():
         raise ValueError(f"Insufficient mapped golf features: {counts}")
     (out/"osm-source.json").write_text(json.dumps(data))
     (out/"features.geojson").write_text(json.dumps(features))
-    pixels = build(a.course, out/"features.geojson", out/"surface.png")
+    pixels = build(a.course, out/"features.geojson", out/"surface.png",spacing=a.surface_spacing)
     trees = vegetation(course, out/"surface.png", mapped)
     attribution = "© OpenStreetMap contributors — ODbL 1.0 (https://www.openstreetmap.org/copyright)"
     (out/"scenery.json").write_text(json.dumps({"schema_version": 1, "attribution": attribution, "trees": trees}))
     report = {"attribution": attribution, "source": data.get("_source", "offline extract" if a.osm_json else OVERPASS), "bounds_wgs84": bounds,
               "osm_base_timestamp": data.get("osm3s", {}).get("timestamp_osm_base"),
-              "feature_counts": dict(counts), "surface_pixels": pixels,
+              "feature_counts": dict(counts), "surface_pixels": pixels, "requested_surface_spacing_m":a.surface_spacing,
               "tree_counts": dict(Counter(t["source"] for t in trees)),
               "skipped": skipped, "limitations": "Complete closed ways and multipolygons only; tree heights and woodland placements are synthetic."}
     (out/"scenery-provenance.json").write_text(json.dumps(report, indent=2))

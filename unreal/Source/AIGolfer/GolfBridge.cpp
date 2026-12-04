@@ -11,9 +11,10 @@ AGolfBridge::AGolfBridge()
     Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 }
 bool AGolfBridge::BuildBridge(const TArray<FVector>& Vertices, const TArray<int32>& Triangles,
-    const TArray<FVector>& Normals, const TArray<FVector2D>& UV, UMaterialInterface* Material)
+    const TArray<FVector>& Normals, const TArray<FVector2D>& UV, UMaterialInterface* Material,
+    int32 StoneIndexCount, UMaterialInterface* DeckMaterial)
 {
-    if (!Material || Vertices.IsEmpty() || Vertices.Num()>50000 || Normals.Num()!=Vertices.Num()
+    if (!Material || !DeckMaterial || StoneIndexCount <= 0 || StoneIndexCount >= Triangles.Num() || StoneIndexCount%3 != 0 || Vertices.IsEmpty() || Vertices.Num()>50000 || Normals.Num()!=Vertices.Num()
         || UV.Num()!=Vertices.Num() || Triangles.IsEmpty() || Triangles.Num()%3!=0 || Triangles.Num()>150000)
         return false;
     for (int32 I : Triangles)
@@ -25,8 +26,14 @@ bool AGolfBridge::BuildBridge(const TArray<FVector>& Vertices, const TArray<int3
     TArray<FProcMeshTangent> Tangents;
     UKismetProceduralMeshLibrary::CalculateTangentsForMesh(Vertices,Triangles,UV,GeneratedNormals,Tangents);
     Mesh->Modify();
-    Mesh->CreateMeshSection_LinearColor(0,Vertices,Triangles,Normals,UV,TArray<FLinearColor>(),Tangents,true);
+    TArray<int32> Stone, Deck;
+    Stone.Append(Triangles.GetData(), StoneIndexCount);
+    Deck.Append(Triangles.GetData()+StoneIndexCount, Triangles.Num()-StoneIndexCount);
+    Mesh->ClearAllMeshSections();
+    Mesh->CreateMeshSection_LinearColor(0,Vertices,Stone,Normals,UV,TArray<FLinearColor>(),Tangents,true);
+    Mesh->CreateMeshSection_LinearColor(1,Vertices,Deck,Normals,UV,TArray<FLinearColor>(),Tangents,true);
     Mesh->SetMaterial(0,Material);
+    Mesh->SetMaterial(1,DeckMaterial);
     MarkPackageDirty();
     return true;
 }

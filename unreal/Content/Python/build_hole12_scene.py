@@ -49,7 +49,15 @@ os.environ["AIGOLFER_LANDSCAPE_MANIFEST"] = str(MANIFEST)
 runpy.run_path(str(Path(__file__).with_name("setup_hole12.py")),run_name="__main__")
 
 vegetation_module=runpy.run_path(str(Path(__file__).with_name("place_hole12_vegetation.py")))
-vegetation_module["place_vegetation"](landscape,MANIFEST)
+if os.environ.get("AIGOLFER_BENCHMARK_TREE_PATHS"):
+    native=runpy.run_path(str(Path(__file__).with_name("native_tree_assets.py")))
+    selected={role:[unreal.EditorAssetLibrary.load_asset(p) for p in paths] for role,paths in json.loads(os.environ["AIGOLFER_BENCHMARK_TREE_PATHS"]).items()}
+    if any(not isinstance(mesh,unreal.StaticMesh) for meshes in selected.values() for mesh in meshes):
+        raise RuntimeError("Baseline tree mesh could not be loaded")
+    native["place"](landscape,MANIFEST,selected)
+    vegetation_module["place_vegetation"](landscape,MANIFEST,allowed_roles={"azalea_pink","azalea_white","azalea_magenta"})
+else:
+    vegetation_module["place_vegetation"](landscape,MANIFEST)
 if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
     water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
     water_module["build_water_scene"](landscape,MANIFEST)

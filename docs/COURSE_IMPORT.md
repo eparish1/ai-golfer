@@ -61,3 +61,14 @@ python course-tools/build_augusta.py --spacing 2.5 --output-dir data/augusta-2.5
 ```
 
 This requests 1,040 × 1,040 elevation samples over the same nominal 2.6 km extent, four times as many samples as the 5 m prototype. Requested sample spacing is not measured source resolution. The Augusta workflow tests both resolutions, including collision probes at tile boundaries. All tiles currently load at startup, and visual performance remains unmeasured.
+
+## Mapped course surfaces and vegetation
+
+```sh
+python course-tools/build_osm_scenery.py --course data/augusta/course.json --output-dir data/augusta
+./scripts/run-game.sh -- --course "$PWD/data/augusta/course.json" --surface-map "$PWD/data/augusta/surface.png" --scenery "$PWD/data/augusta/scenery.json"
+```
+
+The builder requests OpenStreetMap golf and woodland features over the terrain bounds, retains the source JSON and GeoJSON separately, rasterizes polygons at approximately 1 m, and generates trees from mapped tree nodes and a deterministic woodland-only placement rule. Tree heights and unmapped tree positions are synthetic; tree geometry is a low-poly placeholder with spatially batched MultiMesh rendering and no collision. Water is a surface color only. Closed ways are supported; multipolygon relations and open ways are counted and skipped. Coverage, course identity and feature freshness need inspection. This is not a verified complete course map. Use both surface and scenery flags for attribution in the HUD.
+
+OSM data © OpenStreetMap contributors, ODbL 1.0: https://www.openstreetmap.org/copyright. Preserve attribution and the corresponding source/derived database when distributing OSM-derived assets; review the license before distributing the combined course. The external API is not guaranteed to be available. The optional Augusta scenery workflow builds and validates the package and uploads an artifact if acquisition succeeds. 

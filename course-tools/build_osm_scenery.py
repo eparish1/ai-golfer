@@ -1,0 +1,157 @@
+"""Fetch OSM feature data and build aligned surface map and tree instances.
+
+OSM data: copyright OpenStreetMap contributors, ODbL 1.0.
+Only closed ways are imported in this first pass; unsupported relations are counted.
+"""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import urllib.parse
+import urllib.request
+
+import numpy as np
+import rasterio
+from rasterio.warp import transform, transform_bounds
+from surface_map import build, PALETTE
+
+OVERPASS = "https://overpass-api.de/api/interpreter"
+GOLF = {"fairway": "fairway", "green": "green", "tee": "tee", "bunker": "bunker",
+        "rough": "rough", "water_hazard": "water", "lateral_water_hazard": "water"}
+
+
+def classify(tags):
+    if tags.get("golf") in GOLF:
+        return GOLF[tags["golf"]]
+    if tags.get("natural") == "water":
+        return "water"
+    if tags.get("natural") == "wood" or tags.get("landuse") == "forest":
+        return "woodland"
+    return None
+
+
+def extract(elements):
+    features, trees, skipped = [], [], Counter()
+    for e in elements:
+        tags = e.get("tags", {})
+        if e["type"] == "node" and tags.get("natural") == "tree":
+            trees.append((e["lon"], e["lat"]))
+            continue
+        surface = classify(tags)
+        if not surface:
+            continue
+        if e["type"] != "way":
+            skipped["relations"] += 1
+            continue
+        ring = [[p["lon"], p["lat"]] for p in e.get("geometry", [])]
+        if len(ring) < 4 or ring[0] != ring[-1]:
+            skipped["open_ways"] += 1
+            continue
+        features.append({"type": "Feature", "properties": {
+            "surface": surface, "osm_id": e["id"]},
+            "geometry": {"type": "Polygon", "coordinates": [ring]}})
+    return {"type": "FeatureCollection", "features": features}, trees, dict(skipped)
+
+
+def acquire(bounds):
+    w, s, e, n = bounds
+    bbox = f"({s},{w},{n},{e})"
+    selectors = [
+        'way["golf"~"^(fairway|green|tee|bunker|rough|water_hazard|lateral_water_hazard)$"]',
+        'way["natural"~"^(wood|water)$"]', 'way["landuse"="forest"]',
+        'relation["natural"~"^(wood|water)$"]', 'relation["landuse"="forest"]',
+        'relation["golf"~"^(fairway|green|tee|bunker|rough|water_hazard|lateral_water_hazard)$"]',
+        'node["natural"="tree"]',
+    ]
+    query = "[out:json][timeout:60];(" + "".join(x+bbox+";" for x in selectors) + ");out geom;"
+    request = urllib.request.Request(OVERPASS, data=urllib.parse.urlencode({"data": query}).encode(),
+                                     headers={"User-Agent": "ai-golfer research terrain builder"})
+    with urllib.request.urlopen(request, timeout=100) as response:
+        raw = response.read(32 * 1024 * 1024 + 1)
+    if len(raw) > 32 * 1024 * 1024:
+        raise ValueError("Oversized Overpass response")
+    data = json.loads(raw)
+    if data.get("remark") or not isinstance(data.get("elements"), list):
+        raise ValueError("Incomplete Overpass response: " + str(data.get("remark")))
+    return data
+
+
+def vegetation(course, surface_path, mapped):
+    g = course["georeference"]
+    crs = g["crs_wkt"]
+    east, north = g["origin_easting_m"], g["origin_northing_m"]
+    w, h = course["width"]*course["spacing_m"], course["depth"]*course["spacing_m"]
+    with rasterio.open(surface_path) as ds:
+        rgb = ds.read().transpose(1, 2, 0)
+    rows, cols = rgb.shape[:2]
+    rng = np.random.default_rng(29)
+    result = []
+    occupied = set()
+
+    def add(x, z, source):
+        col, row = int((x/w+0.5)*cols), int((z/h+0.5)*rows)
+        if abs(x) >= w/2-course["spacing_m"] or abs(z) >= h/2-course["spacing_m"]:
+            return
+        if not (0 <= col < cols and 0 <= row < rows):
+            return
+        color = tuple(rgb[row, col])
+        if color not in (PALETTE["woodland"], PALETTE["rough"]):
+            return
+        cell = (int(np.floor(x/5)), int(np.floor(z/5)))
+        if cell in occupied or len(result) >= 8000:
+            return
+        occupied.add(cell)
+        result.append({"x": round(float(x), 2), "z": round(float(z), 2),
+                       "height": round(float(rng.uniform(8, 17)), 2),
+                       "source": source})
+
+    if mapped:
+        xx, yy = transform("EPSG:4326", crs, [p[0] for p in mapped], [p[1] for p in mapped])
+        for x, y in zip(xx, yy):
+            add(x-east, north-y, "osm_tree")
+    # Deterministic jittered 9 m lattice within mapped woodland; never infer
+    # trees on fairways, greens, tee boxes, bunkers or water.
+    for z in np.arange(-h/2+4.5, h/2, 9):
+        for x in np.arange(-w/2+4.5, w/2, 9):
+            xx, zz = x+rng.uniform(-3,3), z+rng.uniform(-3,3)
+            col, row = int((xx/w+0.5)*cols), int((zz/h+0.5)*rows)
+            if 0 <= col < cols and 0 <= row < rows and tuple(rgb[row,col]) == PALETTE["woodland"]:
+                add(xx, zz, "procedural_woodland")
+    return result
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--course", type=Path, required=True)
+    p.add_argument("--output-dir", type=Path, required=True)
+    p.add_argument("--osm-json", type=Path, help="Reuse saved Overpass JSON")
+    a = p.parse_args()
+    course = json.loads(a.course.read_text())
+    g = course["georeference"]
+    w, h = course["width"]*course["spacing_m"], course["depth"]*course["spacing_m"]
+    x, y = g["origin_easting_m"], g["origin_northing_m"]
+    bounds = transform_bounds(g["crs_wkt"], "EPSG:4326", x-w/2,y-h/2,x+w/2,y+h/2)
+    out = a.output_dir
+    out.mkdir(parents=True, exist_ok=True)
+    data = json.loads(a.osm_json.read_text()) if a.osm_json else acquire(bounds)
+    features, mapped, skipped = extract(data["elements"])
+    counts = Counter(f["properties"]["surface"] for f in features["features"])
+    if not all(counts[k] > 0 for k in ("fairway", "green", "bunker")):
+        raise ValueError(f"Insufficient mapped golf features: {counts}")
+    (out/"osm-source.json").write_text(json.dumps(data))
+    (out/"features.geojson").write_text(json.dumps(features))
+    pixels = build(a.course, out/"features.geojson", out/"surface.png")
+    trees = vegetation(course, out/"surface.png", mapped)
+    attribution = "© OpenStreetMap contributors — ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+    (out/"scenery.json").write_text(json.dumps({"schema_version": 1, "attribution": attribution, "trees": trees}))
+    report = {"attribution": attribution, "source": OVERPASS, "bounds_wgs84": bounds,
+              "osm_base_timestamp": data.get("osm3s", {}).get("timestamp_osm_base"),
+              "feature_counts": dict(counts), "surface_pixels": pixels,
+              "tree_counts": dict(Counter(t["source"] for t in trees)),
+              "skipped": skipped, "limitations": "Closed ways only; tree heights and woodland placements are synthetic."}
+    (out/"scenery-provenance.json").write_text(json.dumps(report, indent=2))
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

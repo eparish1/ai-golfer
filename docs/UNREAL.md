@@ -61,7 +61,7 @@ Set it before running the scene build, or select the created Landscape and execu
 A saved Unreal map and binary asset pack do not exist yet. Use a new non-World-Partition **Empty Level**, not the default Open World map. Remove any existing PlayerStart.
 
 1. Enter Landscape mode, Import from File. Choose data/unreal/hole12/height.png. Keep Flip Y disabled initially.
-2. Select 63 quads per section, 2x2 sections per component and 4x4 components for the default 505 grid (8x8 for 1009).
+2. Select 63 quads per section, 2x2 sections per component and 4x4 components for a 505 grid (8x8 for the current default 1009).
 3. Use the three exact scale values in data/unreal/hole12/landscape.json; set rotation to zero. Do not arbitrarily scale terrain vertically. Leave Z location zero.
 4. Import. Select the imported Landscape actor in the Outliner.
 5. Open the Output Log Python console, or use Tools > Execute Python Script, and run unreal/Content/Python/setup_hole12.py. The helper validates horizontal extents, places the tee PlayerStart and adds outdoor lighting if absent. It does not save automatically.
@@ -72,7 +72,7 @@ See official Landscape import instructions: https://dev.epicgames.com/documentat
 
 ## Assets and rendering
 
-The exporter writes raw little-endian height.r16, 16-bit grayscale height.png, 8-bit layer_*.png files (one exclusive mask per surface type), a placement manifest with scales, and trees.json in centered Unreal centimeters. The initial 505 x 505 grid resamples the cached data; UNREAL_LANDSCAPE_SIZE=1009 selects 1009 x 1009. Resampling cannot restore missing elevation detail. The original grid's pixel-center endpoints are preserved. Height decoding is (encoded-32768)*ZScale/128 centimeters.
+The exporter writes raw little-endian height.r16, 16-bit grayscale height.png, 8-bit layer_*.png files (one exclusive mask per surface type), a placement manifest with scales, and trees.json in centered Unreal centimeters. The current default 1009 x 1009 grid resamples the cached data; UNREAL_LANDSCAPE_SIZE=505 selects a lower-cost grid. Resampling cannot restore missing elevation detail. The original grid's pixel-center endpoints are preserved. Height decoding is (encoded-32768)*ZScale/128 centimeters.
 
 The automated scene uses packed surface masks; the native paint weightmaps are still exported for future artist editing. For photographic ground material inputs, run `python course-tools/fetch_materials.py` from the repository root. This is optional; absent textures fall back to generated colors. The first pass downloads CC0 source images from Poly Haven; they are not actual Augusta turf scans. Place trees with native foliage or PCG using trees.json; model heights and procedural locations are estimates. Mapped water geometry is generated from the classified raster, with a native Single Layer Water material and animated normals. It is not a WaterBody spline simulation. PCG and Water plugins remain available for further development. Lumen software GI/reflections and TSR are initial renderer settings; virtual shadow maps are disabled initially for Mac compatibility. Do not assume Nanite/Windows feature parity or a target frame rate.
 
@@ -115,4 +115,23 @@ For the forest and flower garden, choose high-quality game-ready mesh assets rat
 ```
 The paths are examples, not preinstalled assets. Source candidates for visual evaluation (not confirmed botanical matches): [Quixel Megaplants Baltic Pine](https://www.fab.com/listings/a2b04e81-5075-479f-a9d2-4940022f330a) (free; procedural asset requires generation of suitable static meshes), [European Black Alder](https://www.fab.com/listings/9de7ce19-5813-42d2-a5f0-5e6447006f72) (free broadleaf visual stand-in, not native species), [Azalea Shrub Pink](https://www.fab.com/listings/1571195c-57cf-4e20-b2d0-8efb29cf7a35) and [Azalea Shrub White](https://www.fab.com/listings/85eb1fc4-b112-4c51-b655-059537f49687) (check actual license, price and mesh budget before acquiring). No purchase, download, or redistribution of Fab assets is automated. Keep licensed third-party content local unless redistribution rights allow it. Use roles pine, broadleaf, azalea_pink, azalea_white, azalea_magenta, rough and fairway. Missing shrub assets are explicitly skipped. Existing tree asset budget is 30,000 LOD0 triangles; shrubs 12,000; grass 256. Set artist-authored LODs and foliage materials. The full local scene must be rebuilt for initial plant placement.
 
-Review the rendered tee view against reference photography: correct creek and three bunker locations, unobstructed green, flowering garden behind it, tall irregular tree silhouettes, natural daylight and subtle water reflections. Hogan Bridge is still not modeled; obtain a reference-guided stone arch mesh and verify its mapped location before placing. Do not present the scene as an exact recreation or distribute reference photographs without rights.
+Review the rendered tee view against reference photography: correct creek and three bunker locations, unobstructed green, flowering garden behind it, tall irregular tree silhouettes, natural daylight and subtle water reflections. Hogan Bridge now has a reference-inspired three-arch mesh, with separate turf deck and masonry sections; mapped endpoints still need verification. Do not present the scene as an exact recreation or distribute reference photographs without rights.
+
+## Higher-fidelity terrain, bridge and camera views
+
+For better source geometry, obtain original <=1 m bare-earth DEM GeoTIFF tiles from https://apps.nationalmap.gov/downloader/. Verify their common vertical datum and meter units. Then use a separate output directory so the existing coarse cache remains intact:
+
+```sh
+mkdir -p data/hole12-lidar
+cp data/hole12/hole-osm.json data/hole12-lidar/
+python course-tools/build_hole12.py --output-dir data/hole12-lidar --lidar-dem /path/to/tile1.tif /path/to/tile2.tif --vertical-datum "REPLACE_WITH_VERIFIED_DATUM"
+HOLE12_DATA_DIR=data/hole12-lidar UNREAL_REBUILD_SURFACES=1 bash scripts/prepare-unreal-hole12.sh
+```
+
+The loader reprojects/mosaics only the requested crop, checks complete coverage and source resolution, and records tile hashes. Original high-resolution data for this exact site has not yet been downloaded or verified. The default Unreal grid now uses 1009 vertices per side (505 is available for performance testing). Rebuilding OSM masks defaults to 0.5 m; this sharpens rasterized mapped edges but does not improve source positional accuracy.
+
+For Hogan Bridge, run `python course-tools/fetch_hogan_bridge.py` to query a uniquely named OSM way. If it is missing or ambiguous, supply a local bridge-config.json with schema_version: 1, source, endpoints_lon_lat (two verified [longitude, latitude] coordinates), and optionally width_cm, rise_cm, foundation_depth_cm. Never guess coordinates. Put the file in the selected Hole 12 data directory or set UNREAL_BRIDGE_CONFIG. Verify the endpoints on a lawful geographic reference. The mesh uses three rounded openings, curved turf deck, parapets, continuous masonry UVs and collision. Shape and dimensions are estimates, not surveyed geometry. Reference: https://www.golfcompendium.com/2019/03/hogan-bridge-augusta-national.html.
+
+Run `python course-tools/fetch_materials.py --stone` to include CC0 Rustic Stone Wall 02 maps (https://polyhaven.com/a/rustic_stone_wall_02). Optional AIGOLFER_BRIDGE_MATERIAL and AIGOLFER_BRIDGE_DECK_MATERIAL asset paths override the generated stone and turf materials. Without textures the material is a plain fallback. Existing generated assets are not overwritten.
+
+Three fixed camera actors (tee eye level, green looking back, elevated tee overview) are generated automatically. Pilot them in the editor for repeatable screenshot comparisons. They are not exact historical camera positions. Terrain import, lighting, bridge collision, shaders and actual screenshots still require Mac validation.

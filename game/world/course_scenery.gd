@@ -5,7 +5,7 @@ var load_error: String = ""
 var tree_count: int = 0
 var attribution: String = ""
 
-func load_scenery(path: String, terrain) -> bool:
+func load_scenery(path: String, terrain, tree_path: String = "", focus: Vector3 = Vector3.ZERO) -> bool:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null or file.get_length() > 4000000:
 		load_error = "Missing or oversized scenery file"
@@ -68,6 +68,21 @@ func load_scenery(path: String, terrain) -> bool:
 	leaf_material.albedo_color = Color(0.23, 0.37, 0.10)
 	leaf_material.vertex_color_use_as_albedo = true
 	deciduous.material = leaf_material
+	var asset = null
+	var detail_ids: Dictionary = {}
+	if not tree_path.is_empty():
+		asset = preload("res://world/tree_asset.gd").new()
+		if not asset.load_model(tree_path):
+			load_error = asset.load_error
+			return false
+		# Limit high-detail assets to nearest 120 trees within 100 m of tee.
+		var nearest: Array = []
+		for i in range(positions.size()):
+			if positions[i].distance_to(focus) <= 100.0:
+				nearest.append(i)
+		nearest.sort_custom(func(a, b): return positions[a].distance_squared_to(focus) < positions[b].distance_squared_to(focus))
+		for i in range(mini(120, nearest.size())):
+			detail_ids[nearest[i]] = true
 	# Group instances spatially so whole distant groups can be culled.
 	var groups: Dictionary = {}
 	for i in range(positions.size()):
@@ -78,6 +93,18 @@ func load_scenery(path: String, terrain) -> bool:
 		groups[key].append(i)
 	for key in groups:
 		var ids: Array = groups[key]
+		var real_ids: Array = []
+		var proxy_ids: Array = []
+		for id in ids:
+			if detail_ids.has(id):
+				real_ids.append(id)
+			else:
+				proxy_ids.append(id)
+		if not real_ids.is_empty():
+			asset.add_batch(self, real_ids, positions, heights)
+		if proxy_ids.is_empty():
+			continue
+		ids = proxy_ids
 		_add_batch(trunk, ids, positions, heights, 0)
 		var pine_ids: Array = []
 		var broadleaf_ids: Array = []

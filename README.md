@@ -4,13 +4,23 @@ A Mac-first 3D golf game with real-world, data-driven courses. The long-term goa
 
 ## Current status
 
-Planning only. No runnable game has been implemented yet.
+M0 prototype: procedural practice terrain, first-person walking, free flight and a diagnostic HUD. Runtime and Mac acceptance tests are pending.
 
 ## First objective
 
 Build a walkable 3D recreation of a real golf course using LiDAR terrain, with Augusta National as the initial target subject to data availability and rights. Establish the 12th hole as the visual benchmark before extending detail across the full course.
 
 The first release focuses on terrain, first-person exploration, realistic golf-course surfaces, vegetation, water and lighting. Golf physics and launch monitors come later.
+
+## Run locally
+
+Install [Godot 4.5.1 stable](https://godotengine.org/download/archive/4.5.1-stable/) (standard edition, not .NET). Open `game/project.godot` in Godot and press F6/F5 (F5 launches the main scene), or run:
+
+```sh
+./scripts/run-game.sh
+```
+
+Set `GODOT_BIN` if Godot is not in `/Applications/Godot.app/Contents/MacOS/Godot` or on your PATH. See [development guide](docs/DEVELOPMENT.md) for controls and tests.
 
 ## Development
 

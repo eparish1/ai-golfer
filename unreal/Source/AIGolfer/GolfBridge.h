@@ -12,7 +12,8 @@ public:
     AGolfBridge();
     UFUNCTION(BlueprintCallable, Category="AI Golfer|Architecture")
     bool BuildBridge(const TArray<FVector>& Vertices, const TArray<int32>& Triangles,
-        const TArray<FVector>& Normals, const TArray<FVector2D>& UV, UMaterialInterface* Material);
+        const TArray<FVector>& Normals, const TArray<FVector2D>& UV, UMaterialInterface* Material,
+        int32 StoneIndexCount, UMaterialInterface* DeckMaterial);
 private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UProceduralMeshComponent> Mesh;

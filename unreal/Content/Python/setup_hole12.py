@@ -24,7 +24,7 @@ base_z = landscape.get_actor_location().z
 start = manifest["player_start"]
 x,y,z = start["location_cm"]
 position = unreal.Vector(center.x+x,center.y+y,base_z+z)
-rotation = unreal.Rotator(0,0,start["yaw_deg"])
+rotation = unreal.Rotator(roll=0,pitch=0,yaw=start["yaw_deg"])
 existing = actors.get_all_level_actors()
 def actor(label, cls, location, rotation):
     found = next((a for a in actors.get_all_level_actors() if a.get_actor_label()==label),None)
@@ -42,7 +42,7 @@ player = actor("AI Golfer - Hole 12 Tee",unreal.PlayerStart,position,rotation)
 origin = unreal.Vector(center.x,center.y,base_z)
 zero = unreal.Rotator(0,0,0)
 for cls,label,rot in [
-    (unreal.DirectionalLight,"AI Golfer - Sun",unreal.Rotator(0,-42,-35)),
+    (unreal.DirectionalLight,"AI Golfer - Sun",unreal.Rotator(roll=0,pitch=-42,yaw=-35)),
     (unreal.SkyAtmosphere,"AI Golfer - Sky",zero),
     (unreal.SkyLight,"AI Golfer - Skylight",zero),
     (unreal.ExponentialHeightFog,"AI Golfer - Fog",zero),

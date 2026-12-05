@@ -51,6 +51,11 @@ void AGolfRoundHUD::DrawHUD()
             const float Mark=X+10.f*Scale+(W-20.f*Scale)*Tick*.25f;
             DrawLine(Mark,BarY,Mark,BarY+8.f*Scale,FLinearColor(.02f,.06f,.035f,.9f),1.f);
         }
+        double TargetCharge;
+        if(Walker->PuttTargetCharge(TargetCharge)){
+            const float Mark=X+10.f*Scale+(W-20.f*Scale)*float(TargetCharge);
+            DrawLine(Mark,BarY-3.f*Scale,Mark,BarY+11.f*Scale,FLinearColor(1.f,.82f,.35f),2.f);
+        }
         double FlatFeet;
         const FString Caption=Walker->PuttMeter(Power,FlatFeet)
             ? FString::Printf(TEXT("PACE  %.1f ft on a level green"),FlatFeet)

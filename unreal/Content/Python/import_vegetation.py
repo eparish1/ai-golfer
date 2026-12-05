@@ -46,8 +46,11 @@ if not hasattr(unreal,"GolfLandscapeLibrary"):
     raise RuntimeError("Rebuild the editor module before importing vegetation")
 seen=set()
 configured={}
+selected_roles=set(os.environ.get("AIGOLFER_VEGETATION_ROLES","").split(","))-{""}
 for entry,source_root in entries:
     role=entry["role"]
+    if selected_roles and role not in selected_roles:
+        continue
     if role not in roles or role in seen:
         raise RuntimeError("Invalid or duplicate vegetation role: "+role)
     seen.add(role)

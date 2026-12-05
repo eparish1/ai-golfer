@@ -15,6 +15,7 @@ m = json.loads(MANIFEST.read_text())
 ASSET_ROOT = os.environ.get("AIGOLFER_GENERATED_ROOT", "/Game/AIGolfer/Generated/Hole12")
 BENCHMARK = os.environ.get("AIGOLFER_BENCHMARK_TURF") == "1"
 TEXTURED = BENCHMARK and os.environ.get("AIGOLFER_TEXTURED_TURF") == "1"
+VISUAL = os.environ.get("AIGOLFER_VISUAL_GROUND") == "1"
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 assets = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -31,6 +32,8 @@ def grass_type(label, mesh_key, density, cull_start, cull_end):
             density,cull_start,cull_end=(180.0,900,1400) if label=="Rough" else (240.0,600,1000)
     if TEXTURED:
         density,cull_start,cull_end={"Rough":(280.,800,1400),"Fairway":(340.,450,900),"Fringe":(300.,550,1000)}[label]
+    if VISUAL:
+        density,cull_start,cull_end={"Rough":(420.,1800,3000),"Fairway":(430.,1200,2200),"Fringe":(420.,1200,2200)}[label]
     if not mesh_path:
         return None
     mesh=unreal.EditorAssetLibrary.load_asset(mesh_path)
@@ -65,9 +68,21 @@ def material():
     for filename in (m["surface_texture"],"mask_non_turf.png","mask_turf.png","mask_detail.png"):
         signature.update((DATA/filename).read_bytes())
     source=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
+    if VISUAL:
+        vm=DATA/"visual_v1"
+        info=json.loads((vm/"manifest.json").read_text())
+        if info["layout_sha256"]!=hashlib.sha256(MANIFEST.read_bytes()).hexdigest():
+            raise RuntimeError("Visual masks do not match the terrain export")
+        for filename in ("non_turf.png","turf.png"):
+            raw=(vm/filename).read_bytes()
+            if hashlib.sha256(raw).hexdigest()!=info["files"][filename]:
+                raise RuntimeError("Invalid visual mask hash")
+            signature.update(raw)
     for label in ("grass","sand","woodland"):
         for suffix in ("diff","normal","rough"):
             path=next((source/(label+"_"+suffix+ext) for ext in (".jpg",".png") if (source/(label+"_"+suffix+ext)).is_file()),None)
+            if VISUAL and path is None:
+                raise RuntimeError("Required visual material missing: "+label+"_"+suffix)
             if path:
                 signature.update(path.name.encode())
                 signature.update(path.read_bytes())
@@ -77,7 +92,7 @@ def material():
         signature.update(str(m["player_start"]["yaw_deg"]).encode())
     if TEXTURED:
         signature.update(os.environ.get("AIGOLFER_FRINGE_GRASS_MESH","").encode())
-    name = ("M_GolfGround_V8_" if TEXTURED else "M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
+    name = ("M_GolfGround_V9_" if VISUAL else "M_GolfGround_V8_" if TEXTURED else "M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
@@ -119,6 +134,7 @@ def material():
     def sample(tex,uv,kind):
         sampler={"color":unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
                  "mask":unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,
+                 "distance":unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR,
                  "normal":unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL}[kind]
         obj=node(unreal.MaterialExpressionTextureSample, texture=tex, sampler_type=sampler)
         link(uv,obj,"UVs")
@@ -139,6 +155,19 @@ def material():
     turf=sample(import_texture(DATA/"mask_turf.png","T_TurfMasks",kind="mask",clamp=True),uv,"mask")
     sand,wood,water=(non_turf,"R"),(non_turf,"G"),(non_turf,"B")
     fairway,green,path=(turf,"R"),(turf,"G"),(turf,"B")
+    if VISUAL:
+        a=sample(import_texture(DATA/"visual_v1/non_turf.png","T_VisualNonTurf",kind="distance",clamp=True),uv,"distance")
+        b=sample(import_texture(DATA/"visual_v1/turf.png","T_VisualTurf",kind="distance",clamp=True),uv,"distance")
+        def edge(channel):
+            # 0.5 is the geometric boundary; ~0.08 m transition, independent of texture grid.
+            value=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionMultiply,
+                op(unreal.MaterialExpressionSubtract,channel,const(.5)),const(16.0)),const(.5))
+            sat=node(unreal.MaterialExpressionSaturate)
+            link(value,sat,"")
+            return sat
+        sand,wood,water=(edge((a,c)) for c in "RGB")
+        fairway,green,path=(edge((b,c)) for c in "RGB")
+        palette=lerp(lerp(vector(.043,.092,.016),vector(.066,.143,.026),fairway),vector(.075,.157,.034),green)
     detail=sample(import_texture(DATA/"mask_detail.png","T_DetailMasks",kind="mask",clamp=True),uv,"mask")
     wet,collar,lip=(detail,"R"),(detail,"G"),(detail,"B")
     # Source photos are optional but are blended only into their intended terrain class.
@@ -154,16 +183,16 @@ def material():
         normal=sample(import_texture(normal_path,"T_"+label+"_Normal","normal"),detail_uv,"normal") if normal_path else vector(0,0,1)
         rough=(sample(import_texture(rough_path,"T_"+label+"_Rough","mask"),detail_uv,"mask"),"R") if rough_path else const(default_rough)
         return color,normal,rough
-    grass_color,grass_normal,grass_rough=maps("grass",180,.88,palette)
-    sand_color,sand_normal,sand_rough=maps("sand",140,.90,vector(.86,.84,.80))
+    grass_color,grass_normal,grass_rough=maps("grass",95 if VISUAL else 180,.88,palette)
+    sand_color,sand_normal,sand_rough=maps("sand",65 if VISUAL else 140,.90,vector(.86,.84,.80))
     # White quartz sand: retain subtle grayscale photographic grain, not its tan hue.
     if local("sand_diff"):
         grain=node(unreal.MaterialExpressionDotProduct)
         link(sand_color,grain,"A")
         link(vector(.2126,.7152,.0722),grain,"B")
-        white=op(unreal.MaterialExpressionAdd,const(.72),op(unreal.MaterialExpressionMultiply,grain,const(.22)))
+        white=op(unreal.MaterialExpressionAdd,const(.44 if VISUAL else .72),op(unreal.MaterialExpressionMultiply,grain,const(.45 if VISUAL else .22)))
         sand_color=op(unreal.MaterialExpressionMultiply,vector(1.,.99,.96),white)
-    sand_normal=lerp(sand_normal,vector(0,0,1),const(.65))
+    sand_normal=lerp(sand_normal,vector(0,0,1),const(.25 if VISUAL else .65))
     sand_rough=lerp(sand_rough,const(.86),const(.65))
     wood_color,wood_normal,wood_rough=maps("woodland",250,.96,vector(.11,.075,.035))
     # Preserve the mapped turf tint; modulate it by photographic luminance.
@@ -172,18 +201,18 @@ def material():
         dot=node(unreal.MaterialExpressionDotProduct)
         link(grass_color,dot,"A")
         link(vector(.2126,.7152,.0722),dot,"B")
-        factor=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionMultiply,dot,const(2.0)),const(.65))
+        factor=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionMultiply,dot,const(2.7 if VISUAL else 2.0)),const(.42 if VISUAL else .65))
         base=op(unreal.MaterialExpressionMultiply,palette,factor)
     # Benchmark uses finer-scale photographic detail on closely mown turf.
     if BENCHMARK and local("grass_diff"):
-        fine_uv=op(unreal.MaterialExpressionDivide,xy,const(45.0))
+        fine_uv=op(unreal.MaterialExpressionDivide,xy,const(24.0 if VISUAL else 45.0))
         fine=sample(import_texture(local("grass_diff"),"T_grass_Color"),fine_uv,"color")
         luminance=node(unreal.MaterialExpressionDotProduct)
         link(fine,luminance,"A")
         link(vector(.2126,.7152,.0722),luminance,"B")
-        fine_factor=op(unreal.MaterialExpressionAdd,const(.82),op(unreal.MaterialExpressionMultiply,luminance,const(.65)))
+        fine_factor=op(unreal.MaterialExpressionAdd,const(.52 if VISUAL else .82),op(unreal.MaterialExpressionMultiply,luminance,const(2.0 if VISUAL else .65)))
         base=lerp(base,op(unreal.MaterialExpressionMultiply,palette,fine_factor),fairway)
-        green_factor=lerp(const(1.0),fine_factor,const(.4))
+        green_factor=lerp(const(1.0),fine_factor,const(.85 if VISUAL else .4))
         base=lerp(base,op(unreal.MaterialExpressionMultiply,palette,green_factor),green)
     # Mowing pattern aligned with the mapped playing direction in the benchmark.
     if BENCHMARK:
@@ -212,15 +241,16 @@ def material():
     # Collar stays greener and smoother than adjacent rough; the wet bank
     # darkens subtly, rather than becoming an artificial hard-edged mud band.
     base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.93,.99,.88) if TEXTURED else vector(.88,.99,.79)),collar)
-    base=lerp(base,op(unreal.MaterialExpressionMultiply,base,const(.83)),lip)
+    if not VISUAL:
+        base=lerp(base,op(unreal.MaterialExpressionMultiply,base,const(.83)),lip)
     base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.64,.70,.65)),wet)
     # Water here is intentionally creek-bed color, not an actual water surface.
     base=lerp(base,vector(.045,.075,.055),water)
     short_normal=lerp(grass_normal,vector(0,0,1),const(.78))
     if BENCHMARK and local("grass_normal"):
         detail_normal=sample(import_texture(local("grass_normal"),"T_grass_Normal","normal"),op(unreal.MaterialExpressionDivide,xy,const(45.0)),"normal")
-        short_normal=lerp(detail_normal,vector(0,0,1),const(.88))
-        grass_normal=lerp(grass_normal,lerp(detail_normal,vector(0,0,1),const(.55)),fairway)
+        short_normal=lerp(detail_normal,vector(0,0,1),const(.55 if VISUAL else .88))
+        grass_normal=lerp(grass_normal,lerp(detail_normal,vector(0,0,1),const(.25 if VISUAL else .55)),fairway)
     normal=lerp(grass_normal,short_normal,green)
     normal=lerp(normal,lerp(grass_normal,short_normal,const(.65)) if TEXTURED else short_normal,collar)
     normal=lerp(normal,sand_normal,sand)
@@ -273,6 +303,8 @@ def material():
             gt=grass_type(label,mesh_key,density,start,end)
             if gt:
                 grass_specs.append((label,gt,weight))
+    if VISUAL and len(grass_specs)!=3:
+        raise RuntimeError("Visual ground requires rough, fairway and fringe grass meshes")
     if grass_specs:
         grass_out=node(unreal.MaterialExpressionLandscapeGrassOutput)
         inputs=[]

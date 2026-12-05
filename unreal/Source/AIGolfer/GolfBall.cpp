@@ -10,8 +10,8 @@
 #include "GameFramework/Pawn.h"
 
 namespace {
-golf::Vec SI(FVector v){return {v.X/100.,v.Y/100.,v.Z/100.};}
-FVector UE(golf::Vec v){return FVector(v.x*100.,v.y*100.,v.z*100.);}
+golf::Vec ToSIVector(FVector v){return {v.X/100.,v.Y/100.,v.Z/100.};}
+FVector ToUnrealVector(golf::Vec v){return FVector(v.x*100.,v.y*100.,v.z*100.);}
 golf::Vec Normal(FVector v){return {v.X,v.Y,v.Z};}
 double Horizontal(golf::Vec a,golf::Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 }
@@ -67,17 +67,17 @@ bool AGolfBall::GroundAt(FVector World,FHitResult& Hit) const {
 bool AGolfBall::PlaceAt(const FVector& Near){
     FHitResult Hit;
     if(!GroundAt(Near,Hit)||SurfaceAt(Hit.ImpactPoint)==golf::Surface::Water)return false;
-    State={SI(Hit.ImpactPoint+Hit.ImpactNormal*(golf::Radius*100.+.1)),{},{},golf::Phase::Rest};
+    State={ToSIVector(Hit.ImpactPoint+Hit.ImpactNormal*(golf::Radius*100.+.1)),{},{},golf::Phase::Rest};
     Trail.Reset();
     Accumulator=0;HasLanding=HasShot=false;FlightTime=Apex=0;
-    SetActorLocation(UE(State.pos));return true;
+    SetActorLocation(ToUnrealVector(State.pos));return true;
 }
 bool AGolfBall::ReadyToStrike() const {
     return !IsMoving() && !NeedsRelief() && !IsHoled();
 }
 void AGolfBall::BeginShot() {
     Trail.Reset();
-    if (State.phase==golf::Phase::Flight) Trail.Add(UE(State.pos));
+    if (State.phase==golf::Phase::Flight) Trail.Add(ToUnrealVector(State.pos));
     Start=State.pos;
     Landing=Start;
     HasShot=true;
@@ -92,7 +92,7 @@ bool AGolfBall::Hit(const golf::Launch& Shot){
 }
 bool AGolfBall::Putt(double SpeedMps,double Yaw){
     FHitResult Hit;
-    if(!ReadyToStrike() || SpeedMps<=0 || !GroundAt(UE(State.pos),Hit))return false;
+    if(!ReadyToStrike() || SpeedMps<=0 || !GroundAt(ToUnrealVector(State.pos),Hit))return false;
     State=golf::putt(State.pos,SpeedMps,Yaw,Normal(Hit.ImpactNormal));
     BeginShot();
     HasLanding=true;
@@ -118,22 +118,22 @@ void AGolfBall::Advance(){
         FCollisionQueryParams Params(SCENE_QUERY_STAT(GolfFlight),true,this);
         if(GetOwner())Params.AddIgnoredActor(GetOwner());
         FHitResult Hit;
-        if(GetWorld()->SweepSingleByChannel(Hit,UE(Previous.pos),UE(State.pos),FQuat::Identity,ECC_Visibility,
+        if(GetWorld()->SweepSingleByChannel(Hit,ToUnrealVector(Previous.pos),ToUnrealVector(State.pos),FQuat::Identity,ECC_Visibility,
             FCollisionShape::MakeSphere(golf::Radius*100.),Params)){
             const double Fraction=FMath::Clamp(double(Hit.Time),0.,1.);
             State=Previous;golf::flight(State,Air,golf::Dt*Fraction);
-            State.pos=SI(Hit.Location+Hit.ImpactNormal*.1);
+            State.pos=ToSIVector(Hit.Location+Hit.ImpactNormal*.1);
             if(!HasLanding){Landing=State.pos;HasLanding=true;FlightTime+=golf::Dt*Fraction;}
             const auto Surface=SurfaceAt(Hit.ImpactPoint);
             golf::impact(State,Normal(Hit.ImpactNormal),Surface);
         }else if(!HasLanding)FlightTime+=golf::Dt;
         // Sample the actual first flight every 2 m, not a predicted line.
         // Bound allocation and draw cost even if a ball never lands.
-        const FVector At=UE(State.pos);
+        const FVector At=ToUnrealVector(State.pos);
         if(bBeforeLanding && Trail.Num()<256 && !Trail.IsEmpty()
             && (HasLanding || FVector::DistSquared(Trail.Last(),At)>=40000.))Trail.Add(At);
         Apex=std::max(Apex,State.pos.z-Start.z);
-        if(bHasCup && !InCourse(UE(State.pos))) {
+        if(bHasCup && !InCourse(ToUnrealVector(State.pos))) {
             State.phase=golf::Phase::OutOfBounds; State.vel={}; State.spin={};
         } else if(State.pos.z<Start.z-200 || (!HasLanding&&FlightTime>30)) {
             State.phase=bHasCup?golf::Phase::OutOfBounds:golf::Phase::Rest; State.vel={};
@@ -142,20 +142,20 @@ void AGolfBall::Advance(){
         const golf::Vec Previous=State.pos;
         const double Speed=golf::norm(State.vel);
         FHitResult Hit;
-        if(!GroundAt(UE(State.pos),Hit)){State.phase=golf::Phase::Flight;return;}
+        if(!GroundAt(ToUnrealVector(State.pos),Hit)){State.phase=golf::Phase::Flight;return;}
         golf::roll(State,Normal(Hit.ImpactNormal),SurfaceAt(Hit.ImpactPoint));
         FHitResult Next;
-        if(GroundAt(UE(State.pos),Next)){
+        if(GroundAt(ToUnrealVector(State.pos),Next)){
             const FVector Floor=Next.ImpactPoint+Next.ImpactNormal*(100*golf::Radius+.1);
-            if(UE(State.pos).Z-Floor.Z>15 && State.phase!=golf::Phase::Water){State.phase=golf::Phase::Flight;}
-            else State.pos=SI(Floor);
+            if(ToUnrealVector(State.pos).Z-Floor.Z>15 && State.phase!=golf::Phase::Water){State.phase=golf::Phase::Flight;}
+            else State.pos=ToSIVector(Floor);
         }else if(State.phase==golf::Phase::Roll)State.phase=golf::Phase::Flight;
         if(bHasCup && State.phase!=golf::Phase::Water) {
-            if(!InCourse(UE(State.pos))) {
+            if(!InCourse(ToUnrealVector(State.pos))) {
                 State.phase=golf::Phase::OutOfBounds; State.vel={}; State.spin={};
             } else if(State.phase!=golf::Phase::Flight &&
-                      golf::capturesCup(Previous,State.pos,SI(Cup),Speed)) {
-                State.phase=golf::Phase::Holed; State.pos=SI(Cup)-golf::Vec{0,0,2*golf::Radius};
+                      golf::capturesCup(Previous,State.pos,ToSIVector(Cup),Speed)) {
+                State.phase=golf::Phase::Holed; State.pos=ToSIVector(Cup)-golf::Vec{0,0,2*golf::Radius};
                 State.vel={}; State.spin={};
             }
         }
@@ -166,7 +166,7 @@ void AGolfBall::Tick(float DeltaSeconds){
     if(!IsMoving())return;
     Accumulator+=FMath::Clamp(double(DeltaSeconds),0.,.25);
     while(Accumulator>=golf::Dt && IsMoving()){Advance();Accumulator-=golf::Dt;}
-    SetActorLocation(UE(State.pos));
+    SetActorLocation(ToUnrealVector(State.pos));
     if(!IsMoving()&&HasShot)UE_LOG(LogTemp,Display,TEXT("%s"),*Summary());
 }
 FString AGolfBall::Summary() const {

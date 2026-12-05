@@ -109,12 +109,21 @@ bash scripts/setup-back-nine.sh --smooth --play
 Omit `--smooth` for the original map. The full upgrade backs up the map, builds
 the current native code, refreshes the runtime surface cache, and installs the
 Camellia pass, remaining hole details and views, landmarks, grandstands, and
-wind and water ambience in a single editor session. It skips fully installed
+wind and water ambience, plus afternoon lighting, in a single editor session. It skips fully installed
 passes and does not replace the Landscape, base art, or camera settings.
 `--update` is an alias; `--add-camellia`, `--add-details`, and `--add-grandstands`
 remain available for individual passes. This workflow
 needs the complete cached OSM map extract, including the named landmarks, not
 an extract containing only the playing routes.
+
+The back-nine lighting preset uses Augusta's approximate sun direction at
+4:45 p.m. EDT on Masters Sunday, with mild warm sunlight and sky fill in the
+shade. This is an art preset, not a reconstruction of tournament weather. It
+does not change exposure, terrain, or putting physics. Pull and run
+`bash scripts/setup-back-nine.sh --smooth --afternoon` with Unreal closed to
+update just the lighting; this backs up the map and needs no prepared course
+files. To preserve hand-tuned lights during a full upgrade, set
+`AIGOLFER_KEEP_LIGHTING=1`.
 
 Press **V** to cycle the reference views for the current hole. These are
 scouting views; they don't change the tee position or the ball's lie.

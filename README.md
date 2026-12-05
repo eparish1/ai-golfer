@@ -85,8 +85,9 @@ bash scripts/setup-back-nine.sh --smooth --play
 ```
 
 Omit `--smooth` for the original map. The upgrade backs up the map, builds the current
-native code and installs the additive hole scenery, bridges, grandstands and ambience,
-without rebaking the landscape. `--update` is an alias for `--upgrade`. Use `--landscape-size 1009` on the prepare step for a
+native code and installs the hole scenery, bridges, grandstands, ambience and
+afternoon lighting without rebaking the landscape. To update lighting alone, use
+`bash scripts/setup-back-nine.sh --smooth --afternoon`. `--update` is an alias for `--upgrade`. Use `--landscape-size 1009` on the prepare step for a
 lighter Unreal landscape, or use `--reuse-dem` to reuse the exact
 matching DEM crop. Prepared inputs are under `data/back-nine` and output/provenance under
 `data/unreal/back-nine`. Setup refuses to overwrite an existing `AugustaBackNine.umap`.

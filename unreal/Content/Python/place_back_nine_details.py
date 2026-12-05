@@ -138,6 +138,9 @@ if __name__=="__main__":
         if os.environ.get("AIGOLFER_SKIP_AMBIENCE")!="1":
             audio=runpy.run_path(str(ROOT/"place_hole12_ambience.py"))["place_ambience"]
             audio(landscape,mp)
+        if os.environ.get("AIGOLFER_KEEP_LIGHTING")!="1":
+            lighting=runpy.run_path(str(ROOT/"back_nine_afternoon.py"))
+            lighting["apply_afternoon"](target)
     # Confirm a map only after every requested pass has succeeded.
     for folder in (asset_root,"/Game/AIGolfer/Vegetation"):
         if not unreal.EditorAssetLibrary.save_directory(folder,only_if_is_dirty=True,recursive=True):

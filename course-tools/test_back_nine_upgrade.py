@@ -20,7 +20,7 @@ def fixture(tmp_path):
     run=scripts/"run-unreal-hole12.sh"
     run.write_text("""#!/bin/bash
 set -eu
-echo "editor $AIGOLFER_FULL_BACK_NINE_UPGRADE $* $AIGOLFER_MAP_TARGET" >> "$PLAN"
+echo "editor ${AIGOLFER_FULL_BACK_NINE_UPGRADE:-0} $* $AIGOLFER_MAP_TARGET" >> "$PLAN"
 if [[ "${FAKE_FAIL:-0}" == 0 ]]; then echo "$AIGOLFER_MAP_TARGET" > "$AIGOLFER_SETUP_MARKER"; fi
 """)
     mock=tmp_path/"mock-python"
@@ -73,3 +73,14 @@ def test_missing_editor_confirmation_does_not_claim_success(fixture):
     r=launch(FAKE_FAIL="1")
     assert r.returncode!=0 and "did not confirm" in r.stderr
     assert mapfile.read_bytes()==next((root/"failed_maps").glob("*/*.umap")).read_bytes()
+
+
+def test_afternoon_update_needs_no_baked_data(fixture):
+    root, launch, mapfile, manifest, log = fixture
+    manifest.unlink()
+    r = launch("bash scripts/setup-back-nine.sh --smooth --afternoon")
+    assert r.returncode == 0, r.stderr
+    editor, = log.read_text().splitlines()
+    assert "back_nine_afternoon.py" in editor and editor.endswith("/Game/Maps/AugustaBackNineSmooth")
+    backup, = (root/"failed_maps").glob("*/*.umap")
+    assert backup.read_bytes() == mapfile.read_bytes() == b"old map"

@@ -40,6 +40,9 @@ vegetation=Path(os.environ.get("AIGOLFER_VEGETATION_MANIFEST",str(root/"data/veg
 if vegetation.is_file() or (root/"data/vegetation/assets.generated.json").is_file():
     runpy.run_path(str(Path(__file__).with_name("import_vegetation.py")),run_name="__main__")
 runpy.run_path(str(Path(__file__).with_name("build_hole12_scene.py")),run_name="__main__")
+if back_nine and os.environ.get("AIGOLFER_KEEP_LIGHTING") != "1":
+    lighting = runpy.run_path(str(Path(__file__).with_name("back_nine_afternoon.py")))
+    lighting["apply_afternoon"](target, required=True)
 # Save only content owned by the generated scene and vegetation imports.
 for folder in (generated, "/Game/AIGolfer/Vegetation"):
     if unreal.EditorAssetLibrary.does_directory_exist(folder):

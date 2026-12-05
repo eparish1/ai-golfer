@@ -15,7 +15,7 @@ args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --play) play=1; shift;;
-    --upgrade|--update|--add-camellia|--add-details|--add-grandstands)
+    --upgrade|--update|--add-camellia|--add-details|--add-grandstands|--afternoon)
       if [[ -n "$detail_mode" ]]; then echo "Select one detail install mode." >&2; exit 2; fi
       detail_mode="$1"; [[ "$detail_mode" != --update ]] || detail_mode=--upgrade; shift;;
     --smooth)
@@ -33,7 +33,8 @@ while [[ $# -gt 0 ]]; do
       args+=("$1" "$2"); shift 2;;
     --help)
       echo "Usage: bash scripts/setup-back-nine.sh [--upgrade | --play | --prepare-only | --from-prepared] [--smooth]"
-      echo "  --upgrade (also --update): install all additive updates to an existing map."
+      echo "  --upgrade (also --update): install scenery and afternoon lighting in an existing map."
+      echo "  --afternoon: update only lighting; no terrain data or rebake needed."
       echo "  --add-camellia | --add-details | --add-grandstands: install only that pass."
       echo "  Fresh bake options: --reuse-dem --osm-json PATH --spacing 1|2 --landscape-size 1009|2017."
       exit 0;;
@@ -59,34 +60,38 @@ if [[ -n "$detail_mode" ]]; then
     echo "No existing map at $target. Run the regular setup first." >&2
     exit 1
   fi
-  export AIGOLFER_LANDSCAPE_MANIFEST="$out/landscape.json"
-  if [[ ! -f "$AIGOLFER_LANDSCAPE_MANIFEST" ]]; then
-    echo "Missing prepared data for $target. Restore its matching landscape export before updating." >&2
-    exit 1
-  fi
-  "$py" - "$AIGOLFER_LANDSCAPE_MANIFEST" "$interpolation" <<'MANIFEST'
+  if [[ "$detail_mode" == --afternoon ]]; then
+    installer=back_nine_afternoon.py
+  else
+    export AIGOLFER_LANDSCAPE_MANIFEST="$out/landscape.json"
+    if [[ ! -f "$AIGOLFER_LANDSCAPE_MANIFEST" ]]; then
+      echo "Missing prepared data for $target. Restore its matching landscape export before updating." >&2
+      exit 1
+    fi
+    "$py" - "$AIGOLFER_LANDSCAPE_MANIFEST" "$interpolation" <<'MANIFEST'
 import json,sys
 manifest=json.load(open(sys.argv[1]))
 if manifest.get("course_id")!="augusta-back-nine" or manifest.get("terrain_interpolation","bilinear")!=sys.argv[2]:
     raise SystemExit("Prepared terrain does not match the selected back-nine map.")
 MANIFEST
-  if [[ "$detail_mode" == --add-grandstands ]]; then
-    "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
-    installer=place_grandstands.py
-  else
-    "$py" course-tools/detail_camellia.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
-    installer=place_camellia.py
-    if [[ "$detail_mode" == --add-details || "$detail_mode" == --upgrade ]]; then
-      "$py" course-tools/detail_back_nine.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/osm-raw.json
-      installer=place_back_nine_details.py
-    fi
-    if [[ "$detail_mode" == --upgrade ]]; then
-      # Fit the stands against the newly prepared scenery, not stale plant data.
+    if [[ "$detail_mode" == --add-grandstands ]]; then
       "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
-      "$py" course-tools/export_play_surface.py "$AIGOLFER_LANDSCAPE_MANIFEST"
-      export AIGOLFER_FULL_BACK_NINE_UPGRADE=1
-      if [[ "${AIGOLFER_SKIP_AMBIENCE:-0}" != 1 ]]; then
-        "$py" course-tools/build_ambience.py
+      installer=place_grandstands.py
+    else
+      "$py" course-tools/detail_camellia.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
+      installer=place_camellia.py
+      if [[ "$detail_mode" == --add-details || "$detail_mode" == --upgrade ]]; then
+        "$py" course-tools/detail_back_nine.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/osm-raw.json
+        installer=place_back_nine_details.py
+      fi
+      if [[ "$detail_mode" == --upgrade ]]; then
+        # Fit the stands against the newly prepared scenery, not stale plant data.
+        "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
+        "$py" course-tools/export_play_surface.py "$AIGOLFER_LANDSCAPE_MANIFEST"
+        export AIGOLFER_FULL_BACK_NINE_UPGRADE=1
+        if [[ "${AIGOLFER_SKIP_AMBIENCE:-0}" != 1 ]]; then
+          "$py" course-tools/build_ambience.py
+        fi
       fi
     fi
   fi
@@ -100,7 +105,7 @@ MANIFEST
   bash scripts/run-unreal-hole12.sh editor -unattended -nosound \
     "-ExecutePythonScript=$root/unreal/Content/Python/$installer"
   if [[ ! -f "$AIGOLFER_SETUP_MARKER" || "$(cat "$AIGOLFER_SETUP_MARKER")" != "$target" ]]; then
-    echo "Editor did not confirm the detail update. Kept original map backup at $backup." >&2
+    echo "Editor did not confirm the map update. Kept original map backup at $backup." >&2
     exit 1
   fi
   echo "Installed $detail_mode in $target"

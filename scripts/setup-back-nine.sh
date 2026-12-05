@@ -15,7 +15,7 @@ args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --play) play=1; shift;;
-    --upgrade|--update|--add-camellia|--add-details|--add-grandstands|--afternoon|--trees|--graphics)
+    --upgrade|--update|--add-camellia|--add-details|--add-grandstands|--afternoon|--trees|--graphics|--grass-lite)
       if [[ -n "$detail_mode" ]]; then echo "Select one detail install mode." >&2; exit 2; fi
       detail_mode="$1"; [[ "$detail_mode" != --update ]] || detail_mode=--upgrade; shift;;
     --smooth)
@@ -36,6 +36,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --upgrade (also --update): install scenery and afternoon lighting in an existing map."
       echo "  --trees: replace tree groups with the non-polygon Hole12 meshes."
       echo "  --graphics: install V9 photographic ground and vector-derived edge masks in an existing map."
+      echo "  --grass-lite: update existing V9 ground with foreground-only grass, reusing downloaded textures and masks."
       echo "  --afternoon: update only lighting; no terrain data or rebake needed."
       echo "  --add-camellia | --add-details | --add-grandstands: install only that pass."
       echo "  Fresh bake options: --reuse-dem --osm-json PATH --spacing 1|2 --landscape-size 1009|2017."
@@ -76,9 +77,16 @@ manifest=json.load(open(sys.argv[1]))
 if manifest.get("course_id")!="augusta-back-nine" or manifest.get("terrain_interpolation","bilinear")!=sys.argv[2]:
     raise SystemExit("Prepared terrain does not match the selected back-nine map.")
 MANIFEST
-    if [[ "$detail_mode" == --graphics ]]; then
-      "$py" course-tools/fetch_materials.py --visual --output-dir data/materials-visual-v1
-      "$py" course-tools/build_visual_masks.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
+    if [[ "$detail_mode" == --graphics || "$detail_mode" == --grass-lite ]]; then
+      if [[ "$detail_mode" == --graphics ]]; then
+        "$py" course-tools/fetch_materials.py --visual --output-dir data/materials-visual-v1
+        "$py" course-tools/build_visual_masks.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
+      else
+        if [[ ! -f "$out/visual_v1/manifest.json" || ! -f "$root/data/materials-visual-v1/manifest.json" ]]; then
+          echo "V9 visual cache missing. Run --graphics first." >&2
+          exit 1
+        fi
+      fi
       export AIGOLFER_MATERIALS_DIR="$root/data/materials-visual-v1"
       installer=install_visual_ground.py
     elif [[ "$detail_mode" == --trees ]]; then

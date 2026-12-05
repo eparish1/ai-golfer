@@ -1,5 +1,6 @@
 #include "GolfWalker.h"
 #include "GolfCoursePaths.h"
+#include "GolfSundayPins.h"
 #include "GolfBall.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -12,6 +13,8 @@
 #include "GameFramework/Controller.h"
 #include "LandscapeProxy.h"
 #include "Misc/FileHelper.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -93,23 +96,37 @@ bool AGolfWalker::SetUpCurrentHole()
         NewBall->Destroy();
         return false;
     }
-    // A mapped green endpoint is an aiming reference, not an actual pin.
-    // Prefer a flatter playable spot nearby and leave a margin to the fringe.
+    // Use the published Sunday setup without pulling pins toward flatter
+    // spots. Validate against this map's actual collision and lie cache.
     FCollisionQueryParams Params(SCENE_QUERY_STAT(GolfCupGround),true,this);
+    auto FindCup=[&](const FVector& P,FHitResult& Hit){
+        return NewBall->IsGreenAt(P)&&NewBall->IsGreenAt(P+FVector(130,0,0))
+            && NewBall->IsGreenAt(P-FVector(130,0,0)) && NewBall->IsGreenAt(P+FVector(0,130,0))
+            && NewBall->IsGreenAt(P-FVector(0,130,0))
+            && GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,350),
+                P-FVector(0,0,350),ECC_Visibility,Params) && Hit.ImpactNormal.Z>=.8;
+    };
     FHitResult Best;
-    double BestCost=TNumericLimits<double>::Max();
-    for(int32 I=-3;I<=3;++I)for(int32 J=-3;J<=3;++J){
-        if(I*I+J*J>9)continue;
-        const FVector P=H.Green+FVector(I*200.,J*200.,0);
-        if(!NewBall->IsGreenAt(P)||!NewBall->IsGreenAt(P+FVector(130,0,0))
-            || !NewBall->IsGreenAt(P-FVector(130,0,0)) || !NewBall->IsGreenAt(P+FVector(0,130,0))
-            || !NewBall->IsGreenAt(P-FVector(0,130,0)))continue;
-        FHitResult Hit;
-        if(!GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,350),
-            P-FVector(0,0,350),ECC_Visibility,Params)||Hit.ImpactNormal.Z<.8)continue;
-        const double Slope=Hit.ImpactNormal.Size2D()/Hit.ImpactNormal.Z;
-        const double Cost=80.*FMath::Max(0.,Slope-.032)+.38*std::sqrt(double(I*I+J*J));
-        if(Cost<BestCost){Best=Hit;BestCost=Cost;}
+    bool bUseSunday=false;
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PracticePins"))){
+        static_assert(UE_ARRAY_COUNT(golf::Sunday2026)==golf::Round::Count);
+        const auto& Offset=golf::Sunday2026[Round.index];
+        bUseSunday=FindCup(H.Green+FVector(Offset.x,Offset.y,0),Best);
+        if(!bUseSunday){
+            Best=FHitResult();
+            UE_LOG(LogTemp,Warning,TEXT("Sunday pin for hole %d did not fit this map; using practice pin."),Round.hole());
+        }
+    }
+    if(!bUseSunday){
+        double BestCost=TNumericLimits<double>::Max();
+        for(int32 I=-3;I<=3;++I)for(int32 J=-3;J<=3;++J){
+            if(I*I+J*J>9)continue;
+            FHitResult Hit;
+            if(!FindCup(H.Green+FVector(I*200.,J*200.,0),Hit))continue;
+            const double Slope=Hit.ImpactNormal.Size2D()/Hit.ImpactNormal.Z;
+            const double Cost=80.*FMath::Max(0.,Slope-.032)+.38*std::sqrt(double(I*I+J*J));
+            if(Cost<BestCost){Best=Hit;BestCost=Cost;}
+        }
     }
     if(!Best.bBlockingHit||!TeleportTo(H.Tee,Aim)){
         NewBall->Destroy();
@@ -117,6 +134,7 @@ bool AGolfWalker::SetUpCurrentHole()
     }
     if(IsValid(Ball))Ball->Destroy();
     Ball=NewBall;
+    bSundayPin=bUseSunday;
     Ball->SetWind(CourseWind);
     ShotStoppedAt=-1.;
     CupPoint=Best.ImpactPoint;

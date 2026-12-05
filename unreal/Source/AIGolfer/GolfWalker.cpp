@@ -317,7 +317,8 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
     }
     switch(Round.phase) {
     case golf::RoundPhase::Playing:
-        Lines.Add(FString::Printf(TEXT("HOLE %d  |  %s  |  PAR %d"),Round.hole(),*Hole.Name,Hole.Par));
+        Lines.Add(FString::Printf(TEXT("HOLE %d  |  %s  |  PAR %d  |  %s"),Round.hole(),*Hole.Name,Hole.Par,
+            bSundayPin?TEXT("Sunday pins"):TEXT("Practice pins")));
         if(IsValid(Ball)){
             const double Yards=FVector::Dist2D(CupPoint,Ball->GetActorLocation())/91.44;
             Lines.Add(FString::Printf(TEXT("%s   /   %.1f yd to pin   /   %d strokes"),Clubs[ClubIndex].Name,Yards,Round.strokes));

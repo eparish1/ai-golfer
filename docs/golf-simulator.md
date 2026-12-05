@@ -133,3 +133,35 @@ and scenery-only. The clubhouse depicts the visible portion of its mapped
 footprint at the northern edge of the crop, not a measured building model.
 Foliage is original project geometry and planting locations are illustrative.
 No meshes from the reference photographs are used.
+
+## Masters Sunday cups
+
+Both back-nine maps default to the **April 12, 2026 final-round** locations.
+The [published pin sheet](https://thegolfnewsnet.com/wp-content/uploads/2026/04/2026-masters-sunday-round-4-pin-sheet.jpg)
+gives depth and setbacks in yards. The projector takes the fraction of the
+green's front-to-back depth, then places the pin the stated lateral yardage
+in from the mapped edge at that cross-section. Orientation follows the
+mapped final approach. This is a transfer of the tournament layout onto our
+terrain, not surveyed cup coordinates.
+
+On launch, the game uses each chosen XY for the flag, cup and HUD distance,
+and traces terrain to get its actual height. It does not move a valid
+Sunday cup to a flatter spot. If a custom green does not fit, the game logs
+a warning and identifies the fallback as a practice pin in the HUD.
+
+Pull and launch an existing map as usual; no regeneration is needed.
+For a comparison with the original pins:
+
+```sh
+bash scripts/setup-back-nine.sh --smooth --play -- -PracticePins
+```
+
+To reproject after editing the course data:
+
+```sh
+.venv/bin/python course-tools/project_sunday_pins.py \
+  data/unreal/back-nine-smooth/landscape.json data/back-nine/features.geojson \
+  --header unreal/Source/AIGolfer/GolfSundayPins.h
+```
+
+Putting friction, capture rules, and terrain are unchanged.

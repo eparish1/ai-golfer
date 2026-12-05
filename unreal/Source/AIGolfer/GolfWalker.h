@@ -54,6 +54,7 @@ private:
     TArray<FHole> Holes;
     golf::Round Round;
     FVector CupPoint=FVector::ZeroVector, PriorLie=FVector::ZeroVector;
+    bool bSundayPin=false;
     bool bHasPriorLie=false, bRoundReady=false, bShowScorecard=false, bCharging=false;
     bool bWasMoving=false;
     double ChargeStart=0;

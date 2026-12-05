@@ -1,0 +1,18 @@
+{
+  "label": "2026 Masters Sunday",
+  "round_date": "2026-04-12",
+  "source": "https://thegolfnewsnet.com/wp-content/uploads/2026/04/2026-masters-sunday-round-4-pin-sheet.jpg",
+  "publisher": "Masters Tournament final-round hole-location sheet",
+  "unit": "yards",
+  "holes": [
+    {"hole":10,"depth":34.5,"from_front":26,"side":"L","from_side":5},
+    {"hole":11,"depth":43,"from_front":26,"side":"L","from_side":5},
+    {"hole":12,"depth":26,"from_front":22,"side":"R","from_side":4},
+    {"hole":13,"depth":41.5,"from_front":18,"side":"R","from_side":5},
+    {"hole":14,"depth":38,"from_front":30,"side":"R","from_side":6},
+    {"hole":15,"depth":24,"from_front":19,"side":"R","from_side":7},
+    {"hole":16,"depth":42,"from_front":30,"side":"L","from_side":4},
+    {"hole":17,"depth":32,"from_front":20,"side":"R","from_side":5},
+    {"hole":18,"depth":35,"from_front":9,"side":"L","from_side":5}
+  ]
+}

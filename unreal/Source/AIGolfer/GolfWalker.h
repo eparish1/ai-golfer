@@ -23,6 +23,7 @@ public:
     bool RoundWind(FVector2D& RelativeMph) const;
     bool PuttAimGuide(FVector& From,FVector& To) const;
     bool PuttMeter(float Charge,double& FlatFeet) const;
+    bool PuttTargetCharge(double& Charge) const;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 private:
     UPROPERTY(VisibleAnywhere)
@@ -44,6 +45,9 @@ private:
     void TogglePuttView();
     void TogglePuttRange();
     bool CanReadGreen() const;
+    void DrawPuttingRead();
+    TArray<FVector> PuttPreview;
+    double NextPuttPreview=0.;
     bool bPuttView=false;
     bool bLastStrokeWasPutt=false;
     golf::PuttRange PuttRange=golf::PuttRange::Touch;

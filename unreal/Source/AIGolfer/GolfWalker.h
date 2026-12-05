@@ -27,6 +27,7 @@ public:
     bool PuttMeter(float Charge,double& FlatFeet) const;
     bool PuttTargetCharge(double& Charge) const;
     bool SwingSnap(float& Cursor,float& Power) const;
+    bool IsFollowingBall() const { return bFollowing; }
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 private:
     UPROPERTY(VisibleAnywhere)
@@ -112,5 +113,6 @@ private:
     FVector TeeLocation;
     FRotator TeeRotation;
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     bool bFlying = false;
 };

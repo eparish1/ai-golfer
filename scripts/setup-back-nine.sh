@@ -8,12 +8,14 @@ target=/Game/Maps/AugustaBackNine
 out="$root/data/unreal/back-nine"
 interpolation=bilinear
 play=0
+add_camellia=0
 prepare_only=0
 prepared=0
 args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --play) play=1; shift;;
+    --add-camellia) add_camellia=1; shift;;
     --smooth)
       target=/Game/Maps/AugustaBackNineSmooth
       out="$root/data/unreal/back-nine-smooth"
@@ -28,7 +30,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }
       args+=("$1" "$2"); shift 2;;
     --help)
-      echo "Usage: bash scripts/setup-back-nine.sh [--prepare-only | --from-prepared | --play] [--smooth] [--reuse-dem] [--osm-json PATH] [--spacing 1|2] [--landscape-size 1009|2017]"
+      echo "Usage: bash scripts/setup-back-nine.sh [--prepare-only | --from-prepared | --add-camellia | --play] [--smooth] [--reuse-dem] [--osm-json PATH] [--spacing 1|2] [--landscape-size 1009|2017]"
       exit 0;;
     *) if [[ "$play" == 1 ]]; then break; fi; echo "Unknown option: $1" >&2; exit 2;;
   esac
@@ -36,13 +38,40 @@ done
 export AIGOLFER_MAP_TARGET="$target"
 map="$root/unreal/Content/${target#/Game/}.umap"
 if [[ "$play" == 1 ]]; then
-  if [[ "$prepared" == 1 || "$prepare_only" == 1 || "${#args[@]}" != 0 ]]; then
+  if [[ "$prepared" == 1 || "$prepare_only" == 1 || "$add_camellia" == 1 || "${#args[@]}" != 0 ]]; then
     echo "--play cannot be combined with terrain preparation options." >&2
     exit 2
   fi
   exec bash scripts/run-unreal-hole12.sh play "$@"
 fi
 if [[ "$#" != 0 ]]; then echo "Unreal arguments after -- require --play." >&2; exit 2; fi
+if [[ "$add_camellia" == 1 ]]; then
+  if [[ "$prepared" == 1 || "$prepare_only" == 1 || "${#args[@]}" != 0 ]]; then
+    echo "--add-camellia installs into an existing map and doesn't take preparation options." >&2
+    exit 2
+  fi
+  if [[ ! -f "$map" ]]; then
+    echo "No existing map at $target. Run the regular setup first." >&2
+    exit 1
+  fi
+  export AIGOLFER_LANDSCAPE_MANIFEST="$out/landscape.json"
+  "$py" course-tools/detail_camellia.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
+  mkdir -p "$root/failed_maps"
+  backup="$(mktemp -d "$root/failed_maps/Camellia-backup.XXXXXX")"
+  cp -p "$map" "$backup/${map##*/}"
+  echo "Map backup: $backup/${map##*/}"
+  setup="$(mktemp -d "${TMPDIR:-/tmp}/aigolfer-camellia.XXXXXX")"
+  trap 'rm -f "$setup/saved"; rmdir "$setup"' EXIT
+  export AIGOLFER_SETUP_MARKER="$setup/saved"
+  bash scripts/run-unreal-hole12.sh editor -unattended -nosound \
+    "-ExecutePythonScript=$root/unreal/Content/Python/place_camellia.py"
+  if [[ ! -f "$AIGOLFER_SETUP_MARKER" || "$(cat "$AIGOLFER_SETUP_MARKER")" != "$target" ]]; then
+    echo "Editor did not confirm the Camellia update. Kept original map backup at $backup." >&2
+    exit 1
+  fi
+  echo "Installed No. 10 Camellia detail in $target"
+  exit 0
+fi
 if [[ "$prepare_only" == 0 && -e "$map" ]]; then
   echo "${map##*/} already exists; it will not be overwritten." >&2
   exit 1

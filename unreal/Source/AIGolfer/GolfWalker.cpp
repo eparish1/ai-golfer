@@ -103,8 +103,10 @@ void AGolfWalker::CycleReferenceView()
     if (!PC || !GetWorld()) return;
     TArray<ACameraActor*> Views;
     // Hole 12 has three reference cameras; the back nine has one per hole.
-    const int32 Count=BackNineFolder(GetWorld()->GetMapName())?9:3;
-    for (int32 Index=0; Index<Count; ++Index)
+    // Put the three Camellia looks first when installed; absent tags are skipped.
+    const bool bBackNine=BackNineFolder(GetWorld()->GetMapName())!=nullptr;
+    const TArray<int32> Indices=bBackNine ? TArray<int32>{9,10,11,0,1,2,3,4,5,6,7,8} : TArray<int32>{0,1,2};
+    for (int32 Index : Indices)
     {
         const FName Tag(*FString::Printf(TEXT("AIGolferReference%d"), Index));
         for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)

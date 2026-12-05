@@ -78,3 +78,7 @@ for index,view in enumerate(m.get("reference_cameras",[])):
     camera.set_editor_property("tags",[unreal.Name("AIGolferReference"+str(index))])
     camera.get_component_by_class(unreal.CameraComponent).set_editor_property("field_of_view",view["horizontal_fov_deg"])
 unreal.log("Scene built. Inspect terrain alignment and save the level and generated content manually.")
+
+if m.get("course_id")=="augusta-back-nine":
+    camellia=runpy.run_path(str(Path(__file__).with_name("place_camellia.py")))
+    camellia["place_camellia"](landscape,MANIFEST)

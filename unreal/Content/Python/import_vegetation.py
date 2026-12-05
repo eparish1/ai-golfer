@@ -36,7 +36,8 @@ roles={"pine":"AIGOLFER_TREE_MESH","rough":"AIGOLFER_ROUGH_GRASS_MESH","fringe":
        "broadleaf":"AIGOLFER_BROADLEAF_MESH",
        "azalea_pink":"AIGOLFER_AZALEA_PINK_MESH",
        "azalea_white":"AIGOLFER_AZALEA_WHITE_MESH",
-       "azalea_magenta":"AIGOLFER_AZALEA_MAGENTA_MESH"}
+       "azalea_magenta":"AIGOLFER_AZALEA_MAGENTA_MESH",
+       "camellia_rose":"AIGOLFER_CAMELLIA_ROSE_MESH"}
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 mesh_editor=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 if not hasattr(unreal,"GolfLandscapeLibrary"):
@@ -58,7 +59,7 @@ for entry,source_root in entries:
             raise RuntimeError("Existing asset is not a Static Mesh: "+role)
         configured[roles[role]]=mesh.get_path_name().split(".")[0]
         count=unreal.GolfLandscapeLibrary.count_mesh_triangles(mesh,0)
-        limit=30000 if role in ("pine","broadleaf") else 12000 if role.startswith("azalea") else 256
+        limit=30000 if role in ("pine","broadleaf") else 12000 if role.startswith(("azalea","camellia")) else 256
         if count<=0 or count>limit:
             raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({count} vs {limit})")
         unreal.log(f"{role}: {count} triangles; using licensed existing Unreal mesh")
@@ -105,13 +106,15 @@ for entry,source_root in entries:
     if len(meshes)!=1:
         raise RuntimeError("Expected one mesh for "+role+"; merge source mesh or specify mesh_asset_path")
     mesh=meshes[0]
-    limit=30000 if role in ("pine","broadleaf") else 12000 if role.startswith("azalea") else 256
+    limit=30000 if role in ("pine","broadleaf") else 12000 if role.startswith(("azalea","camellia")) else 256
     triangles=unreal.GolfLandscapeLibrary.count_mesh_triangles(mesh,0)
     if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
     if entry.get("flower_mesh"):
-        if role not in ("azalea_pink","azalea_white","azalea_magenta") or revision not in ("bloom_v1","bloom_v2"):
-            raise RuntimeError("Invalid azalea mesh revision")
+        azalea=role.startswith("azalea_") and revision in ("bloom_v1","bloom_v2")
+        camellia=role=="camellia_rose" and revision=="camellia_v1"
+        if not (azalea or camellia):
+            raise RuntimeError("Invalid flowering shrub mesh revision")
         module=runpy.run_path(str(Path(__file__).with_name("azalea_material.py")))
         mesh.set_material(0,module["material"](revision))
     if entry.get("polygon_tree"):

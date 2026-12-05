@@ -73,3 +73,25 @@ redraw the mapped boundaries. Water elevations and course placements are
 regenerated against the reconstructed heightfield; mapped water outlines and
 playing-surface classifications are unchanged. The Unreal landscape itself is
 still triangulated. Run the regular `--play` command to compare the two versions.
+
+## Hole-by-hole detail: No. 10, Camellia
+
+[Augusta's official No. 10 description](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI092)
+identifies three visual anchors: the downhill tee, the MacKenzie bunker through
+the fairway, and pines and camellias around the green plateau. The project uses
+the existing terrain drop and mapped bunker, not a hand-sculpted substitute.
+The new rose camellias have darker, broader leaves and layered flowers, and are
+grouped off the green in uneven pockets. Those pockets are art direction, not
+surveyed shrub coordinates. No terrain, lie masks, or routing changed.
+
+From an unbuilt map, use the normal setup (optionally `--smooth`) to include the
+art pass. For a previously built map, run `bash scripts/setup-back-nine.sh
+--smooth --add-camellia` with matching prepared data and Unreal closed.
+Omit `--smooth` for the original map. The command backs up the existing map
+before adding the detail actors. The `V` camera tour starts with the tee,
+MacKenzie bunker and green plateau when the detail is installed.
+
+Keep the same source/approximation distinction as we move to the other holes:
+White Dogwood (11), Golden Bell (12), Azalea (13), Chinese Fir (14), Firethorn
+(15), Redbud (16), Nandina (17), and Holly (18). Check the tee view, the playable
+conflict, and the green view before adding vegetation or landmarks.

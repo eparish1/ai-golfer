@@ -16,10 +16,13 @@ REVISION = "bloom_v2"
 COLORS = {"azalea_pink": (.61, .145, .205),
           "azalea_white": (.72, .65, .53),
           "azalea_magenta": (.42, .074, .125)}
+CAMELLIA_ROLE = "camellia_rose"
+CAMELLIA_REVISION = "camellia_v1"
 UP=np.array([0.,1.,0.])
 
 def shrub(role):
-    rng=np.random.default_rng(1200+list(COLORS).index(role))
+    camellia=role==CAMELLIA_ROLE
+    rng=np.random.default_rng(1710 if camellia else 1200+list(COLORS).index(role))
     v=[]; n=[]; c=[]; i=[]
     def triangle(a,b,d,col):
         normal=np.cross(b-a,d-a)
@@ -51,7 +54,7 @@ def shrub(role):
         roll = rng.uniform(-1.15, 1.15)
         u = u*np.cos(roll) + w*np.sin(roll)
         ridge = np.cross(axis,u)
-        color = np.array([.045,.121,.026])*rng.uniform(.65,1.6)
+        color = np.array([.025,.082,.022] if camellia else [.045,.121,.026])*rng.uniform(.65,1.6)
         color += rng.uniform(0,.014)*np.array([1.,.8,0.])
         stem = center-axis*length*.47
         tip = center+axis*length*.53-ridge*length*.025
@@ -60,15 +63,17 @@ def shrub(role):
         near=center-axis*length*.17
         far=center+axis*length*.24
         mid = center+ridge*length*.067
-        rim=(stem,near+u*length*.20,far+u*length*.17,tip,
-             far-u*length*.17,near-u*length*.20)
+        wide=.27 if camellia else .20
+        rim=(stem,near+u*length*wide,far+u*length*(wide-.03),tip,
+             far-u*length*(wide-.03),near-u*length*wide)
         for j,shade in enumerate((.94,1.02,1.08,1.0,.94,.88)):
             triangle(rim[j],rim[(j+1)%6],mid,color*shade)
-    def flower(center,axis,radius):
+    def flower(center,axis,radius,inner=False):
         axis=axis/np.linalg.norm(axis)
         u,w=basis(axis)
         phase=rng.uniform(0,2*np.pi)
-        col=np.array(COLORS[role])*rng.uniform(.82,1.12)
+        col=np.array((.56,.118,.178) if camellia else COLORS[role])*rng.uniform(.82,1.12)
+        if inner: col*=.81
         for k in range(5):
             phi=phase+k*2*np.pi/5
             d=np.cos(phi)*u+np.sin(phi)*w
@@ -105,6 +110,8 @@ def shrub(role):
         # Two dominant lobes and modest seed-dependent asymmetry.
         profile=1+.105*np.cos(3*phi+.35)+.09*np.sin(2*phi)
         u = radial*(.62*np.sin(polar)*profile)+UP*(.36+.50*np.cos(polar))
+        if camellia:
+            u*=np.array([.78,1.19,.78])
         u += rng.uniform(-.052,.052,3)
         outward=radial*np.sin(polar)+UP*np.cos(polar)
         pads.append((u,outward))
@@ -130,12 +137,14 @@ def shrub(role):
     # Small blossom groups occur on roughly one third of the branch pads.
     # Leave foliage between groups: no continuous ring, confetti or giant stars.
     rng.bit_generator.state = flower_rng_state
-    for k in sorted(rng.choice(len(pads),size=12,replace=False)):
+    for k in sorted(rng.choice(len(pads),size=8 if camellia else 12,replace=False)):
         u,outward=pads[k]
         for _ in range(int(rng.integers(3,6))):
             pos=u+outward*.115+rng.uniform(-.045,.045,3)
             axis=outward+UP*.23+rng.uniform(-.43,.43,3)
-            flower(pos,axis,rng.uniform(.018,.026))
+            radius=rng.uniform(.023,.033) if camellia else rng.uniform(.018,.026)
+            flower(pos,axis,radius)
+            if camellia: flower(pos+axis*.007,axis,radius*.65,inner=True)
     if len(v)>=65536 or len(i)>12000:
         raise ValueError("Shrub exceeds mesh budget")
     return np.array(v,np.float32),np.array(n,np.float32),np.array(c,np.float32),np.zeros((len(v),2),np.float32),np.array(i,np.uint16)
@@ -159,3 +168,15 @@ def build(out=OUT):
 
 if __name__=="__main__":
     print(json.dumps(build(),indent=2))
+
+
+def camellia_asset(out):
+    path=out/(CAMELLIA_ROLE+"_"+CAMELLIA_REVISION+".glb")
+    geo=shrub(CAMELLIA_ROLE)
+    glb(path,geo)
+    return {"role":CAMELLIA_ROLE,"file":path.name,
+            "sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+            "source_url":"https://github.com/eparish1/ai-golfer",
+            "license":"Original project-generated geometry and colors",
+            "asset_revision":CAMELLIA_REVISION,"flower_mesh":True,
+            "generate_lods":True,"triangle_count":len(geo[-1])}

@@ -14,6 +14,14 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     bool PlaceAt(const FVector& Near);
     bool Hit(const golf::Launch& Shot);
+    bool Putt(double SpeedMps, double Yaw);
+    void SetCup(const FVector& Point) { Cup=Point; bHasCup=true; }
+    bool IsHoled() const { return State.phase==golf::Phase::Holed; }
+    bool IsOutOfBounds() const { return State.phase==golf::Phase::OutOfBounds; }
+    bool NeedsRelief() const { return IsInWater() || IsOutOfBounds(); }
+    bool HasSurfaceData() const { return !SurfaceBytes.IsEmpty(); }
+    bool IsGreenAt(const FVector& Point) const { return SurfaceAt(Point)==golf::Surface::Green; }
+    bool IsOnGreen() const { return IsGreenAt(GetActorLocation()); }
     bool IsMoving() const { return State.phase==golf::Phase::Flight || State.phase==golf::Phase::Roll; }
     bool IsInWater() const { return State.phase==golf::Phase::Water; }
     void SetWind(FVector WindMps);
@@ -31,7 +39,11 @@ private:
     TArray<uint8> SurfaceBytes;
     uint32 Cols=0,Rows=0;
     double Width=0,Depth=0;
-    FVector CourseCenter=FVector::ZeroVector;
+    FVector CourseCenter=FVector::ZeroVector, Cup=FVector::ZeroVector;
+    bool bHasCup=false;
+    bool InCourse(FVector World) const;
+    bool ReadyToStrike() const;
+    void BeginShot();
     void LoadSurface();
     golf::Surface SurfaceAt(FVector World) const;
     bool GroundAt(FVector World,FHitResult& Hit) const;

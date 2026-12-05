@@ -1,10 +1,12 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "GolfRound.h"
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
 class AGolfBall;
+class AStaticMeshActor;
 
 UCLASS()
 class AIGOLFER_API AGolfWalker : public ACharacter
@@ -12,6 +14,9 @@ class AIGOLFER_API AGolfWalker : public ACharacter
     GENERATED_BODY()
 public:
     AGolfWalker();
+    virtual void Tick(float DeltaSeconds) override;
+    void RoundHUD(TArray<FString>& Lines, float& Power) const;
+    bool RoundTarget(FVector& Target) const;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 private:
     UPROPERTY(VisibleAnywhere)
@@ -27,7 +32,28 @@ private:
     void ResetToTee();
     void CaptureScreenshot();
     void CycleReferenceView();
-    void HitShot();
+    void PressShot();
+    void ReleaseShot();
+    void HitShot(float Power);
+    void AdvanceRound();
+    bool LoadBackNine();
+    bool SetUpCurrentHole();
+    float ShotPower() const;
+    struct FHole {
+        FString Name;
+        int32 Par=0;
+        FVector Tee, Green;
+        double Yaw=0;
+    };
+    TArray<FHole> Holes;
+    golf::Round Round;
+    FVector CupPoint=FVector::ZeroVector, PriorLie=FVector::ZeroVector;
+    bool bHasPriorLie=false, bRoundReady=false, bShowScorecard=false, bCharging=false;
+    bool bWasMoving=false;
+    double ChargeStart=0;
+    UPROPERTY()
+    TObjectPtr<AStaticMeshActor> FlagPole;
+    void PlaceFlag();
     void NextClub();
     void PreviousClub();
     void ResetBall();

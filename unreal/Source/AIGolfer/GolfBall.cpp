@@ -46,6 +46,10 @@ void AGolfBall::LoadSurface(){
         SurfaceBytes.Reset();Cols=Rows=0;UE_LOG(LogTemp,Warning,TEXT("Invalid golf surface data"));
     }
 }
+bool AGolfBall::InCourse(FVector World) const {
+    return HasSurfaceData() && FMath::Abs(World.X-CourseCenter.X)<.5*Width
+        && FMath::Abs(World.Y-CourseCenter.Y)<.5*Depth;
+}
 golf::Surface AGolfBall::SurfaceAt(FVector World) const {
     if(SurfaceBytes.IsEmpty())return golf::Surface::Fairway;
     double X=(World.X-CourseCenter.X)/Width+.5,Y=(World.Y-CourseCenter.Y)/Depth+.5;
@@ -65,10 +69,29 @@ bool AGolfBall::PlaceAt(const FVector& Near){
     Accumulator=0;HasLanding=HasShot=false;FlightTime=Apex=0;
     SetActorLocation(UE(State.pos));return true;
 }
+bool AGolfBall::ReadyToStrike() const {
+    return !IsMoving() && !NeedsRelief() && !IsHoled();
+}
+void AGolfBall::BeginShot() {
+    Start=State.pos;
+    Landing=Start;
+    HasShot=true;
+    HasLanding=false;
+    FlightTime=Apex=Accumulator=0;
+}
 bool AGolfBall::Hit(const golf::Launch& Shot){
-    if(IsMoving()||IsInWater())return false;
-    State=golf::launch(State.pos,Shot);Start=State.pos;Landing=Start;
-    HasShot=true;HasLanding=false;FlightTime=Apex=Accumulator=0;return true;
+    if(!ReadyToStrike())return false;
+    State=golf::launch(State.pos,Shot);
+    BeginShot();
+    return true;
+}
+bool AGolfBall::Putt(double SpeedMps,double Yaw){
+    FHitResult Hit;
+    if(!ReadyToStrike() || SpeedMps<=0 || !GroundAt(UE(State.pos),Hit))return false;
+    State=golf::putt(State.pos,SpeedMps,Yaw,Normal(Hit.ImpactNormal));
+    BeginShot();
+    HasLanding=true;
+    return true;
 }
 void AGolfBall::SetWind(FVector WindMps){Air.wind=Normal(WindMps);}
 void AGolfBall::Advance(){
@@ -88,8 +111,14 @@ void AGolfBall::Advance(){
             golf::impact(State,Normal(Hit.ImpactNormal),Surface);
         }else if(!HasLanding)FlightTime+=golf::Dt;
         Apex=std::max(Apex,State.pos.z-Start.z);
-        if(State.pos.z<Start.z-200 || (!HasLanding&&FlightTime>30)){State.phase=golf::Phase::Rest;State.vel={};}
+        if(bHasCup && !InCourse(UE(State.pos))) {
+            State.phase=golf::Phase::OutOfBounds; State.vel={}; State.spin={};
+        } else if(State.pos.z<Start.z-200 || (!HasLanding&&FlightTime>30)) {
+            State.phase=bHasCup?golf::Phase::OutOfBounds:golf::Phase::Rest; State.vel={};
+        }
     }else if(State.phase==golf::Phase::Roll){
+        const golf::Vec Previous=State.pos;
+        const double Speed=golf::norm(State.vel);
         FHitResult Hit;
         if(!GroundAt(UE(State.pos),Hit)){State.phase=golf::Phase::Flight;return;}
         golf::roll(State,Normal(Hit.ImpactNormal),SurfaceAt(Hit.ImpactPoint));
@@ -99,6 +128,15 @@ void AGolfBall::Advance(){
             if(UE(State.pos).Z-Floor.Z>15 && State.phase!=golf::Phase::Water){State.phase=golf::Phase::Flight;}
             else State.pos=SI(Floor);
         }else if(State.phase==golf::Phase::Roll)State.phase=golf::Phase::Flight;
+        if(bHasCup && State.phase!=golf::Phase::Water) {
+            if(!InCourse(UE(State.pos))) {
+                State.phase=golf::Phase::OutOfBounds; State.vel={}; State.spin={};
+            } else if(State.phase!=golf::Phase::Flight &&
+                      golf::capturesCup(Previous,State.pos,SI(Cup),Speed)) {
+                State.phase=golf::Phase::Holed; State.pos=SI(Cup)-golf::Vec{0,0,2*golf::Radius};
+                State.vel={}; State.spin={};
+            }
+        }
     }
 }
 void AGolfBall::Tick(float DeltaSeconds){
@@ -111,7 +149,8 @@ void AGolfBall::Tick(float DeltaSeconds){
 }
 FString AGolfBall::Summary() const {
     if(!HasShot)return TEXT("Ball ready");
-    const TCHAR* Phase=IsInWater()?TEXT("Water hazard"):IsMoving()?TEXT("In motion"):TEXT("At rest");
+    const TCHAR* Phase=IsHoled()?TEXT("Holed"):IsInWater()?TEXT("Water hazard"):
+        IsOutOfBounds()?TEXT("Out of bounds"):IsMoving()?TEXT("In motion"):TEXT("At rest");
     return FString::Printf(TEXT("%s | carry %.1f yd | total %.1f yd | apex %.1f yd | flight %.2f s"),
         Phase,Horizontal(Start,HasLanding?Landing:State.pos)/.9144,Horizontal(Start,State.pos)/.9144,Apex/.9144,FlightTime);
 }

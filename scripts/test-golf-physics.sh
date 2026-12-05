@@ -5,3 +5,5 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Iunreal/Source/AIGolfer tests/golf_physics_test.cpp -o "$tmp/golf-test"
 "$tmp/golf-test"
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Iunreal/Source/AIGolfer tests/golf_round_test.cpp -o "$tmp/golf-round-test"
+"$tmp/golf-round-test"

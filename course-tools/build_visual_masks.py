@@ -72,8 +72,17 @@ def export(manifest,features):
         with rasterio.open(temp,"w",driver="PNG",width=cols,height=rows,count=3,dtype="uint8") as ds:
             for channel,role in enumerate(names,1):
                 geom=effective[role]
-                if geom.is_empty: raise ValueError("Missing mapped surface: "+role)
+                if geom.is_empty:
+                    if role!="path": raise ValueError("Missing mapped surface: "+role)
+                    ds.write(np.zeros((rows,cols),dtype=np.uint8),channel)
+                    continue
                 boundary=geom.boundary
+                segments=[]
+                for line in shapely.get_parts(boundary):
+                    coordinates=shapely.get_coordinates(line)
+                    if len(coordinates)>1:
+                        segments.extend(shapely.linestrings(np.stack([coordinates[:-1],coordinates[1:]],axis=1)))
+                tree=shapely.STRtree(segments)
                 # Only evaluate exact vector distances for pixels near an edge.
                 near=boundary.buffer(BAND+max(w/cols,h/rows))
                 for row in range(0,rows,256):
@@ -86,7 +95,9 @@ def export(manifest,features):
                     if len(ix):
                         px=tx.c+(ix+.5)*tx.a
                         py=tx.f+(iy+.5)*tx.e
-                        distance=shapely.distance(shapely.points(px,py),boundary)
+                        indices,distances=tree.query_nearest(shapely.points(px,py),all_matches=False,return_distance=True)
+                        distance=np.empty(len(ix),dtype=float)
+                        distance[indices[0]]=distances
                         result[iy,ix]=encode_distance(distance,inside[iy,ix])
                     ds.write(result,channel,window=rasterio.windows.Window(0,row,cols,nr))
                 print("Vector distance field:",role,flush=True)

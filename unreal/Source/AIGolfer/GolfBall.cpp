@@ -146,7 +146,9 @@ void AGolfBall::Advance(){
         golf::roll(State,Normal(Hit.ImpactNormal),SurfaceAt(Hit.ImpactPoint));
         FHitResult Next;
         if(GroundAt(ToUnrealVector(State.pos),Next)){
-            const FVector Floor=Next.ImpactPoint+Next.ImpactNormal*(100*golf::Radius+.1);
+            // The vertical trace already fixes XY. Adding the normal offset in XY
+            // each 240 Hz step creates a spurious downhill displacement.
+            const FVector Floor=Next.ImpactPoint+FVector(0,0,(100*golf::Radius+.1)/FMath::Max(Next.ImpactNormal.Z,.25));
             if(ToUnrealVector(State.pos).Z-Floor.Z>15 && State.phase!=golf::Phase::Water){State.phase=golf::Phase::Flight;}
             else State.pos=ToSIVector(Floor);
         }else if(State.phase==golf::Phase::Roll)State.phase=golf::Phase::Flight;

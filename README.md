@@ -84,6 +84,19 @@ bash scripts/setup-back-nine.sh --smooth --upgrade
 bash scripts/setup-back-nine.sh --smooth --play
 ```
 
+### Experimental V9 graphics pass
+
+Close Unreal, then run:
+
+```bash
+bash scripts/setup-back-nine.sh --smooth --graphics
+bash scripts/setup-back-nine.sh --smooth --play -- -Hole=12
+```
+
+This downloads required 4K CC0 photographic maps into a separate cache, computes two packed vector-distance masks from the original course polygons, imports the existing textured turf meshes, creates a new material, and increases skylight fill. The map is backed up before installation. Terrain heights, collision, existing gameplay masks, pin locations, and trees are unchanged. The whole back-nine map receives the material, so compare Hole 12 first before deciding whether to keep it.
+
+The distance textures use power-of-two dimensions with a 32-million-pixel cap per texture; the nominal shader transition is 8 cm, not surveyed 8 cm boundary accuracy. The texture memory and expanded grass cull distance may affect Mac performance. This is a ground-rendering pass, not a new bunker mesh or full physical lighting calibration. If installation fails, keep the old map backup and inspect the editor log. The offline test command is `.venv/bin/python -m unittest discover -s course-tools -p test_visual_masks.py`.
+
 To replace polygon trees in an existing back-nine map, close Unreal and run:
 
 ```bash

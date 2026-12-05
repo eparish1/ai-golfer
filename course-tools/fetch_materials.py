@@ -10,7 +10,7 @@ import time
 
 ASSETS = {"grass": "leafy_grass", "sand": "sand_03", "woodland": "forrest_ground_01"}
 API = "https://api.polyhaven.com/files/"
-LIMIT = 24 * 1024 * 1024
+LIMIT = 96 * 1024 * 1024
 
 
 def request(url, limit):
@@ -39,33 +39,36 @@ MAP_KEYS = {
 }
 
 
-def select_map(files, kind):
-    for resolution in ("2k", "1k"):
+def select_map(files, kind, resolutions=("2k", "1k")):
+    for resolution in resolutions:
         for key in MAP_KEYS[kind]:
             variants = files.get(key, {}).get(resolution, {})
             for ext in ("jpg", "png"):
                 entry = variants.get(ext)
                 if isinstance(entry, dict) and entry.get("url"):
                     return entry, ext, resolution
-    raise ValueError(f"No supported 2k or 1k JPG/PNG for {kind}; available maps: {list(files)}")
+    raise ValueError(f"No supported {resolutions} JPG/PNG for {kind}; available maps: {list(files)}")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output-dir", type=Path, default=Path("data/materials"))
     p.add_argument("--stone",action="store_true",help="Include CC0 Rustic Stone Wall 02 masonry maps")
+    p.add_argument("--visual",action="store_true",help="Require 4K source maps for the visual upgrade")
     a = p.parse_args()
     a.output_dir.mkdir(parents=True, exist_ok=True)
     manifest = {"source": "https://polyhaven.com", "license": "CC0",
                 "credit": "Powered by Poly Haven", "files": {}}
     selected=dict(ASSETS)
+    if a.visual:
+        selected["woodland"]="forrest_ground_03"
     if a.stone:
         selected["stone"]="rustic_stone_wall_02"
     for label, slug in selected.items():
         files = json.loads(request(API + slug, 2 * 1024 * 1024))
         for kind in MAP_KEYS:
             try:
-                entry, ext, resolution = select_map(files, kind)
+                entry, ext, resolution = select_map(files, kind, ("4k",) if a.visual else ("2k","1k"))
             except ValueError as exc:
                 raise ValueError(f"{slug}: {exc}; inspect {API + slug}") from exc
             name = f"{label}_{kind}.{ext}"

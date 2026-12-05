@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "LandscapeProxy.h"
 #include "Misc/FileHelper.h"
 #include "Misc/CommandLine.h"
@@ -79,6 +80,9 @@ bool AGolfWalker::LoadBackNine()
         Parsed.Add(MoveTemp(H));
     }
     if(!Round.start(Pars))return false;
+    int32 StartHole=10;
+    if(FParse::Value(FCommandLine::Get(),TEXT("Hole="),StartHole)&&!Round.selectHole(StartHole))
+        UE_LOG(LogTemp,Warning,TEXT("Invalid -Hole=%d; starting on hole 10."),StartHole);
     Holes=MoveTemp(Parsed);
     return true;
 }
@@ -149,9 +153,39 @@ bool AGolfWalker::SetUpCurrentHole()
     return true;
 }
 
+void AGolfWalker::ToggleHoleSelector()
+{
+    if(!bRoundReady)return;
+    if(bHoleSelector){bHoleSelector=false;return;}
+    if(!IsValid(Ball)||Ball->IsMoving()||bCharging)return;
+    bHoleSelector=true;
+    SelectedHole=Round.hole();
+    GetCharacterMovement()->StopMovementImmediately();
+}
+void AGolfWalker::PreviousHoleChoice()
+{
+    if(bHoleSelector)SelectedHole=SelectedHole==10?18:SelectedHole-1;
+}
+void AGolfWalker::NextHoleChoice()
+{
+    if(bHoleSelector)SelectedHole=SelectedHole==18?10:SelectedHole+1;
+}
 void AGolfWalker::AdvanceRound()
 {
-    if(!bRoundReady||Round.phase==golf::RoundPhase::Playing)return;
+    if(!bRoundReady)return;
+    if(bHoleSelector){
+        if(!IsValid(Ball)||Ball->IsMoving()||bCharging){bHoleSelector=false;return;}
+        const golf::Round Previous=Round;
+        const int32 Choice=SelectedHole;
+        bHoleSelector=false;
+        if(!Round.selectHole(Choice)||!SetUpCurrentHole()){
+            Round=Previous;
+            if(GEngine)GEngine->AddOnScreenDebugMessage(-1,8,FColor::Orange,
+                TEXT("Could not load selected tee or cup. Previous hole retained."));
+        }
+        return;
+    }
+    if(Round.phase==golf::RoundPhase::Playing)return;
     const golf::Round Previous=Round;
     if(Round.phase==golf::RoundPhase::Holed)Round.next();
     else Round.start(Previous.pars);

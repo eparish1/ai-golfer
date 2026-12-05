@@ -33,6 +33,11 @@ def import_texture(path, name, kind="color", clamp=False):
         texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
         # Source nor_gl maps have OpenGL Y convention.
         texture.set_editor_property("flip_green_channel", True)
+    elif kind == "distance":
+        # Avoid BC block compression artifacts on the signed-distance zero crossing.
+        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
+        texture.set_editor_property("max_texture_size",8192)
+        texture.set_editor_property("lod_bias",0)
     elif kind == "mask":
         texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
     if clamp:

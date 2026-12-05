@@ -3,11 +3,13 @@
 #include "GameFramework/Character.h"
 #include "GolfRound.h"
 #include "GolfPutting.h"
+#include "GolfSwing.h"
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
 class AGolfBall;
 class AStaticMeshActor;
+class ACameraActor;
 
 UCLASS()
 class AIGOLFER_API AGolfWalker : public ACharacter
@@ -24,6 +26,7 @@ public:
     bool PuttAimGuide(FVector& From,FVector& To) const;
     bool PuttMeter(float Charge,double& FlatFeet) const;
     bool PuttTargetCharge(double& Charge) const;
+    bool SwingSnap(float& Cursor,float& Power) const;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 private:
     UPROPERTY(VisibleAnywhere)
@@ -41,7 +44,26 @@ private:
     void CycleReferenceView();
     void PressShot();
     void ReleaseShot();
-    void HitShot(float Power);
+    void HitShot(float Power,double Error=0.);
+    void ToggleSwingMode();
+    void CancelSwing();
+    void TickSwing();
+    bool bThreeClick=true;
+    bool bSnapStage=false;
+    float LockedPower=0.f;
+    double SnapStart=0.;
+    FString LastStrike;
+    void ToggleFollowCamera();
+    void StartFollowCamera(double Yaw,bool bPutt);
+    void StopFollowCamera(bool bBlend=true);
+    void TickFollowCamera(float DeltaSeconds);
+    bool bFollowEnabled=false;
+    bool bFollowing=false;
+    bool bFollowPutt=false;
+    FVector FollowDirection=FVector::ForwardVector;
+    double FollowStoppedAt=-1.;
+    UPROPERTY()
+    TObjectPtr<ACameraActor> FollowCamera;
     void TogglePuttView();
     void TogglePuttRange();
     bool CanReadGreen() const;

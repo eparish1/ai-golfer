@@ -69,7 +69,7 @@ bash scripts/setup-back-nine.sh --from-prepared # build the editor target and sa
 bash scripts/setup-back-nine.sh --play
 ```
 
-The round starts on 10. Hold and release **left click** for power, **Q/E** select clubs,
+The round starts on 10. The default three-click swing uses **left click** to start, click again to lock power, and click a third time as the snap needle crosses the center mark. Early/late timing changes direction, spin and strike efficiency. If the needle passes the entire snap meter without a click, the shot plays with a late-strike penalty. **Right click** cancels before the strike, **M** switches to the previous hold-and-release swing, **B** toggles the ball-follow camera (off by default; returns to the player shortly after the ball stops), **Q/E** select clubs,
 and **G** walks you directly to the ball and faces the pin. The putter is selected automatically
 after the ball comes to rest on the green. The cup captures a slow rolling ball; it is a
 gameplay zone on the solid terrain, not a carved hole. The 2026 Masters Sunday pins are
@@ -93,7 +93,7 @@ bash scripts/setup-back-nine.sh --smooth --play
 
 This backs up the selected map, reuses the exact tree meshes from the flowers, turf, LiDAR or baseline Hole 12 map (in that order), and preserves other scenery and terrain. Fresh builds use the same tree source automatically. If no non-polygon source is available, setup fails rather than falling back to polygon trees.
 
-On the green, press **G** to line up behind the ball, or **C** to toggle the low green-reading view. In that view, downhill arrows sample the actual green collision surface, mouse yaw is slowed, and holding left click shows an approximate rolling path with the selected pace. **X** switches between touch and lag ranges. The gold meter tick estimates the required level-green pace from the cup elevation; it is not an exact break solution. The cup is drawn on the surface but still uses a speed-dependent capture zone rather than a carved hole.
+On the green, press **G** to line up behind the ball, or **C** to toggle the low green-reading view. In that view, downhill arrows sample the actual green collision surface, mouse yaw is slowed, and the swing power phase shows an approximate rolling path with the selected pace. **X** switches between touch and lag ranges. The gold meter tick estimates the required level-green pace from the cup elevation; it is not an exact break solution. The cup is drawn on the surface but still uses a speed-dependent capture zone rather than a carved hole.
 
 Omit `--smooth` for the original map. The upgrade backs up the map, builds the current
 native code and installs the hole scenery, bridges, grandstands, ambience and

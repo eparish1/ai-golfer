@@ -59,11 +59,14 @@ void AGolfWalker::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("GolfSwingMode", IE_Pressed, this, &AGolfWalker::ToggleSwingMode);
     Input->BindAction("GolfFollowCamera", IE_Pressed, this, &AGolfWalker::ToggleFollowCamera);
     Input->BindAction("GolfCancelSwing", IE_Pressed, this, &AGolfWalker::CancelSwing);
+    Input->BindAction("GolfHoleSelector", IE_Pressed, this, &AGolfWalker::ToggleHoleSelector);
+    Input->BindAction("GolfPreviousHoleChoice", IE_Pressed, this, &AGolfWalker::PreviousHoleChoice);
+    Input->BindAction("GolfNextHoleChoice", IE_Pressed, this, &AGolfWalker::NextHoleChoice);
 }
-void AGolfWalker::Forward(float V) { if (Controller && ReferenceView < 0 && !bFollowing && !bCharging) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X), V); }
-void AGolfWalker::Right(float V) { if (Controller && ReferenceView < 0 && !bFollowing && !bCharging) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y), V); }
-void AGolfWalker::LookYaw(float V) { if (ReferenceView < 0 && !bFollowing) AddControllerYawInput(V*(bPuttView?.28f:1.f)); }
-void AGolfWalker::LookPitch(float V) { if (ReferenceView < 0 && !bFollowing) AddControllerPitchInput(V); }
+void AGolfWalker::Forward(float V) { if (Controller && ReferenceView < 0 && !bFollowing && !bCharging && !bHoleSelector) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X), V); }
+void AGolfWalker::Right(float V) { if (Controller && ReferenceView < 0 && !bFollowing && !bCharging && !bHoleSelector) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y), V); }
+void AGolfWalker::LookYaw(float V) { if (ReferenceView < 0 && !bFollowing && !bHoleSelector) AddControllerYawInput(V*(bPuttView?.28f:1.f)); }
+void AGolfWalker::LookPitch(float V) { if (ReferenceView < 0 && !bFollowing && !bHoleSelector) AddControllerPitchInput(V); }
 void AGolfWalker::Sprint() { GetCharacterMovement()->MaxWalkSpeed = 800; }
 void AGolfWalker::StopSprint() { GetCharacterMovement()->MaxWalkSpeed = 420; }
 
@@ -83,6 +86,7 @@ void AGolfWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
 }
 void AGolfWalker::ToggleFly()
 {
+    if(bHoleSelector)return;
     if (ReferenceView >= 0) return;
     StopFollowCamera(false);
     bPuttView=false;
@@ -92,10 +96,11 @@ void AGolfWalker::ToggleFly()
 }
 void AGolfWalker::Vertical(float V)
 {
-    if (bFlying && ReferenceView < 0) AddMovementInput(FVector::UpVector, V);
+    if (bFlying && ReferenceView < 0 && !bHoleSelector) AddMovementInput(FVector::UpVector, V);
 }
 void AGolfWalker::ResetToTee()
 {
+    bHoleSelector=false;
     StopFollowCamera(false);
     if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->SetViewTarget(this);
     ReferenceView = -1;
@@ -117,6 +122,7 @@ void AGolfWalker::CaptureScreenshot()
 
 void AGolfWalker::CycleReferenceView()
 {
+    if(bHoleSelector)return;
     APlayerController* PC = Cast<APlayerController>(Controller);
     if (!PC || !GetWorld()) return;
     TArray<ACameraActor*> Views;
@@ -209,14 +215,16 @@ float AGolfWalker::ShotPower() const {
     return float(FMath::Clamp((GetWorld()->GetTimeSeconds()-ChargeStart)/SwingPowerSeconds(),0.,Limit));
 }
 bool AGolfWalker::CanReadGreen() const {
-    return bRoundReady && Round.phase==golf::RoundPhase::Playing && ReferenceView<0 && !bFlying
+    return !bHoleSelector && bRoundReady && Round.phase==golf::RoundPhase::Playing && ReferenceView<0 && !bFlying
         && ClubIndex==PutterIndex && IsValid(Ball) && Ball->IsOnGreen()
         && !Ball->IsMoving() && !Ball->NeedsRelief() && !Ball->IsHoled();
 }
 void AGolfWalker::TogglePuttView(){
+    if(bHoleSelector)return;
     if(!bCharging && (bPuttView||CanReadGreen()))bPuttView=!bPuttView;
 }
 void AGolfWalker::TogglePuttRange(){
+    if(bHoleSelector)return;
     if(!bCharging && bRoundReady && Round.phase==golf::RoundPhase::Playing
         && ReferenceView<0 && ClubIndex==PutterIndex && IsValid(Ball) && !Ball->IsMoving())
         PuttRange=PuttRange==golf::PuttRange::Touch?golf::PuttRange::Lag:golf::PuttRange::Touch;
@@ -278,18 +286,20 @@ bool AGolfWalker::IsAtBall() const {
         && FMath::Abs(GetActorLocation().Z-Ball->GetActorLocation().Z)<280.;
 }
 void AGolfWalker::ToggleSwingMode(){
+    if(bHoleSelector)return;
     if(bCharging || (IsValid(Ball)&&Ball->IsMoving()))return;
     bThreeClick=!bThreeClick;
     GolfMessage(bThreeClick?TEXT("Classic circular swing"):TEXT("Hold and release swing"));
 }
 void AGolfWalker::CancelSwing(){
+    bHoleSelector=false;
     bCharging=false;
     bSnapStage=false;
     PuttPreview.Reset();
     NextPuttPreview=0.;
 }
 bool AGolfWalker::CircularSwing(float& Cursor,float& Locked,bool& Active,bool& Returning) const {
-    if(!bThreeClick||bFollowing||ReferenceView>=0||bFlying||!Controller)return false;
+    if(bHoleSelector||!bThreeClick||bFollowing||ReferenceView>=0||bFlying||!Controller)return false;
     if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||!IsAtBall()))return false;
     if(IsValid(Ball)&&(Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled()))return false;
     Active=bCharging;
@@ -320,7 +330,7 @@ void AGolfWalker::TickSwing(){
     }
 }
 void AGolfWalker::PressShot(){
-    if(ReferenceView>=0||bFlying||bFollowing||!Controller||!EnsureBall()||
+    if(bHoleSelector||ReferenceView>=0||bFlying||bFollowing||!Controller||!EnsureBall()||
         Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled())return;
     if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing))return;
     if(!Holes.IsEmpty()&&!IsAtBall()){GolfMessage(TEXT("Press G to return to your ball."));return;}
@@ -385,6 +395,7 @@ void AGolfWalker::HitShot(float Power,double Error){
     else GolfMessage(FString::Printf(TEXT("%s | %.0f mph | %.0f deg"),C.Name,Speed,C.Angle));
 }
 void AGolfWalker::ToggleFollowCamera(){
+    if(bHoleSelector)return;
     bFollowEnabled=!bFollowEnabled;
     if(!bFollowEnabled)StopFollowCamera();
     else if(ReferenceView<0&&IsValid(Ball)&&Ball->IsMoving()&&Controller)
@@ -480,18 +491,21 @@ void AGolfWalker::Tick(float DeltaSeconds){
     bWasMoving=Ball->IsMoving();
 }
 void AGolfWalker::NextClub(){
+    if(bHoleSelector)return;
     if(bCharging)return;
     ClubIndex=(ClubIndex+1)%UE_ARRAY_COUNT(Clubs);
     if(ClubIndex!=PutterIndex)bPuttView=false;
     if(Holes.IsEmpty())ShowShot();
 }
 void AGolfWalker::PreviousClub(){
+    if(bHoleSelector)return;
     if(bCharging)return;
     ClubIndex=(ClubIndex+UE_ARRAY_COUNT(Clubs)-1)%UE_ARRAY_COUNT(Clubs);
     if(ClubIndex!=PutterIndex)bPuttView=false;
     if(Holes.IsEmpty())ShowShot();
 }
 void AGolfWalker::ResetBall(){
+    if(bHoleSelector)return;
     CancelSwing();
     if(!Holes.IsEmpty()){
         if(!bRoundReady||!bHasPriorLie||Round.phase!=golf::RoundPhase::Playing
@@ -515,6 +529,7 @@ void AGolfWalker::ShowShot(){
     GolfMessage(FString::Printf(TEXT("%s | %s"),Clubs[ClubIndex].Name,IsValid(Ball)?*Ball->Summary():TEXT("Ball not launched")));
 }
 void AGolfWalker::GoToBall(){
+    if(bHoleSelector)return;
     if(bCharging||!IsValid(Ball)||Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled()||ReferenceView>=0)return;
     StopFollowCamera(false);
     FRotator Aim=GetActorRotation();
@@ -559,6 +574,19 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         return;
     }
     if(!bRoundReady){Lines.Add(TEXT("Loading back nine…"));return;}
+    if(bHoleSelector){
+        Power=-1.f;
+        Lines.Add(TEXT("SELECT HOLE  |  AUGUSTA BACK NINE"));
+        Lines.Add(TEXT("Left / Right: choose  |  Enter: play  |  H: cancel"));
+        for(int32 I=0;I<Holes.Num();++I){
+            const int32 Number=10+I;
+            const FString Score=Round.scores[I]?FString::Printf(TEXT("  |  %d strokes"),Round.scores[I]):TEXT("");
+            Lines.Add(FString::Printf(TEXT("%s %d  |  %s  |  Par %d%s"),
+                Number==SelectedHole?TEXT(">>"):TEXT("  "),Number,*Holes[I].Name,Holes[I].Par,*Score));
+        }
+        Lines.Add(TEXT("Selected hole restarts; other completed scores stay."));
+        return;
+    }
     const auto& Hole=Holes[static_cast<int32>(Round.index)];
     if(ReferenceView>=0){
         Lines.Add(ReferenceViewTitle);
@@ -625,4 +653,5 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         }
         Lines.Add(FString::Printf(TEXT("Completed: %d strokes / %+d to par"),Round.total(),Round.total()-Round.completedPar()));
     }else Lines.Add(TEXT("Tab: scorecard"));
+    Lines.Add(TEXT("H: select any hole"));
 }

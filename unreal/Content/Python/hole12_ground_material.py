@@ -12,7 +12,7 @@ MANIFEST = Path(os.environ.get("AIGOLFER_LANDSCAPE_MANIFEST",
     str(ROOT / "data/unreal/hole12/landscape.json"))).resolve()
 DATA = MANIFEST.parent
 m = json.loads(MANIFEST.read_text())
-ASSET_ROOT = "/Game/AIGolfer/Generated/Hole12"
+ASSET_ROOT = os.environ.get("AIGOLFER_GENERATED_ROOT", "/Game/AIGolfer/Generated/Hole12")
 BENCHMARK = os.environ.get("AIGOLFER_BENCHMARK_TURF") == "1"
 TEXTURED = BENCHMARK and os.environ.get("AIGOLFER_TEXTURED_TURF") == "1"
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)

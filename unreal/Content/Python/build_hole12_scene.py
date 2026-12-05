@@ -16,7 +16,6 @@ MANIFEST = Path(os.environ.get("AIGOLFER_LANDSCAPE_MANIFEST",
     str(ROOT / "data/unreal/hole12/landscape.json"))).resolve()
 DATA = MANIFEST.parent
 m = json.loads(MANIFEST.read_text())
-ASSET_ROOT = "/Game/AIGolfer/Generated/Hole12"
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 assets = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -61,7 +60,8 @@ else:
 if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
     water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
     water_module["build_water_scene"](landscape,MANIFEST)
-place_bridge(landscape)
+if m.get("course_id") != "augusta-back-nine":
+    place_bridge(landscape)
 if os.environ.get("AIGOLFER_SKIP_AMBIENCE")!="1":
     audio_module=runpy.run_path(str(Path(__file__).with_name("place_hole12_ambience.py")))
     audio_module["place_ambience"](landscape,MANIFEST)

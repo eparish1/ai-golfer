@@ -94,7 +94,9 @@ void AGolfWalker::CycleReferenceView()
     APlayerController* PC = Cast<APlayerController>(Controller);
     if (!PC || !GetWorld()) return;
     TArray<ACameraActor*> Views;
-    for (int32 Index=0; Index<3; ++Index)
+    // Hole 12 has three reference cameras; the back nine has one per hole.
+    const int32 Count=GetWorld()->GetMapName().EndsWith(TEXT("AugustaBackNine"))?9:3;
+    for (int32 Index=0; Index<Count; ++Index)
     {
         const FName Tag(*FString::Printf(TEXT("AIGolferReference%d"), Index));
         for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)

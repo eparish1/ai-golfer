@@ -2,7 +2,7 @@
 import os
 import unreal
 
-ASSET_ROOT="/Game/AIGolfer/Generated/Hole12"
+ASSET_ROOT = os.environ.get("AIGOLFER_GENERATED_ROOT", "/Game/AIGolfer/Generated/Hole12")
 NAME="M_CreekWater_V3"
 
 def creek_material():

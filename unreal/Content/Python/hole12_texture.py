@@ -1,7 +1,8 @@
 """Shared local texture import for generated Hole12 materials."""
 import hashlib
+import os
 import unreal
-ASSET_ROOT="/Game/AIGolfer/Generated/Hole12"
+ASSET_ROOT = os.environ.get("AIGOLFER_GENERATED_ROOT", "/Game/AIGolfer/Generated/Hole12")
 assets=unreal.AssetToolsHelpers.get_asset_tools()
 
 def import_texture(path, name, kind="color", clamp=False):

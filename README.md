@@ -49,3 +49,30 @@ See the [project plan](docs/PROJECT_PLAN.md) for architecture, milestones, accep
 Proposed stack: Godot 4, Terrain3D and Python geospatial tooling; target native Apple Silicon execution. These choices will be validated during the bootstrap milestone.
 
 This is an independent project, not affiliated with or endorsed by Augusta National Golf Club or any golf equipment or software vendor.
+
+### Augusta back nine in Unreal (first detail pass)
+
+This adds a separate `AugustaBackNine` map for holes 10–18. It does not replace the Hole 12 maps.
+One continuous landscape uses the USGS 3DEP elevation service and half-meter OpenStreetMap surface
+masks for the greens, tees, fairways, bunkers, woodland and water. The scenery uses the polygon-tree,
+textured turf and flowering-shrub assets, with artistic azalea plantings around 12 and 13.
+Terrain is sampled at 1 m by default; the source service's native resolution may be coarser.
+The georeferenced route endpoints are mapped approximations, not surveyed tees and pins.
+Water elevations, tree species and planting locations are visual estimates.
+
+With the project's Python environment and UE 5.7/Xcode set up:
+
+```bash
+.venv/bin/python -m pip install -r course-tools/requirements.txt shapely==2.1.2
+bash scripts/setup-back-nine.sh --prepare-only  # bake and validate data, no Unreal required
+bash scripts/setup-back-nine.sh --from-prepared # build the editor target and save the new map
+bash scripts/setup-back-nine.sh --play
+```
+
+Initial spawn is on 10; press **V** to cycle through one overview per hole. All nine holes
+share a terrain and golf-physics surface map. This does not add scoring or automatic hole
+advancement. Bridge and other landmark props from the standalone Hole 12 scene are not
+installed into this first pass. Use `--landscape-size 1009` on the prepare step for a
+lighter Unreal landscape, or use `--reuse-dem` to reuse the exact
+matching DEM crop. Prepared inputs are under `data/back-nine` and output/provenance under
+`data/unreal/back-nine`. Setup refuses to overwrite an existing `AugustaBackNine.umap`.

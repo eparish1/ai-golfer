@@ -38,7 +38,8 @@ def actor(label, cls, location, rotation):
         found.set_actor_rotation(rotation,False)
     return found
 
-player = actor("AI Golfer - Hole 12 Tee",unreal.PlayerStart,position,rotation)
+tee_label = start["name"] if manifest.get("course_id") == "augusta-back-nine" else "Hole 12 Tee"
+player = actor("AI Golfer - "+tee_label,unreal.PlayerStart,position,rotation)
 origin = unreal.Vector(center.x,center.y,base_z)
 zero = unreal.Rotator(0,0,0)
 lighting=manifest.get("lighting",{})

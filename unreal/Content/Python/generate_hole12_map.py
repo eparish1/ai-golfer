@@ -1,11 +1,13 @@
 """Explicit command-line generation entry point; never replace an existing map."""
+import json
 import os
 from pathlib import Path
 import runpy
 import unreal
 
 target=os.environ.get("AIGOLFER_MAP_TARGET","/Game/Maps/Hole12")
-if target not in ("/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12_Lidar_Polygon","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar_Flowers"):
+back_nine = target == "/Game/Maps/AugustaBackNine"
+if target not in ("/Game/Maps/AugustaBackNine","/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12_Lidar_Polygon","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar_Flowers"):
     raise RuntimeError("Unsupported generated map target")
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 if unreal.EditorAssetLibrary.does_asset_exist(target):
@@ -14,6 +16,12 @@ root=Path(unreal.Paths.project_dir()).resolve().parent
 manifest=Path(os.environ.get("AIGOLFER_LANDSCAPE_MANIFEST",str(root/"data/unreal/hole12/landscape.json")))
 if not manifest.is_file():
     raise RuntimeError("Prepare course data before generating a map")
+if back_nine:
+    data = json.loads(manifest.read_text())
+    if data.get("course_id") != "augusta-back-nine" or [h["number"] for h in data.get("holes", [])] != list(range(10,19)):
+        raise RuntimeError("AugustaBackNine requires a validated manifest with all nine holes")
+generated = "/Game/AIGolfer/Generated/" + ("AugustaBackNine" if back_nine else "Hole12")
+os.environ["AIGOLFER_GENERATED_ROOT"] = generated
 if not hasattr(unreal,"GolfLandscapeLibrary"):
     raise RuntimeError("Compile AIGolferEditor first")
 # Create an empty map through the supported LevelEditorSubsystem API.
@@ -29,10 +37,12 @@ if vegetation.is_file() or (root/"data/vegetation/assets.generated.json").is_fil
     runpy.run_path(str(Path(__file__).with_name("import_vegetation.py")),run_name="__main__")
 runpy.run_path(str(Path(__file__).with_name("build_hole12_scene.py")),run_name="__main__")
 # Save only content owned by the generated scene and vegetation imports.
-for folder in ("/Game/AIGolfer/Generated/Hole12","/Game/AIGolfer/Vegetation"):
+for folder in (generated, "/Game/AIGolfer/Vegetation"):
     if unreal.EditorAssetLibrary.does_directory_exist(folder):
         if not unreal.EditorAssetLibrary.save_directory(folder,only_if_is_dirty=True,recursive=True):
             raise RuntimeError("Failed to save generated assets in "+folder)
 if not levels.save_current_level():
-    raise RuntimeError("Failed to save generated Hole12 map")
+    raise RuntimeError("Failed to save generated map: "+target)
+if back_nine and os.environ.get("AIGOLFER_SETUP_MARKER"):
+    Path(os.environ["AIGOLFER_SETUP_MARKER"]).write_text(target+"\n")
 unreal.log("AI Golfer: generated and saved "+target)

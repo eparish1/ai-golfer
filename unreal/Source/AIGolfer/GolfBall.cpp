@@ -31,7 +31,8 @@ void AGolfBall::LoadSurface(){
         FVector Extent;It->GetActorBounds(false,CourseCenter,Extent);break;
     }
     const FString Map=GetWorld()->GetMapName();
-    const FString Folder=Map.Contains(TEXT("Hole12_Lidar"))?TEXT("hole12-lidar"):TEXT("hole12");
+    const FString Folder=Map.EndsWith(TEXT("AugustaBackNine"))?TEXT("back-nine"):
+        Map.Contains(TEXT("Hole12_Lidar"))?TEXT("hole12-lidar"):TEXT("hole12");
     const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()/TEXT("../data/unreal")/Folder/TEXT("play_surface.bin"));
     if(!FFileHelper::LoadFileToArray(SurfaceBytes,*Path)||SurfaceBytes.Num()<28 ||
         FMemory::Memcmp(SurfaceBytes.GetData(),"GLF1",4)!=0){

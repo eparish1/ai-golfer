@@ -203,3 +203,22 @@ drawings. The original photos are references only.
 | 16 Redbud | Stand beside the tee, with adjacent viewing from 15; keep the green-side hillside free of invented tiers. [Tournament tee photograph](https://augustatoday.com/2025/04/04/masters-25-a-guide-to-navigating-the-tournament/). |
 | 17 Nandina | Left of the green, consistent with the map and [tournament photo essay](https://www.chrisbodig.com/?p=389). |
 | 18 Holly | No added stand. Preserve the grass amphitheater and chair gallery rather than adding structures around the finish. [Associated Press reporting](https://www.foxsports.com/stories/golf/best-seat-for-masters-finish-requires-chair-early-arrival). |
+
+## Putting the back nine
+
+Once the ball is on the green, **G** sets you behind it in a low putting
+view. **C** toggles the view while you walk around and read the green.
+The short line from the ball shows aim only: it does not forecast the
+break or compensate for slope.
+
+Hold and release left click as before. **X** switches between **Touch**
+(up to 12 feet on a level green) and **Lag** (up to 63 feet). The game
+selects Touch inside 10 feet after the ball stops, and Lag otherwise.
+The meter shows equivalent pace on a flat green, not how far the ball
+will roll on the current slope. Cup distance and the result of the last
+putt are in feet. The putting surface, green speed, and cup rules have
+not changed.
+
+Pull the back-nine branch and launch with the native build enabled.
+The putting changes work on an existing original or smooth map; no
+scenery update or terrain bake is needed.

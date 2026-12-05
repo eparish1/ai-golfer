@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "GolfRound.h"
+#include "GolfPutting.h"
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
@@ -20,6 +21,8 @@ public:
     const TArray<FVector>* RoundFlightTrail() const;
     double RoundTrailOpacity() const;
     bool RoundWind(FVector2D& RelativeMph) const;
+    bool PuttAimGuide(FVector& From,FVector& To) const;
+    bool PuttMeter(float Charge,double& FlatFeet) const;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 private:
     UPROPERTY(VisibleAnywhere)
@@ -38,6 +41,12 @@ private:
     void PressShot();
     void ReleaseShot();
     void HitShot(float Power);
+    void TogglePuttView();
+    void TogglePuttRange();
+    bool CanReadGreen() const;
+    bool bPuttView=false;
+    bool bLastStrokeWasPutt=false;
+    golf::PuttRange PuttRange=golf::PuttRange::Touch;
     void AdvanceRound();
     bool LoadBackNine();
     bool SetUpCurrentHole();

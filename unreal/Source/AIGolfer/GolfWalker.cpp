@@ -53,6 +53,8 @@ void AGolfWalker::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("GolfResetBall", IE_Pressed, this, &AGolfWalker::ResetBall);
     Input->BindAction("GolfStats", IE_Pressed, this, &AGolfWalker::ShowShot);
     Input->BindAction("GolfGoToBall", IE_Pressed, this, &AGolfWalker::GoToBall);
+    Input->BindAction("GolfPuttView", IE_Pressed, this, &AGolfWalker::TogglePuttView);
+    Input->BindAction("GolfPuttRange", IE_Pressed, this, &AGolfWalker::TogglePuttRange);
 }
 void AGolfWalker::Forward(float V) { if (Controller && ReferenceView < 0) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X), V); }
 void AGolfWalker::Right(float V) { if (Controller && ReferenceView < 0) AddMovementInput(FRotationMatrix(FRotator(0,Controller->GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y), V); }
@@ -72,6 +74,8 @@ void AGolfWalker::BeginPlay()
 void AGolfWalker::ToggleFly()
 {
     if (ReferenceView >= 0) return;
+    bPuttView=false;
+    bCharging=false;
     bFlying = !bFlying;
     GetCharacterMovement()->SetMovementMode(bFlying ? MOVE_Flying : MOVE_Falling);
 }
@@ -83,6 +87,7 @@ void AGolfWalker::ResetToTee()
 {
     if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->SetViewTarget(this);
     ReferenceView = -1;
+    bPuttView=false;
     bCharging=false;
     GetCharacterMovement()->StopMovementImmediately();
     if (TeleportTo(TeeLocation, TeeRotation))
@@ -182,7 +187,36 @@ bool AGolfWalker::EnsureBall(){
     return true;
 }
 float AGolfWalker::ShotPower() const {
-    return FMath::Clamp(float((GetWorld()->GetTimeSeconds()-ChargeStart)/1.4),0.f,1.f);
+    const double Seconds=ClubIndex==PutterIndex && bRoundReady
+        ? golf::puttChargeSeconds(PuttRange) : 1.4;
+    return FMath::Clamp(float((GetWorld()->GetTimeSeconds()-ChargeStart)/Seconds),0.f,1.f);
+}
+bool AGolfWalker::CanReadGreen() const {
+    return bRoundReady && Round.phase==golf::RoundPhase::Playing && ReferenceView<0 && !bFlying
+        && ClubIndex==PutterIndex && IsValid(Ball) && Ball->IsOnGreen()
+        && !Ball->IsMoving() && !Ball->NeedsRelief() && !Ball->IsHoled();
+}
+void AGolfWalker::TogglePuttView(){
+    if(!bCharging && (bPuttView||CanReadGreen()))bPuttView=!bPuttView;
+}
+void AGolfWalker::TogglePuttRange(){
+    if(!bCharging && bRoundReady && Round.phase==golf::RoundPhase::Playing
+        && ReferenceView<0 && ClubIndex==PutterIndex && IsValid(Ball) && !Ball->IsMoving())
+        PuttRange=PuttRange==golf::PuttRange::Touch?golf::PuttRange::Lag:golf::PuttRange::Touch;
+}
+bool AGolfWalker::PuttMeter(float Charge,double& FlatFeet) const{
+    if(!bRoundReady||ClubIndex!=PutterIndex||Charge<0.f)return false;
+    FlatFeet=golf::flatPuttFeet(Charge,PuttRange);
+    return true;
+}
+bool AGolfWalker::PuttAimGuide(FVector& From,FVector& To) const {
+    if(!CanReadGreen()||!IsAtBall()||!Controller)return false;
+    FVector Normal;
+    if(!Ball->LieNormal(Normal)||Normal.Z<.8)return false;
+    const FVector Aim=FRotator(0,Controller->GetControlRotation().Yaw,0).Vector()*65.;
+    From=Ball->GetActorLocation()+FVector(0,0,2.);
+    To=From+Aim-FVector(0,0,FVector::DotProduct(Aim,Normal)/Normal.Z);
+    return true;
 }
 bool AGolfWalker::IsAtBall() const {
     return IsValid(Ball) && FVector::DistSquared2D(GetActorLocation(),Ball->GetActorLocation())<=450.*450.
@@ -209,13 +243,15 @@ void AGolfWalker::HitShot(float Power){
     const FVector Lie=Ball->GetActorLocation();
     const double Yaw=Controller->GetControlRotation().Yaw;
     const bool bPutt=ClubIndex==PutterIndex;
-    const double Speed=bPutt?4.6*FMath::Max(double(Power),.025):C.Speed*FMath::Max(double(Power),.14);
+    const double Speed=bPutt ? (bRoundReady ? golf::puttSpeed(Power,PuttRange)
+        : 4.6*FMath::Max(double(Power),.025)) : C.Speed*FMath::Max(double(Power),.14);
     golf::Launch Shot{Speed,C.Angle,C.Spin*std::sqrt(FMath::Max(double(Power),.14)),0,Yaw};
     if(bRoundReady && !bPutt)Shot=golf::applyLie(Shot,Ball->LieSurface());
     const bool bHit=bPutt?Ball->Putt(Speed,Yaw):Ball->Hit(Shot);
     if(!bHit){GolfMessage(TEXT("Ball not ready. Wait or take relief with T."));return;}
     if(bRoundReady){
         ShotStoppedAt=-1.;
+        bLastStrokeWasPutt=bPutt;
         Round.strike();
         PriorLie=Lie;
         bHasPriorLie=true;
@@ -226,6 +262,10 @@ void AGolfWalker::HitShot(float Power){
 void AGolfWalker::Tick(float DeltaSeconds){
     Super::Tick(DeltaSeconds);
     if(Holes.IsEmpty())return;
+    const bool bLow=bPuttView && ClubIndex==PutterIndex && !bFlying;
+    const float CurrentZ=float(Camera->GetRelativeLocation().Z);
+    Camera->SetRelativeLocation(FVector(0,0,FMath::FInterpTo(CurrentZ,bLow?-23.f:76.f,DeltaSeconds,9.f)));
+    Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView,bLow?67.f:75.f,DeltaSeconds,9.f));
     if(!bRoundReady&&Controller){
         if(!SetUpCurrentHole()){
             GolfMessage(TEXT("Could not set up the back nine. Check course terrain and play data."));
@@ -233,22 +273,28 @@ void AGolfWalker::Tick(float DeltaSeconds){
         }else bRoundReady=true;
     }
     if(!bRoundReady||!IsValid(Ball))return;
-    if(bWasMoving&&!Ball->IsMoving())ShotStoppedAt=GetWorld()->GetTimeSeconds();
+    if(bWasMoving&&!Ball->IsMoving()){
+        ShotStoppedAt=GetWorld()->GetTimeSeconds();
+        if(!Ball->IsOnGreen()||Ball->NeedsRelief())bPuttView=false;
+    }
     if(Ball->IsHoled()){
         if(Round.holeOut())bShowScorecard=true;
     }else if(bWasMoving&&!Ball->IsMoving()&&!Ball->NeedsRelief()&&Ball->IsOnGreen()){
         ClubIndex=PutterIndex;
+        PuttRange=golf::defaultPuttRange(FVector::Dist2D(CupPoint,Ball->GetActorLocation())/30.48);
     }
     bWasMoving=Ball->IsMoving();
 }
 void AGolfWalker::NextClub(){
     if(bCharging)return;
     ClubIndex=(ClubIndex+1)%UE_ARRAY_COUNT(Clubs);
+    if(ClubIndex!=PutterIndex)bPuttView=false;
     if(Holes.IsEmpty())ShowShot();
 }
 void AGolfWalker::PreviousClub(){
     if(bCharging)return;
     ClubIndex=(ClubIndex+UE_ARRAY_COUNT(Clubs)-1)%UE_ARRAY_COUNT(Clubs);
+    if(ClubIndex!=PutterIndex)bPuttView=false;
     if(Holes.IsEmpty())ShowShot();
 }
 void AGolfWalker::ResetBall(){
@@ -274,23 +320,25 @@ void AGolfWalker::ShowShot(){
     GolfMessage(FString::Printf(TEXT("%s | %s"),Clubs[ClubIndex].Name,IsValid(Ball)?*Ball->Summary():TEXT("Ball not launched")));
 }
 void AGolfWalker::GoToBall(){
-    if(!IsValid(Ball)||Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled()||ReferenceView>=0)return;
+    if(bCharging||!IsValid(Ball)||Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled()||ReferenceView>=0)return;
     FRotator Aim=GetActorRotation();
+    const bool bGreen=bRoundReady && Ball->IsOnGreen() && ClubIndex==PutterIndex;
     if(bRoundReady){
         const FVector Toward=CupPoint-Ball->GetActorLocation();
         if(Toward.SizeSquared2D()>1.)Aim=FRotator(0,Toward.Rotation().Yaw,0);
     }
-    const FVector Near=Ball->GetActorLocation()-Aim.Vector()*150+FVector(0,0,120);
+    const FVector Near=Ball->GetActorLocation()-Aim.Vector()*(bGreen?105.:150.)+FVector(0,0,120);
     GetCharacterMovement()->StopMovementImmediately();
     if(TeleportTo(Near,Aim)){
-        if(Controller) Controller->SetControlRotation(Aim);
         bFlying=false;
+        bPuttView=bGreen;
+        if(Controller) Controller->SetControlRotation(FRotator(bGreen?-13.:0.,Aim.Yaw,0));
         GetCharacterMovement()->SetMovementMode(MOVE_Falling);
     }
 }
 bool AGolfWalker::RoundTarget(FVector& Target) const {
     if(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||ReferenceView>=0)return false;
-    Target=CupPoint+FVector(0,0,150);
+    Target=CupPoint+FVector(0,0,ClubIndex==PutterIndex?18.:150.);
     return true;
 }
 const TArray<FVector>* AGolfWalker::RoundFlightTrail() const {
@@ -300,7 +348,7 @@ double AGolfWalker::RoundTrailOpacity() const {
     return ShotStoppedAt<0. ? 1. : FMath::Clamp(1.-(GetWorld()->GetTimeSeconds()-ShotStoppedAt-2.)/3.,0.,1.);
 }
 bool AGolfWalker::RoundWind(FVector2D& RelativeMph) const {
-    if(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||!Controller||ReferenceView>=0)return false;
+    if(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||!Controller||ReferenceView>=0||ClubIndex==PutterIndex)return false;
     const auto Wind=golf::relativeToAim({CourseWind.X,CourseWind.Y,0},Controller->GetControlRotation().Yaw);
     RelativeMph=FVector2D(Wind.right,-Wind.forward)/.44704;
     return true;
@@ -321,7 +369,14 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
             bSundayPin?TEXT("Sunday pins"):TEXT("Practice pins")));
         if(IsValid(Ball)){
             const double Yards=FVector::Dist2D(CupPoint,Ball->GetActorLocation())/91.44;
-            Lines.Add(FString::Printf(TEXT("%s   /   %.1f yd to pin   /   %d strokes"),Clubs[ClubIndex].Name,Yards,Round.strokes));
+            const bool bPutting=ClubIndex==PutterIndex;
+            if(bPutting){
+                Lines.Add(FString::Printf(TEXT("Putter  /  %.1f ft to cup  /  Stroke %d"),3.*Yards,Round.strokes+(Ball->IsMoving()?0:1)));
+                if(!Ball->NeedsRelief()&&!Ball->IsMoving())
+                    Lines.Add(FString::Printf(TEXT("%s (%d ft flat)  /  X: pace  /  C: view"),
+                        PuttRange==golf::PuttRange::Touch?TEXT("Touch"):TEXT("Lag"),
+                        int32(golf::maxFlatPuttFeet(PuttRange))));
+            }else Lines.Add(FString::Printf(TEXT("%s   /   %.1f yd to pin   /   %d strokes"),Clubs[ClubIndex].Name,Yards,Round.strokes));
             if(!Ball->NeedsRelief()&&!Ball->IsMoving()){
                 FVector Normal;
                 if(ClubIndex==PutterIndex && Controller && Ball->LieNormal(Normal)){
@@ -332,7 +387,9 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
             }
             if(Ball->HasShotData()&&!Ball->IsMoving()){
                 double Carry, Total;
-                if(Ball->GetDistances(Carry,Total) && Carry>.1)
+                const bool bHasCarry=Ball->GetDistances(Carry,Total);
+                if(bLastStrokeWasPutt)Lines.Add(FString::Printf(TEXT("Last putt finished %.1f ft from its start"),3.*Total));
+                else if(bHasCarry && Carry>.1)
                     Lines.Add(FString::Printf(TEXT("Last shot: %.1f yd carry   /   %.1f yd total"),Carry,Total));
                 else Lines.Add(FString::Printf(TEXT("Last shot: %.1f yd total"),Total));
             }

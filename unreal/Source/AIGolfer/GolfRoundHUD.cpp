@@ -51,8 +51,11 @@ void AGolfRoundHUD::DrawHUD()
             const float Mark=X+10.f*Scale+(W-20.f*Scale)*Tick*.25f;
             DrawLine(Mark,BarY,Mark,BarY+8.f*Scale,FLinearColor(.02f,.06f,.035f,.9f),1.f);
         }
-        DrawText(FString::Printf(TEXT("POWER  %d%%"),FMath::RoundToInt(Power*100.f)),
-            FLinearColor::White,X+10.f*Scale,BarY+9.f*Scale,nullptr,.85f*Scale);
+        double FlatFeet;
+        const FString Caption=Walker->PuttMeter(Power,FlatFeet)
+            ? FString::Printf(TEXT("PACE  %.1f ft on a level green"),FlatFeet)
+            : FString::Printf(TEXT("POWER  %d%%"),FMath::RoundToInt(Power*100.f));
+        DrawText(Caption,FLinearColor::White,X+10.f*Scale,BarY+9.f*Scale,nullptr,.85f*Scale);
     }
     FVector2D Wind;
     if(ScreenW>W+145.f*Scale && Walker->RoundWind(Wind)){
@@ -75,8 +78,23 @@ void AGolfRoundHUD::DrawHUD()
             WX+10.f*Scale,Y+54.f*Scale,nullptr,.86f*Scale);
     }
     const float MidX=.5f*Canvas->SizeX,MidY=.5f*Canvas->SizeY;
-    DrawLine(MidX-4,MidY,MidX+4,MidY,FLinearColor::White,1.f);
-    DrawLine(MidX,MidY-4,MidX,MidY+4,FLinearColor::White,1.f);
+    FVector From,To;
+    if(Walker->PuttAimGuide(From,To)){
+        FVector2D Start,End;
+        if(PlayerOwner->ProjectWorldLocationToScreen(From,Start)
+            && PlayerOwner->ProjectWorldLocationToScreen(To,End)
+            && Start.X>=0.&&Start.X<=ScreenW&&Start.Y>=0.&&Start.Y<=ScreenH
+            && End.X>=0.&&End.X<=ScreenW&&End.Y>=0.&&End.Y<=ScreenH){
+            // Short straight aim cue only. No predicted break or speed correction.
+            const auto Offset=End-Start;
+            const FVector2D First=Start+Offset*.20;
+            DrawLine(First.X,First.Y,End.X,End.Y,FLinearColor(.10f,.14f,.08f,.75f),3.4f);
+            DrawLine(First.X,First.Y,End.X,End.Y,FLinearColor(1.f,.91f,.65f,.92f),1.5f);
+        }
+    }else{
+        DrawLine(MidX-4,MidY,MidX+4,MidY,FLinearColor::White,1.f);
+        DrawLine(MidX,MidY-4,MidX,MidY+4,FLinearColor::White,1.f);
+    }
     FVector Target;
     FVector2D Screen;
     if(Walker->RoundTarget(Target)&&PlayerOwner->ProjectWorldLocationToScreen(Target,Screen)

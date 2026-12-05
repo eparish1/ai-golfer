@@ -142,7 +142,8 @@ bool AGolfWalker::SetUpCurrentHole()
     TeeLocation=H.Tee;
     TeeRotation=Aim;
     ResetToTee();
-    bHasPriorLie=bWasMoving=bCharging=bShowScorecard=false;
+    bHasPriorLie=bWasMoving=bCharging=bShowScorecard=bLastStrokeWasPutt=false;
+    PuttRange=golf::PuttRange::Touch;
     ClubIndex=H.Par==3?2:0;
     PlaceFlag();
     return true;

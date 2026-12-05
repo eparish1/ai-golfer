@@ -17,7 +17,7 @@ inline Vec unit(Vec v){double l=norm(v);return l>1e-12?v/l:Vec{};}
 constexpr double Pi=3.14159265358979323846, Radius=.021335, Mass=.04593, G=9.80665;
 constexpr double Dt=1./240.;
 enum class Surface { Rough, Fairway, Tee, Green, Bunker, Water, Path, Woodland };
-enum class Phase { Rest, Flight, Roll, Water };
+enum class Phase { Rest, Flight, Roll, Water, Holed };
 struct Ground { double restitution, friction, rollDecel, tangentialRetention; };
 inline Ground properties(Surface s){
     switch(s){
@@ -79,9 +79,30 @@ inline void impact(Ball& b,Vec normal,Surface surface){
         if(b.phase==Phase::Rest){b.vel={};b.spin={};}
     }
 }
-inline void roll(Ball& b,Vec normal,Surface surface,double dt=Dt){
+// Approximate USGA Stimpmeter release speed (m/s); constant-deceleration model.
+inline double greenResistance(double stimpFeet){
+    return 1.83*1.83/(2*std::clamp(stimpFeet,5.,15.)*.3048);
+}
+inline Ball putt(Vec pos,double mph,double yawDeg,Vec normal){
+    double a=yawDeg*Pi/180;
+    normal=unit(normal);
+    Vec f{std::cos(a),std::sin(a),0};
+    Vec v=unit(f-normal*dot(f,normal))*(mph*.44704);
+    return {pos,v,cross(normal,v)/Radius,Phase::Roll};
+}
+// Swept center against an effective capture radius; fast putts can lip out.
+// Approximate capture rule, not an explicit cup collision mesh.
+inline bool cupCapture(Vec from,Vec to,Vec cup,double speed){
+    if(speed>1.35 || std::abs(to.z-cup.z)>.07)return false;
+    Vec d=to-from,q=cup-from;d.z=q.z=0;
+    double d2=dot(d,d);
+    double t=d2>1e-16?std::clamp(dot(q,d)/d2,0.,1.):0.;
+    return norm(q-d*t)<=.054-Radius;
+}
+inline void roll(Ball& b,Vec normal,Surface surface,double dt=Dt,double stimpFeet=10.){
     if(surface==Surface::Water){b.phase=Phase::Water;b.vel={};b.spin={};return;}
     normal=unit(normal); Ground p=properties(surface);
+    if(surface==Surface::Green)p.rollDecel=greenResistance(stimpFeet);
     Vec gravity{0,0,-G};
     Vec slope=(gravity-normal*dot(gravity,normal))*(5./7.);
     Vec old=b.vel-normal*dot(b.vel,normal);

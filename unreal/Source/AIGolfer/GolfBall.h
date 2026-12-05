@@ -13,7 +13,14 @@ public:
     AGolfBall();
     virtual void Tick(float DeltaSeconds) override;
     bool PlaceAt(const FVector& Near);
-    bool Hit(const golf::Launch& Shot);
+    bool Hit(const golf::Launch& Shot,bool bPutt=false);
+    bool IsHoled() const { return State.phase==golf::Phase::Holed; }
+    bool OnGreen() const;
+    bool DropAtPreviousLie();
+    bool HasCup() const { return bHasCup; }
+    void SetStimp(double Feet) { Stimp=FMath::Clamp(Feet,5.,15.); }
+    double DistanceToCupYards() const;
+    virtual void CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult) override;
     bool IsMoving() const { return State.phase==golf::Phase::Flight || State.phase==golf::Phase::Roll; }
     bool IsInWater() const { return State.phase==golf::Phase::Water; }
     void SetWind(FVector WindMps);
@@ -25,7 +32,14 @@ private:
     TObjectPtr<UStaticMeshComponent> Mesh;
     golf::Ball State;
     golf::Air Air;
-    golf::Vec Start, Landing;
+    golf::Vec Start, Landing, Cup;
+    bool bHasCup=false,bPuttShot=false;
+    double Stimp=10.;
+    TArray<FVector> Trail;
+    double TrailClock=0;
+    FVector CameraForward=FVector::ForwardVector;
+    void FindCup();
+    void DrawCourseMarkers() const;
     double Accumulator=0, FlightTime=0, Apex=0;
     bool HasLanding=false, HasShot=false;
     TArray<uint8> SurfaceBytes;

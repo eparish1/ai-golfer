@@ -41,5 +41,17 @@ int main(){
     assert(carry>90 && carry<220 && shot.phase==Phase::Rest);
     assert(shot.pos.x>=carry && shot.pos.x-carry<30);
     std::cout<<"7 iron carry "<<carry<<" m, total "<<shot.pos.x<<" m\n";
+    auto putt10=putt({0,0,Radius},1.83/.44704,0,{0,0,1});
+    auto putt12=putt10;
+    for(int i=0;i<240*10;++i){
+        if(putt10.phase==Phase::Roll)roll(putt10,{0,0,1},Surface::Green,Dt,10);
+        if(putt12.phase==Phase::Roll)roll(putt12,{0,0,1},Surface::Green,Dt,12);
+    }
+    assert(std::abs(putt10.pos.x-3.048)<.02);
+    assert(std::abs(putt12.pos.x-3.6576)<.02);
+    assert(cupCapture({-.05,0,Radius},{.05,0,Radius},{0,0,Radius},1.0));
+    assert(!cupCapture({-.05,0,Radius},{.05,0,Radius},{0,0,Radius},2.0));
+    assert(!cupCapture({-.05,.05,Radius},{.05,.05,Radius},{0,0,Radius},1.0));
+    assert(!cupCapture({-.05,0,1},{.05,0,1},{0,0,Radius},1.0));
     std::cout<<"Golf physics tests passed\n";
 }

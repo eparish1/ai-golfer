@@ -7,6 +7,10 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "GameFramework/Pawn.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraTypes.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
 
 namespace {
 golf::Vec SI(FVector v){return {v.X/100.,v.Y/100.,v.Z/100.};}
@@ -25,7 +29,7 @@ AGolfBall::AGolfBall(){
         Mesh->SetRelativeScale3D(FVector(2*golf::Radius));
     }
 }
-void AGolfBall::BeginPlay(){Super::BeginPlay();LoadSurface();}
+void AGolfBall::BeginPlay(){Super::BeginPlay();LoadSurface();FindCup();}
 void AGolfBall::LoadSurface(){
     for(TActorIterator<ALandscapeProxy> It(GetWorld());It;++It){
         FVector Extent;It->GetActorBounds(false,CourseCenter,Extent);break;
@@ -61,13 +65,69 @@ bool AGolfBall::PlaceAt(const FVector& Near){
     FHitResult Hit;
     if(!GroundAt(Near,Hit)||SurfaceAt(Hit.ImpactPoint)==golf::Surface::Water)return false;
     State={SI(Hit.ImpactPoint+Hit.ImpactNormal*(golf::Radius*100.+.1)),{},{},golf::Phase::Rest};
-    Accumulator=0;HasLanding=HasShot=false;FlightTime=Apex=0;
+    Accumulator=0;HasLanding=HasShot=false;FlightTime=Apex=0;Trail.Reset();TrailClock=0;
     SetActorLocation(UE(State.pos));return true;
 }
-bool AGolfBall::Hit(const golf::Launch& Shot){
-    if(IsMoving()||IsInWater())return false;
-    State=golf::launch(State.pos,Shot);Start=State.pos;Landing=Start;
-    HasShot=true;HasLanding=false;FlightTime=Apex=Accumulator=0;return true;
+bool AGolfBall::Hit(const golf::Launch& Shot,bool bPutt){
+    if(IsMoving()||IsInWater()||IsHoled())return false;
+    if(bPutt){
+        FHitResult Floor;
+        if(!GroundAt(UE(State.pos),Floor))return false;
+        State=golf::putt(State.pos,Shot.mph,Shot.yawDeg,Normal(Floor.ImpactNormal));
+    }else State=golf::launch(State.pos,Shot);
+    Start=State.pos;Landing=Start;
+    bPuttShot=bPutt;HasShot=true;HasLanding=bPutt;FlightTime=Apex=Accumulator=0;
+    Trail.Reset();Trail.Add(UE(Start));TrailClock=0;
+    CameraForward=FRotator(0,Shot.yawDeg,0).Vector();
+    return true;
+}
+bool AGolfBall::DropAtPreviousLie(){
+    if(!IsInWater()||!HasShot)return false;
+    return PlaceAt(UE(Start));
+}
+bool AGolfBall::OnGreen() const {return SurfaceAt(GetActorLocation())==golf::Surface::Green;}
+double AGolfBall::DistanceToCupYards() const {return bHasCup?Horizontal(State.pos,Cup)/.9144:-1.;}
+void AGolfBall::FindCup(){
+    // Existing generated maps already have a reference camera at the green target.
+    // Snap to the nearest classified green pixel, not a surveyed tournament pin.
+    if(SurfaceBytes.IsEmpty())return;
+    FVector Target;bool Found=false;
+    for(TActorIterator<ACameraActor> It(GetWorld());It;++It)
+        if(It->ActorHasTag(FName(TEXT("AIGolferReference1")))){Target=It->GetActorLocation();Found=true;break;}
+    if(!Found)return;
+    double Best=1e30;FVector BestPoint;
+    for(uint32 Y=0;Y<Rows;++Y)for(uint32 X=0;X<Cols;++X){
+        if(SurfaceBytes[28+Y*Cols+X]!=static_cast<uint8>(golf::Surface::Green))continue;
+        FVector P(CourseCenter.X+((X+.5)/Cols-.5)*Width,CourseCenter.Y+((Y+.5)/Rows-.5)*Depth,Target.Z);
+        double D=FVector::DistSquared2D(P,Target);
+        if(D<Best){Best=D;BestPoint=P;}
+    }
+    FHitResult Floor;
+    if(Best<2500.*2500. && GroundAt(BestPoint,Floor)){
+        Cup=SI(Floor.ImpactPoint+FVector(0,0,100*golf::Radius));bHasCup=true;
+    }
+}
+void AGolfBall::DrawCourseMarkers() const{
+    for(int32 I=1;I<Trail.Num();++I)
+        DrawDebugLine(GetWorld(),Trail[I-1],Trail[I],FColor(255,210,70),false,0,0,2.);
+    if(!bHasCup||IsHoled())return;
+    FVector P=UE(Cup)-FVector(0,0,100*golf::Radius);
+    DrawDebugCircle(GetWorld(),P+FVector(0,0,1),5.4,32,FColor::Black,false,0,0,1.5,FVector::ForwardVector,FVector::RightVector,false);
+    FVector Top=P+FVector(0,0,210);
+    DrawDebugLine(GetWorld(),P,Top,FColor::White,false,0,0,2.);
+    DrawDebugLine(GetWorld(),Top,Top+FVector(40,0,-15),FColor::Red,false,0,0,5.);
+    DrawDebugLine(GetWorld(),Top+FVector(40,0,-15),Top+FVector(0,0,-30),FColor::Red,false,0,0,5.);
+    DrawDebugLine(GetWorld(),Top,Top+FVector(0,0,-30),FColor::Red,false,0,0,5.);
+}
+void AGolfBall::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult){
+    (void)DeltaTime;
+    FVector Target=GetActorLocation();
+    FVector Location=Target-CameraForward*650+FVector(0,0,240);
+    FHitResult Floor;
+    if(GroundAt(Location,Floor))Location.Z=FMath::Max(Location.Z,Floor.ImpactPoint.Z+180.);
+    OutResult.Location=Location;
+    OutResult.Rotation=(Target-Location).Rotation();
+    OutResult.FOV=72.f;
 }
 void AGolfBall::SetWind(FVector WindMps){Air.wind=Normal(WindMps);}
 void AGolfBall::Advance(){
@@ -91,26 +151,39 @@ void AGolfBall::Advance(){
     }else if(State.phase==golf::Phase::Roll){
         FHitResult Hit;
         if(!GroundAt(UE(State.pos),Hit)){State.phase=golf::Phase::Flight;return;}
-        golf::roll(State,Normal(Hit.ImpactNormal),SurfaceAt(Hit.ImpactPoint));
+        const auto Previous=State.pos;
+        golf::roll(State,Normal(Hit.ImpactNormal),SurfaceAt(Hit.ImpactPoint),golf::Dt,Stimp);
         FHitResult Next;
         if(GroundAt(UE(State.pos),Next)){
             const FVector Floor=Next.ImpactPoint+Next.ImpactNormal*(100*golf::Radius+.1);
             if(UE(State.pos).Z-Floor.Z>15 && State.phase!=golf::Phase::Water){State.phase=golf::Phase::Flight;}
             else State.pos=SI(Floor);
         }else if(State.phase==golf::Phase::Roll)State.phase=golf::Phase::Flight;
+        if(bHasCup&&(State.phase==golf::Phase::Roll||State.phase==golf::Phase::Rest)&&
+           golf::cupCapture(Previous,State.pos,Cup,golf::norm(State.vel))){
+            State.pos=Cup;State.vel={};State.spin={};State.phase=golf::Phase::Holed;
+        }
     }
 }
 void AGolfBall::Tick(float DeltaSeconds){
     Super::Tick(DeltaSeconds);
+    DrawCourseMarkers();
     if(!IsMoving())return;
     Accumulator+=FMath::Clamp(double(DeltaSeconds),0.,.25);
-    while(Accumulator>=golf::Dt && IsMoving()){Advance();Accumulator-=golf::Dt;}
+    while(Accumulator>=golf::Dt && IsMoving()){
+        Advance();Accumulator-=golf::Dt;TrailClock+=golf::Dt;
+        if(TrailClock>=.08 && Trail.Num()<600){Trail.Add(UE(State.pos));TrailClock=0;}
+    }
     SetActorLocation(UE(State.pos));
-    if(!IsMoving()&&HasShot)UE_LOG(LogTemp,Display,TEXT("%s"),*Summary());
+    if(!IsMoving()&&HasShot){
+        Trail.Add(UE(State.pos));
+        UE_LOG(LogTemp,Display,TEXT("%s"),*Summary());
+        if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6,FColor::White,Summary());
+    }
 }
 FString AGolfBall::Summary() const {
     if(!HasShot)return TEXT("Ball ready");
-    const TCHAR* Phase=IsInWater()?TEXT("Water hazard"):IsMoving()?TEXT("In motion"):TEXT("At rest");
+    const TCHAR* Phase=IsHoled()?TEXT("Holed"):IsInWater()?TEXT("Water hazard"):IsMoving()?TEXT("In motion"):TEXT("At rest");
     return FString::Printf(TEXT("%s | carry %.1f yd | total %.1f yd | apex %.1f yd | flight %.2f s"),
         Phase,Horizontal(Start,HasLanding?Landing:State.pos)/.9144,Horizontal(Start,State.pos)/.9144,Apex/.9144,FlightTime);
 }

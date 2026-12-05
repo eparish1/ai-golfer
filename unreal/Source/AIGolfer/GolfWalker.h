@@ -33,7 +33,24 @@ private:
     void ResetBall();
     void ShowShot();
     void GoToBall();
+    void ToggleFollow();
+    void PowerUp();
+    void PowerDown();
+    void LoftUp();
+    void LoftDown();
+    void SpinUp();
+    void SpinDown();
+    void AxisLeft();
+    void AxisRight();
+    void StimpUp();
+    void StimpDown();
+    void DropBall();
+    void ClearShotAdjustments();
+    void EndFollow();
     int32 ClubIndex=2;
+    int32 Strokes=0,Penalties=0;
+    double Power=1.,LoftOffset=0.,SpinOffset=0.,SpinAxis=0.,Stimp=10.;
+    bool bFollowing=false;
     UPROPERTY()
     TObjectPtr<AGolfBall> Ball;
     bool EnsureBall();

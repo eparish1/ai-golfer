@@ -57,8 +57,11 @@ inline bool capturesCup(Vec from, Vec to, Vec cup, double speed) {
     const double t=xy>1e-16?std::clamp(((cup.x-from.x)*d.x+(cup.y-from.y)*d.y)/xy,0.,1.):0.;
     const Vec at=from+d*t;
     const double h=at.z-cup.z;
+    // A dying putt can drop near the lip; a fast putt must cross much
+    // closer to the center. Account for the finite radius of the ball.
+    const double captureRadius=CupRadius-Radius*std::clamp(speed/MaxSpeed,0.,1.);
     return h>=-Radius && h<=Radius+.025 &&
-        std::hypot(at.x-cup.x,at.y-cup.y)<=CupRadius;
+        std::hypot(at.x-cup.x,at.y-cup.y)<=captureRadius;
 }
 
 inline Vec acceleration(Vec vel,Vec spin,const Air& air){

@@ -20,6 +20,15 @@ struct Round {
         return true;
     }
     int hole() const { return 10 + static_cast<int>(index); }
+    // Switching holes restarts the selected hole, preserving other completed scores.
+    bool selectHole(int number) {
+        if(number<10 || number>=10+static_cast<int>(Count))return false;
+        index=static_cast<std::size_t>(number-10);
+        scores[index]=0;
+        strokes=penalties=0;
+        phase=RoundPhase::Playing;
+        return true;
+    }
     bool strike() {
         if (phase != RoundPhase::Playing) return false;
         ++strokes;
@@ -34,15 +43,18 @@ struct Round {
     bool holeOut() {
         if (phase != RoundPhase::Playing || strokes == 0) return false;
         scores[index] = strokes;
-        phase = index+1 == Count ? RoundPhase::Finished : RoundPhase::Holed;
+        phase=RoundPhase::Finished;
+        for(int score:scores)if(!score){phase=RoundPhase::Holed;break;}
         return true;
     }
     bool next() {
-        if (phase != RoundPhase::Holed || index+1 >= Count) return false;
-        ++index;
-        strokes = penalties = 0;
-        phase = RoundPhase::Playing;
-        return true;
+        if(phase!=RoundPhase::Holed)return false;
+        // After out-of-order play, advance to the next unplayed hole, wrapping.
+        for(std::size_t offset=1;offset<Count;++offset){
+            const auto candidate=(index+offset)%Count;
+            if(!scores[candidate])return selectHole(10+static_cast<int>(candidate));
+        }
+        return false;
     }
     int total() const {
         int n = 0;

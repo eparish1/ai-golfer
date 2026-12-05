@@ -15,7 +15,7 @@ args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --play) play=1; shift;;
-    --upgrade|--update|--add-camellia|--add-details|--add-grandstands|--afternoon|--trees)
+    --upgrade|--update|--add-camellia|--add-details|--add-grandstands|--afternoon|--trees|--graphics)
       if [[ -n "$detail_mode" ]]; then echo "Select one detail install mode." >&2; exit 2; fi
       detail_mode="$1"; [[ "$detail_mode" != --update ]] || detail_mode=--upgrade; shift;;
     --smooth)
@@ -35,6 +35,7 @@ while [[ $# -gt 0 ]]; do
       echo "Usage: bash scripts/setup-back-nine.sh [--upgrade | --play | --prepare-only | --from-prepared] [--smooth]"
       echo "  --upgrade (also --update): install scenery and afternoon lighting in an existing map."
       echo "  --trees: replace tree groups with the non-polygon Hole12 meshes."
+      echo "  --graphics: install V9 photographic ground and vector-derived edge masks in an existing map."
       echo "  --afternoon: update only lighting; no terrain data or rebake needed."
       echo "  --add-camellia | --add-details | --add-grandstands: install only that pass."
       echo "  Fresh bake options: --reuse-dem --osm-json PATH --spacing 1|2 --landscape-size 1009|2017."
@@ -75,7 +76,12 @@ manifest=json.load(open(sys.argv[1]))
 if manifest.get("course_id")!="augusta-back-nine" or manifest.get("terrain_interpolation","bilinear")!=sys.argv[2]:
     raise SystemExit("Prepared terrain does not match the selected back-nine map.")
 MANIFEST
-    if [[ "$detail_mode" == --trees ]]; then
+    if [[ "$detail_mode" == --graphics ]]; then
+      "$py" course-tools/fetch_materials.py --visual --output-dir data/materials-visual-v1
+      "$py" course-tools/build_visual_masks.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
+      export AIGOLFER_MATERIALS_DIR="$root/data/materials-visual-v1"
+      installer=install_visual_ground.py
+    elif [[ "$detail_mode" == --trees ]]; then
       installer=back_nine_trees.py
     elif [[ "$detail_mode" == --add-grandstands ]]; then
       "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"

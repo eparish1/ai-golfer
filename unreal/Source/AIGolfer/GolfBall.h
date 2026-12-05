@@ -28,6 +28,8 @@ public:
     FString Summary() const;
     golf::Surface LieSurface() const { return SurfaceAt(GetActorLocation()); }
     bool LieNormal(FVector& Normal) const;
+    bool SampleGreen(const FVector& Near,FVector& Point,FVector& Up) const;
+    void PreviewPutt(double SpeedMps,double Yaw,TArray<FVector>& Points) const;
     const TArray<FVector>& FlightTrail() const { return Trail; }
     bool HasShotData() const { return HasShot; }
     bool GetDistances(double& CarryYards,double& TotalYards) const;

@@ -19,6 +19,7 @@ from export_dem import MAX_VERTICES, export, sha256
 from export_play_surface import export as play_surface
 from detail_camellia import export_detail
 from detail_back_nine import export_detail as export_remaining_holes
+from detail_grandstands import export_detail as export_grandstands
 from export_unreal import build as unreal_export
 from hole12_landscape_design import planting
 from surface_map import PALETTE, build as rasterize_surfaces
@@ -214,13 +215,14 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
     play_surface(mp)
     camellia = export_detail(mp,fp)
     remaining = export_remaining_holes(mp,source)
+    stands = export_grandstands(mp)
     vdir = out/"vegetation"
     entries = [v for v in polygon_trees(vdir) if v["role"] in ("pine","broadleaf")]
     entries += flowering_turf(vdir)
     write(vdir/"assets.json",dict(schema_version=1,assets=entries))
     report = dict(holes=[{k:r[k] for k in ("number","name","par","osm_way","mapped_centerline_length_m")}
                          for r in records],
-                  camellia=camellia, hole_details=remaining,
+                  camellia=camellia, hole_details=remaining, observation_stands=stands,
                   terrain_interpolation=terrain_interpolation,
                   source_spacing_m=spacing, source_resolution="USGS dynamic service; native resolution unverified",
                   projected_bounds_m=bounds, dem_url=url, dem_sha256=sha256(dem), osm_sha256=sha256(source),

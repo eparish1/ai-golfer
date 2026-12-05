@@ -1,0 +1,196 @@
+{
+  "map": "https://www.masters.com/pdf/2026%20Masters%20Course%20Map.pdf",
+  "image": "https://media.zenfs.com/en/aol_the_augusta_chronicle_276/95f4dcc854df874193109b7a2c48dc91",
+  "image_size": [
+    1242,
+    1266
+  ],
+  "notes": "Approximate icon centers measured in the illustrated tournament map image, not surveyed footprints. Rows and widths are design estimates informed by photographs.",
+  "green_control_pixels": [
+    [
+      890,
+      787
+    ],
+    [
+      935,
+      1087
+    ],
+    [
+      909,
+      1186
+    ],
+    [
+      613,
+      1108
+    ],
+    [
+      867,
+      875
+    ],
+    [
+      506,
+      962
+    ],
+    [
+      406,
+      948
+    ],
+    [
+      737,
+      808
+    ],
+    [
+      677,
+      483
+    ]
+  ],
+  "sites": [
+    {
+      "id": "amen_corner",
+      "holes": [
+        11,
+        12
+      ],
+      "pixel": [
+        875,
+        1047
+      ],
+      "aim": [
+        12,
+        "tee"
+      ],
+      "rows": 12,
+      "width_m": 31,
+      "front_m": 1.1,
+      "search_m": 15
+    },
+    {
+      "id": "azalea_right",
+      "holes": [
+        13,
+        14
+      ],
+      "pixel": [
+        611,
+        1021
+      ],
+      "aim": [
+        13,
+        "green"
+      ],
+      "rows": 7,
+      "width_m": 23,
+      "front_m": 0.85,
+      "search_m": 15
+    },
+    {
+      "id": "chinese_fir_east",
+      "holes": [
+        14
+      ],
+      "pixel": [
+        905,
+        893
+      ],
+      "aim": [
+        14,
+        "green"
+      ],
+      "rows": 5,
+      "width_m": 15,
+      "front_m": 0.65,
+      "search_m": 14
+    },
+    {
+      "id": "firethorn_left",
+      "holes": [
+        15,
+        16
+      ],
+      "pixel": [
+        483,
+        949
+      ],
+      "aim": [
+        15,
+        "green"
+      ],
+      "rows": 11,
+      "width_m": 30,
+      "front_m": 1.0,
+      "search_m": 24,
+      "photo_controls": [
+        [
+          575,
+          447,
+          15
+        ],
+        [
+          407,
+          282,
+          16
+        ]
+      ],
+      "photo_pixel": [
+        549,
+        530
+      ],
+      "photo_ref": "https://www.si.com/golf/news/the-best-spot-at-augusta-national-to-watch-a-ton-of-shots-might-surprise-you"
+    },
+    {
+      "id": "firethorn_east",
+      "holes": [
+        15,
+        16
+      ],
+      "pixel": [
+        553,
+        985
+      ],
+      "aim": [
+        15,
+        "green"
+      ],
+      "rows": 8,
+      "width_m": 23,
+      "front_m": 0.85,
+      "search_m": 13
+    },
+    {
+      "id": "redbud_tee",
+      "holes": [
+        16
+      ],
+      "pixel": [
+        513,
+        1037
+      ],
+      "aim": [
+        16,
+        "tee"
+      ],
+      "rows": 10,
+      "width_m": 32,
+      "front_m": 1.1,
+      "search_m": 15
+    },
+    {
+      "id": "nandina_left",
+      "holes": [
+        17
+      ],
+      "pixel": [
+        734,
+        783
+      ],
+      "aim": [
+        17,
+        "green"
+      ],
+      "rows": 7,
+      "width_m": 21,
+      "front_m": 0.85,
+      "search_m": 14
+    }
+  ]
+}

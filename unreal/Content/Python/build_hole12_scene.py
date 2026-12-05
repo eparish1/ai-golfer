@@ -84,3 +84,5 @@ if m.get("course_id")=="augusta-back-nine":
     camellia["place_camellia"](landscape,MANIFEST)
     details=runpy.run_path(str(Path(__file__).with_name("place_back_nine_details.py")))
     details["place_details"](landscape,MANIFEST)
+    stands=runpy.run_path(str(Path(__file__).with_name("place_grandstands.py")))
+    stands["place_grandstands"](landscape,MANIFEST)

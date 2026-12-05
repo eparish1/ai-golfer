@@ -15,7 +15,7 @@ args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --play) play=1; shift;;
-    --add-camellia|--add-details)
+    --add-camellia|--add-details|--add-grandstands)
       if [[ -n "$detail_mode" ]]; then echo "Select one detail install mode." >&2; exit 2; fi
       detail_mode="$1"; shift;;
     --smooth)
@@ -32,7 +32,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }
       args+=("$1" "$2"); shift 2;;
     --help)
-      echo "Usage: bash scripts/setup-back-nine.sh [--prepare-only | --from-prepared | --add-details | --add-camellia | --play] [--smooth] [--reuse-dem] [--osm-json PATH] [--spacing 1|2] [--landscape-size 1009|2017]"
+      echo "Usage: bash scripts/setup-back-nine.sh [--prepare-only | --from-prepared | --add-details | --add-camellia | --add-grandstands | --play] [--smooth] [--reuse-dem] [--osm-json PATH] [--spacing 1|2] [--landscape-size 1009|2017]"
       exit 0;;
     *) if [[ "$play" == 1 ]]; then break; fi; echo "Unknown option: $1" >&2; exit 2;;
   esac
@@ -57,11 +57,16 @@ if [[ -n "$detail_mode" ]]; then
     exit 1
   fi
   export AIGOLFER_LANDSCAPE_MANIFEST="$out/landscape.json"
-  "$py" course-tools/detail_camellia.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
-  installer=place_camellia.py
-  if [[ "$detail_mode" == --add-details ]]; then
-    "$py" course-tools/detail_back_nine.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/osm-raw.json
-    installer=place_back_nine_details.py
+  if [[ "$detail_mode" == --add-grandstands ]]; then
+    "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
+    installer=place_grandstands.py
+  else
+    "$py" course-tools/detail_camellia.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
+    installer=place_camellia.py
+    if [[ "$detail_mode" == --add-details ]]; then
+      "$py" course-tools/detail_back_nine.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/osm-raw.json
+      installer=place_back_nine_details.py
+    fi
   fi
   mkdir -p "$root/failed_maps"
   backup="$(mktemp -d "$root/failed_maps/BackNineDetails-backup.XXXXXX")"
@@ -102,6 +107,9 @@ if [[ "$prepared" == 1 && ! -f "$out/back-nine-detail.json" ]]; then
   echo "Adding detail files to the existing prepared export."
   "$py" course-tools/detail_camellia.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
   "$py" course-tools/detail_back_nine.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/osm-raw.json
+fi
+if [[ "$prepared" == 1 && ! -f "$out/grandstands-detail.json" ]]; then
+  "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
 fi
 export AIGOLFER_VEGETATION_MANIFEST="$out/vegetation/assets.json"
 export AIGOLFER_POLYGON_WATER=1 AIGOLFER_SAFE_LIGHTING=1

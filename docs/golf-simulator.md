@@ -165,3 +165,37 @@ To reproject after editing the course data:
 ```
 
 Putting friction, capture rules, and terrain are unchanged.
+
+## Tournament observation stands
+
+Fresh back-nine generation includes seven scenery-only stands with painted
+forest-green rails and benches, darker treads, and open supports. To install
+them on a matching existing map while Unreal is closed:
+
+```sh
+bash scripts/setup-back-nine.sh --smooth --add-grandstands
+bash scripts/setup-back-nine.sh --smooth --play
+```
+
+Omit `--smooth` for the original map. The installer backs up the map before
+saving. It does not alter terrain, pin settings, ball physics, or lie masks.
+The stands are empty and non-colliding.
+
+The [2026 Masters spectator map](https://www.masters.com/pdf/2026%20Masters%20Course%20Map.pdf)
+sets the observation zones. The illustrated map is registered against nine
+mapped green centers, then each stand is fitted outside the playable raster
+classes and clear of modeled tree trunks and existing plant centers. Row
+counts, widths, and rail dimensions are modeled estimates, not construction
+drawings. The original photos are references only.
+
+| Hole | Placement decision and reference |
+| --- | --- |
+| 10 Camellia | No added stand. Preserve the [right-side hillside gallery](https://www.chrisbodig.com/?p=389). The illustrated map identifies prime viewing rather than an observation stand at this green. |
+| 11 White Dogwood | Shared stand on the spectator side of Amen Corner, looking toward the 12th tee and the action on 11. [DP World Tour photo field notes](https://www.europeantour.com/dpworld-tour/news/articles/detail/the-masters-tournament-behind-the-lens-at-augusta-national/). |
+| 12 Golden Bell | Same stand above and behind the tee, not across the creek by the green. See the rails and gallery in the [tee-shot photograph](https://www.bunkered.co.uk/golf-news/how-to-play-amen-corner-working-on/). |
+| 13 Azalea | Stand on the right-side corridor approaching the 14th tee. [Tournament photo essay](https://www.chrisbodig.com/?p=389). |
+| 14 Chinese Fir | Shares the tee-side viewing zone from 13; a smaller stand uses the map's separate observation marker east of the green. The latter location is inferred from the illustrated map. |
+| 15 Firethorn | Stands on both sides of the complex. The left siting uses the [Sports Illustrated aerial and viewing photographs](https://www.si.com/golf/news/the-best-spot-at-augusta-national-to-watch-a-ton-of-shots-might-surprise-you); the [tournament photo essay](https://www.chrisbodig.com/?p=389) shows the opposite-side viewing options. |
+| 16 Redbud | Stand beside the tee, with adjacent viewing from 15; keep the green-side hillside free of invented tiers. [Tournament tee photograph](https://augustatoday.com/2025/04/04/masters-25-a-guide-to-navigating-the-tournament/). |
+| 17 Nandina | Left of the green, consistent with the map and [tournament photo essay](https://www.chrisbodig.com/?p=389). |
+| 18 Holly | No added stand. Preserve the grass amphitheater and chair gallery rather than adding structures around the finish. [Associated Press reporting](https://www.foxsports.com/stories/golf/best-seat-for-masters-finish-requires-chair-early-arrival). |

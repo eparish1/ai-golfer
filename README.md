@@ -76,3 +76,10 @@ installed into this first pass. Use `--landscape-size 1009` on the prepare step 
 lighter Unreal landscape, or use `--reuse-dem` to reuse the exact
 matching DEM crop. Prepared inputs are under `data/back-nine` and output/provenance under
 `data/unreal/back-nine`. Setup refuses to overwrite an existing `AugustaBackNine.umap`.
+
+The revised azaleas use lower leaf-heavy silhouettes, smaller muted blooms and irregular planting
+beds behind 12 and 13. They are versioned separately from the old flowers. For the standalone
+Hole 12 LiDAR comparison, `bash scripts/setup-hole12.sh --lidar --flowers` creates a new
+`Hole12_Lidar_Flowers_V2` map using the existing LiDAR terrain; `bash scripts/setup-hole12.sh --play --flowers`
+opens it. The old map is not overwritten. For the back nine, rerun the preparation step
+with `--reuse-dem` before importing the revised assets.

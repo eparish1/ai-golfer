@@ -47,38 +47,48 @@ def planting(rgb, extent_m, viewpoint, height_m, seed=1212):
     side=np.array([-forward[1],forward[0]])
     rng=np.random.default_rng(seed)
     plants=[]
-    def color_at(x,y):
-        c=int((x/w+.5)*cols)
-        r=int((y/h+.5)*rows)
-        if not(0<=r<rows and 0<=c<cols):
-            return None
-        return tuple(rgb[r,c])
     allowed={PALETTE["rough"],PALETTE["woodland"]}
+    allowed_grid=np.zeros((rows,cols),dtype=bool)
+    for color in allowed:
+        allowed_grid |= np.all(rgb==color,axis=2)
     occupied=[]
-    # Irregular bands behind the green. Preserve open turf, sand and water;
-    # flowers are arranged in drifts rather than a uniform row.
-    for lateral in np.arange(-36,37,3.2):
-        for depth in (12,17,23,31):
-            center=green+forward*(depth+rng.uniform(-2,2))+side*(lateral+rng.uniform(-1.3,1.3))
-            if rng.random()<.22:
+    # Pick irregular bed centers along the back of the green, then plant
+    # overlapping silhouettes in each bed. No row/lattice in world space.
+    beds=[]
+    for _ in range(180):
+        lateral=rng.uniform(-35,35)
+        depth=rng.uniform(12,37) + .003*lateral*lateral
+        center=green+forward*depth+side*lateral
+        spacing=rng.uniform(5.5,9)
+        if any(np.linalg.norm(center-other)<spacing for other in beds):
+            continue
+        beds.append(center)
+        if len(beds)>=13:
+            break
+    for bed,center in enumerate(beds):
+        base_role=rng.choice(("azalea_pink","azalea_magenta","azalea_white"),p=(.66,.27,.07))
+        for _ in range(int(rng.integers(8,15))):
+            x,y=center+side*rng.normal(0,2.1)+forward*rng.normal(0,1.45)
+            height=float(rng.uniform(.58,1.22))
+            radius=.91*height
+            if abs(x)>w/2-radius-1 or abs(y)>h/2-radius-1:
                 continue
-            color=("azalea_pink" if rng.random()<.58 else "azalea_white" if rng.random()<.40 else "azalea_magenta")
-            for _ in range(int(rng.integers(2,5))):
-                x,y=center+rng.uniform(-1.8,1.8,2)
-                if abs(x)>w/2-2 or abs(y)>h/2-2 or color_at(x,y) not in allowed:
-                    continue
-                # Avoid encroaching on mapped playing surfaces and banks.
-                if any(color_at(x+u,y+v) not in allowed for u,v in ((1,0),(-1,0),(0,1),(0,-1))):
-                    continue
-                if any((x-a)**2+(y-b)**2<1.1**2 for a,b in occupied):
-                    continue
-                try:
-                    z=height_m(x,y)
-                except ValueError:
-                    continue
-                occupied.append((x,y))
-                plants.append({"role":color,"location_cm":[100*x,100*y,100*z],
-                    "height_cm":float(rng.uniform(95,190)),"source":"reference_guided_artistic"})
+            # Whole estimated shrub envelope must clear the mapped play surfaces.
+            clearance=radius+.30
+            l=int(((x-clearance)/w+.5)*cols); r=int(((x+clearance)/w+.5)*cols)
+            t=int(((y-clearance)/h+.5)*rows); b=int(((y+clearance)/h+.5)*rows)
+            if not allowed_grid[t:b+1,l:r+1].all():
+                continue
+            if any((x-a)**2+(y-b)**2<(.78*(radius+other))**2 for a,b,other in occupied):
+                continue
+            try:
+                z=height_m(x,y)
+            except ValueError:
+                continue
+            occupied.append((x,y,radius))
+            role="azalea_pink" if rng.random()<.15 else str(base_role)
+            plants.append({"role":role,"location_cm":[100*x,100*y,100*z],
+                           "height_cm":100*height,"source":"reference_guided_artistic","bed":bed})
     return plants
 
 

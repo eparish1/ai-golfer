@@ -1,4 +1,5 @@
 """Run against a selected or explicitly supplied Landscape. No asset download."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,9 +18,18 @@ def place_vegetation(landscape,manifest_path,allowed_roles=None):
         raise RuntimeError("Landscape bounds do not match manifest")
     origin_z=landscape.get_actor_location().z
     records=[]
-    for key in ("trees","planting"):
-        if m.get(key):
-            records.extend(json.loads((path.parent/m[key]).read_text()))
+    if m.get("trees"):
+        records.extend(json.loads((path.parent/m["trees"]).read_text()))
+    override=os.environ.get("AIGOLFER_PLANTING_OVERRIDE")
+    if override:
+        bundle=json.loads(Path(override).read_text())
+        if (bundle.get("schema_version")!=1 or bundle.get("revision")!="bloom_v2"
+                or bundle.get("manifest_sha256")!=hashlib.sha256(path.read_bytes()).hexdigest()
+                or bundle.get("heightfield_sha256")!=hashlib.sha256((path.parent/m["heightmap_raw"]).read_bytes()).hexdigest()):
+            raise RuntimeError("Revised garden placement does not match this landscape")
+        records.extend(bundle["plants"])
+    elif m.get("planting"):
+        records.extend(json.loads((path.parent/m["planting"]).read_text()))
     groups={}
     require_flowers=os.environ.get("AIGOLFER_REQUIRE_FLOWERS")=="1"
     if require_flowers and not any(t.get("role","").startswith("azalea_") for t in records):

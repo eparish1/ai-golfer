@@ -1,9 +1,9 @@
 """Two-sided vertex-colored foliage for original azalea meshes."""
 import unreal
 
-def material():
+def material(revision="bloom_v1"):
     folder="/Game/AIGolfer/Vegetation/Generated"
-    name="M_Azalea_Bloom_V1"
+    name="M_Azalea_Bloom_V2" if revision=="bloom_v2" else "M_Azalea_Bloom_V1"
     path=folder+"/"+name
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         return unreal.EditorAssetLibrary.load_asset(path)
@@ -16,9 +16,9 @@ def material():
     mat.set_editor_property("shading_model",unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     vertex=mel.create_material_expression(mat,unreal.MaterialExpressionVertexColor)
     rough=mel.create_material_expression(mat,unreal.MaterialExpressionConstant)
-    rough.set_editor_property("r",.78)
+    rough.set_editor_property("r",.87 if revision=="bloom_v2" else .78)
     mul=mel.create_material_expression(mat,unreal.MaterialExpressionMultiply)
-    mul.set_editor_property("const_b",.55)
+    mul.set_editor_property("const_b",.34 if revision=="bloom_v2" else .55)
     if not mel.connect_material_expressions(vertex,"",mul,"A"):
         raise RuntimeError("Azalea subsurface connection failed")
     for node,prop in ((vertex,unreal.MaterialProperty.MP_BASE_COLOR),

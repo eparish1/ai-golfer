@@ -10,8 +10,12 @@ import numpy as np
 from build_turf_meshes import glb
 from build_textured_turf import build as build_turf
 
-OUT=Path("data/vegetation/flower_benchmark_v1")
-COLORS={"azalea_pink":(.86,.22,.38),"azalea_white":(.90,.88,.80),"azalea_magenta":(.69,.055,.27)}
+OUT=Path("data/vegetation/flower_benchmark_v2")
+REVISION = "bloom_v2"
+# Linear vertex colors. Keep the pinks muted and avoid pure white highlights.
+COLORS = {"azalea_pink": (.61, .145, .205),
+          "azalea_white": (.72, .65, .53),
+          "azalea_magenta": (.42, .074, .125)}
 UP=np.array([0.,1.,0.])
 
 def shrub(role):
@@ -43,16 +47,23 @@ def shrub(role):
             triangle(lo[j],hi[j],hi[k],col)
     def leaf(center,axis,length):
         axis=axis/np.linalg.norm(axis)
-        u,w=basis(axis)
-        u=u*np.cos(rng.uniform(-.7,.7))+w*np.sin(rng.uniform(-.7,.7))
-        u/=np.linalg.norm(u)
-        ridge=np.cross(axis,u)
-        a=center-axis*length*.5; b=center+axis*length*.5
-        l=center+u*length*.19; r=center-u*length*.19
-        mid=center+ridge*length*.065
-        col=np.array([.038,.13,.028])*rng.uniform(.66,1.35)
-        for q,t in ((a,l),(l,b),(b,r),(r,a)):
-            triangle(q,t,mid,col)
+        u, w = basis(axis)
+        roll = rng.uniform(-1.15, 1.15)
+        u = u*np.cos(roll) + w*np.sin(roll)
+        ridge = np.cross(axis,u)
+        color = np.array([.045,.121,.026])*rng.uniform(.65,1.6)
+        color += rng.uniform(0,.014)*np.array([1.,.8,0.])
+        stem = center-axis*length*.47
+        tip = center+axis*length*.53-ridge*length*.025
+        # Narrow at both ends, broader toward the middle. Fold the midrib
+        # slightly to break specular highlights across the waxy leaf.
+        near=center-axis*length*.17
+        far=center+axis*length*.24
+        mid = center+ridge*length*.067
+        rim=(stem,near+u*length*.20,far+u*length*.17,tip,
+             far-u*length*.17,near-u*length*.20)
+        for j,shade in enumerate((.94,1.02,1.08,1.0,.94,.88)):
+            triangle(rim[j],rim[(j+1)%6],mid,color*shade)
     def flower(center,axis,radius):
         axis=axis/np.linalg.norm(axis)
         u,w=basis(axis)
@@ -76,36 +87,55 @@ def shrub(role):
             triangle(a,tip,mid,col)
             triangle(tip,b,mid,col)
             triangle(b,right,mid,col*.96)
-    # Upright stems lead to a broad irregular dome of leafy growth tips.
+    # Low arching branches and uneven overlapping leaf pads, not a
+    # single spherical shell. All assets sit on the trunk base at y=0.
     root=np.zeros(3)
-    for k in range(13):
-        phi=k*2.399963+rng.uniform(-.15,.15)
+    for k in range(11):
+        phi=k*2.399963+rng.uniform(-.16,.16)
         radial=np.array([np.cos(phi),0.,np.sin(phi)])
-        end=radial*rng.uniform(.22,.42)+UP*rng.uniform(.40,.67)
-        mid=end*.55+UP*.04
-        branch(root,mid,.018)
-        branch(mid,end,.011)
-    # 32 growth clusters; dense leaves at the tips, flowering clusters
-    # concentrated on the exterior and upper canopy, with green gaps.
-    for k in range(32):
-        phi=k*2.399963+rng.uniform(-.18,.18)
+        end=radial*rng.uniform(.27,.55)+UP*rng.uniform(.38,.64)
+        mid=end*.51+UP*.06
+        branch(root,mid,.015)
+        branch(mid,end,.010)
+    pads=[]
+    for k in range(36):
+        phi=k*2.399963+rng.uniform(-.27,.27)
         radial=np.array([np.cos(phi),0.,np.sin(phi)])
-        t=(k+.5)/32
-        polar=.25+1.22*t
-        center=radial*(.45*np.sin(polar))+UP*(.36+.48*np.cos(polar))
-        center+=rng.uniform(-.045,.045,3)
+        polar=.16+1.33*(k+.5)/36
+        # Two dominant lobes and modest seed-dependent asymmetry.
+        profile=1+.105*np.cos(3*phi+.35)+.09*np.sin(2*phi)
+        u = radial*(.62*np.sin(polar)*profile)+UP*(.36+.50*np.cos(polar))
+        u += rng.uniform(-.052,.052,3)
         outward=radial*np.sin(polar)+UP*np.cos(polar)
-        branch(center*.55,center,.008)
-        for j in range(22):
-            pos=center+rng.uniform(-.12,.12,3)
-            axis=outward*.45+rng.uniform(-1,1,3)
-            leaf(pos,axis,rng.uniform(.055,.105))
-        if k%7==0:
-            continue
-        for j in range(int(rng.integers(4,8))):
-            pos=center+outward*.07+rng.uniform(-.085,.085,3)
-            axis=outward*.8+rng.uniform(-.5,.5,3)
-            flower(pos,axis,rng.uniform(.027,.043))
+        pads.append((u,outward))
+        branch(u*.58,u,.006)
+        for j in range(30):
+            offset=rng.uniform(-1,1,3)*np.array([.145,.104,.145])
+            scale=1.0 if j<21 else .70
+            pos=u+offset*scale-outward*(.05 if j>=21 else 0.)
+            axis=outward*.21+rng.uniform(-1,1,3)+UP*.16
+            leaf(pos,axis,rng.uniform(.072,.135))
+    flower_rng_state = rng.bit_generator.state
+    # Near-ground growth softens the central stem silhouette and closes the
+    # large holes between the higher pads, without adding solid filler geometry.
+    for k in range(12):
+        phi=k*2.399963+rng.uniform(-.28,.28)
+        radial=np.array([np.cos(phi),0.,np.sin(phi)])
+        center=radial*rng.uniform(.16,.48)+UP*rng.uniform(.19,.39)
+        branch(root,center,.007)
+        for _ in range(18):
+            pos=center+rng.uniform(-1,1,3)*np.array([.12,.082,.12])
+            direction=radial*.26+rng.uniform(-1,1,3)+UP*.16
+            leaf(pos,direction,rng.uniform(.085,.145))
+    # Small blossom groups occur on roughly one third of the branch pads.
+    # Leave foliage between groups: no continuous ring, confetti or giant stars.
+    rng.bit_generator.state = flower_rng_state
+    for k in sorted(rng.choice(len(pads),size=12,replace=False)):
+        u,outward=pads[k]
+        for _ in range(int(rng.integers(3,6))):
+            pos=u+outward*.115+rng.uniform(-.045,.045,3)
+            axis=outward+UP*.23+rng.uniform(-.43,.43,3)
+            flower(pos,axis,rng.uniform(.018,.026))
     if len(v)>=65536 or len(i)>12000:
         raise ValueError("Shrub exceeds mesh budget")
     return np.array(v,np.float32),np.array(n,np.float32),np.array(c,np.float32),np.zeros((len(v),2),np.float32),np.array(i,np.uint16)
@@ -114,13 +144,13 @@ def build(out=OUT):
     out.mkdir(parents=True,exist_ok=True)
     entries=build_turf(out)
     for role in COLORS:
-        path=out/(role+"_bloom_v1.glb")
+        path=out/(role+"_"+REVISION+".glb")
         geo=shrub(role)
         glb(path,geo)
         entries.append({"role":role,"file":path.name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
                         "source_url":"https://github.com/eparish1/ai-golfer",
                         "license":"Original project-generated geometry and colors",
-                        "asset_revision":"bloom_v1","flower_mesh":True,"generate_lods":True,
+                        "asset_revision":REVISION,"flower_mesh":True,"generate_lods":True,
                         "triangle_count":len(geo[-1])})
     tmp=out/"assets.tmp"
     tmp.write_text(json.dumps({"schema_version":1,"assets":entries},indent=2)+"\n")

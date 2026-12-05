@@ -50,7 +50,13 @@ export AIGOLFER_MAP_TARGET="$target"
 export AIGOLFER_VEGETATION_MANIFEST="$root/data/unreal/back-nine/vegetation/assets.json"
 export AIGOLFER_POLYGON_WATER=1 AIGOLFER_SAFE_LIGHTING=1 AIGOLFER_SKIP_AMBIENCE=1
 export AIGOLFER_BENCHMARK_TURF=1 AIGOLFER_TEXTURED_TURF=1 AIGOLFER_SKIP_GENERATED_TURF=1
-unset AIGOLFER_BENCHMARK_TREE_PATHS AIGOLFER_REQUIRE_FLOWERS AIGOLFER_SKIP_WATER
+unset AIGOLFER_BENCHMARK_TREE_PATHS AIGOLFER_REQUIRE_FLOWERS AIGOLFER_SKIP_WATER AIGOLFER_PLANTING_OVERRIDE
+"$py" - "$AIGOLFER_VEGETATION_MANIFEST" <<'PY2'
+import json,sys
+entries=json.load(open(sys.argv[1]))["assets"]
+if {a["role"] for a in entries if a.get("asset_revision")=="bloom_v2"} != {"azalea_pink","azalea_magenta","azalea_white"}:
+    raise SystemExit("Prepared back-nine uses the old flowers. Run setup with --prepare-only --reuse-dem first.")
+PY2
 setup="$(mktemp -d "${TMPDIR:-/tmp}/aigolfer-back-nine.XXXXXX")"
 trap 'rm -f "$setup/saved"; rmdir "$setup"' EXIT
 export AIGOLFER_SETUP_MARKER="$setup/saved"

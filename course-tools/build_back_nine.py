@@ -195,6 +195,10 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
     tree_file = out/m["trees"]
     instances = json.loads(tree_file.read_text())
     # Stable mixed canopy, not a claim about surveyed species.
+    if blooms:
+        centers=np.asarray([b["location_cm"][:2] for b in blooms])
+        instances=[t for t in instances if t["source"]!="procedural_woodland"
+                   or not np.any(np.sum((centers-t["location_cm"][:2])**2,axis=1)<150**2)]
     for t in instances:
         x,y,_ = t["location_cm"]
         t["role"] = "broadleaf" if (round(x)*31+round(y)*17)%10 < 3 else "pine"

@@ -10,7 +10,7 @@ actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 target=os.environ.get("AIGOLFER_MAP_TARGET","/Game/Maps/Hole12_Lidar")
 polygon=target=="/Game/Maps/Hole12_Lidar_Polygon"
 textured=target=="/Game/Maps/Hole12_Lidar_Turf"
-flowers=target=="/Game/Maps/Hole12_Lidar_Flowers"
+flowers=target=="/Game/Maps/Hole12_Lidar_Flowers_V2"
 if unreal.EditorAssetLibrary.does_asset_exist(target):
     raise RuntimeError("LiDAR benchmark map already exists; refusing overwrite")
 if polygon:

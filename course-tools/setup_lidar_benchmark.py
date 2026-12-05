@@ -51,13 +51,13 @@ def main():
     os.chdir(ROOT)
     if not BASEMAP.is_file():
         p.error("A working Hole12 baseline map is required")
-    target=MAP.with_name("Hole12_Lidar_Flowers.umap") if a.flowers else MAP.with_name("Hole12_Lidar_Turf.umap") if a.textured_turf else MAP.with_name("Hole12_Lidar_Polygon.umap") if a.polygon_trees else MAP
+    target=MAP.with_name("Hole12_Lidar_Flowers_V2.umap") if a.flowers else MAP.with_name("Hole12_Lidar_Turf.umap") if a.textured_turf else MAP.with_name("Hole12_Lidar_Polygon.umap") if a.polygon_trees else MAP
     if target.exists():
         p.error(target.name+" already exists; archive it explicitly before retrying")
     if comparison and (a.refresh_dem or a.project or not MAP.is_file()):
         p.error("Comparison requires an existing LiDAR map, without a DEM refresh or project override")
     lidar_hash=sha256(MAP) if comparison else None
-    vegetation=TURF.parent.parent/"flower_benchmark_v1"/"assets.json" if a.flowers else TURF.parent.parent/"textured_turf_v1"/"assets.json" if a.textured_turf else TURF.parent.parent/"polygon_v1"/"assets.json" if a.polygon_trees else TURF
+    vegetation=TURF.parent.parent/"flower_benchmark_v2"/"assets.json" if a.flowers else TURF.parent.parent/"textured_turf_v1"/"assets.json" if a.textured_turf else TURF.parent.parent/"polygon_v1"/"assets.json" if a.polygon_trees else TURF
     if not all((BASE/name).is_file() for name in ("course.json","hole-osm.json","osm-source.json")):
         p.error("Missing original course data or cached OSM geometry; baseline setup required")
     baseline_hash=sha256(BASEMAP)
@@ -79,6 +79,9 @@ def main():
               "AIGOLFER_BRIDGE_MATERIAL","AIGOLFER_BRIDGE_DECK_MATERIAL",
               "AIGOLFER_AZALEA_PINK_MESH","AIGOLFER_AZALEA_WHITE_MESH","AIGOLFER_AZALEA_MAGENTA_MESH"):
         env.pop(k,None)
+    env.pop("AIGOLFER_PLANTING_OVERRIDE",None)
+    if a.flowers:
+        env["AIGOLFER_PLANTING_OVERRIDE"]=str(DETAIL/"planting-bloom-v2.json")
     env.update(PYTHON_BIN=sys.executable,PYTHONUNBUFFERED="1",
         HOLE12_DATA_DIR=str(DETAIL),UNREAL_HOLE12_DATA_DIR=str(EXPORT),
         UNREAL_LANDSCAPE_SIZE="1009",UNREAL_ART_DIRECTION="1",
@@ -131,6 +134,10 @@ def main():
                     script("build_azalea_meshes.py" if a.flowers else "build_textured_turf.py" if a.textured_turf else "build_polygon_trees.py")
                 if not valid_manifest(vegetation,roles):
                     raise RuntimeError("Invalid comparison vegetation manifest")
+                if a.flowers:
+                    script("export_azalea_planting.py","--manifest",str(EXPORT/"landscape.json"),
+                           "--viewpoint",str(DETAIL/"viewpoint.json"),
+                           "--output",env["AIGOLFER_PLANTING_OVERRIDE"])
                 if not a.prepare_only:
                     run("bash","scripts/run-unreal-hole12.sh","editor","-unattended","-nosound",
                         "-ExecutePythonScript="+str(ROOT/"unreal/Content/Python/generate_lidar_benchmark.py"))

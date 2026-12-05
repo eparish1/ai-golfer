@@ -28,12 +28,17 @@ class ArtDirectionTests(unittest.TestCase):
         plants=planting(*args)
         self.assertEqual(plants,planting(*args))
         self.assertGreater(len(plants),0)
+        self.assertGreater(len({plant["bed"] for plant in plants}),3)
+        self.assertLess(len(plants),125)
         for plant in plants:
             x,y,z=plant["location_cm"]
             self.assertGreater(y,0)
             self.assertEqual(z,250)
-            col,row=int(x/100+100),int(y/100+100)
-            self.assertEqual(tuple(rgb[row,col]),PALETTE["woodland"])
+            r=.91*plant["height_cm"]+30
+            for dy in (-r,0,r):
+                for dx in (-r,0,r):
+                    col,row=int((x+dx)/100+100),int((y+dy)/100+100)
+                    self.assertEqual(tuple(rgb[row,col]),PALETTE["woodland"])
         self.assertEqual(tree_role(12.3,45.6,"osm_tree"),tree_role(12.3,45.6,"osm_tree"))
 
 

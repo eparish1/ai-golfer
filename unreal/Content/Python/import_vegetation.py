@@ -110,10 +110,10 @@ for entry,source_root in entries:
     if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
     if entry.get("flower_mesh"):
-        if role not in ("azalea_pink","azalea_white","azalea_magenta") or revision!="bloom_v1":
+        if role not in ("azalea_pink","azalea_white","azalea_magenta") or revision not in ("bloom_v1","bloom_v2"):
             raise RuntimeError("Invalid azalea mesh revision")
         module=runpy.run_path(str(Path(__file__).with_name("azalea_material.py")))
-        mesh.set_material(0,module["material"]())
+        mesh.set_material(0,module["material"](revision))
     if entry.get("polygon_tree"):
         if not preview or revision!="polygon_v1":
             raise RuntimeError("Invalid polygon tree revision")

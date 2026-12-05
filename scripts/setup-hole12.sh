@@ -42,7 +42,7 @@ if [[ "${1:-}" == --play ]]; then
       --lidar) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar; shift ;;
       --polygon-trees) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Polygon; shift ;;
       --textured-turf) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Turf; shift ;;
-      --flowers) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Flowers; shift ;;
+      --flowers) export AIGOLFER_MAP_TARGET=/Game/Maps/Hole12_Lidar_Flowers_V2; shift ;;
       --quality) quality="${2:?Missing quality}"; shift 2 ;;
       *) break ;;
     esac

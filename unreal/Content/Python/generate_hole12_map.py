@@ -7,7 +7,7 @@ import unreal
 
 target=os.environ.get("AIGOLFER_MAP_TARGET","/Game/Maps/Hole12")
 back_nine = target == "/Game/Maps/AugustaBackNine"
-if target not in ("/Game/Maps/AugustaBackNine","/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12_Lidar_Polygon","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar_Flowers"):
+if target not in ("/Game/Maps/AugustaBackNine","/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12_Lidar_Polygon","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar_Flowers","/Game/Maps/Hole12_Lidar_Flowers_V2"):
     raise RuntimeError("Unsupported generated map target")
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 if unreal.EditorAssetLibrary.does_asset_exist(target):

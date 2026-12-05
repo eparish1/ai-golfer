@@ -12,6 +12,16 @@ case "$mode" in
   editor|generate|play|build) ;;
   *) echo "Usage: bash scripts/run-unreal-hole12.sh [editor|generate|play|build] [Unreal arguments...]" >&2; exit 2 ;;
 esac
+profile="${AIGOLFER_QUALITY_PROFILE:-standard}"
+case "$profile" in air|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
+if [[ "$mode" == play && "$profile" == air ]]; then
+  for arg in "$@"; do
+    case "$arg" in -ExecCmds=*|-execcmds=*|-ExecCmds|-execcmds)
+      echo "The air profile supplies -ExecCmds; use --profile standard for custom console commands." >&2
+      exit 2;;
+    esac
+  done
+fi
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.7}"
 editor="$engine/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 build="$engine/Engine/Build/BatchFiles/Mac/Build.sh"
@@ -63,6 +73,16 @@ elif [[ "$mode" == play ]]; then
     "$py" course-tools/export_play_surface.py "$manifest"
   else
     echo "Warning: local surface export missing; golf physics will use fairway defaults if no cache exists." >&2
+  fi
+  if [[ "$profile" == air ]]; then
+    # Set scalability first, then explicit overrides. No changes to assets,
+    # the project's renderer defaults or the saved map.
+    cmds="sg.GlobalIlluminationQuality 0,sg.ReflectionQuality 0,sg.ShadowQuality 1,sg.PostProcessQuality 1,sg.EffectsQuality 1"
+    cmds="$cmds,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.SSR.Quality 1,r.Shadow.DistanceScale 0.6,r.Shadow.MaxResolution 1024"
+    cmds="$cmds,grass.Enable 0,grass.FlushCache,foliage.LODDistanceScale 0.65"
+    cmds="$cmds,r.ScreenPercentage 75,r.AntiAliasingMethod 2,t.MaxFPS 30,stat fps,stat unit"
+    echo "Air graphics: no landscape grass, no Lumen, reduced shadows/LOD, 75% screen percentage, 30 FPS cap."
+    exec "$editor" "$project" "$map" -game -log -windowed -ResX=1280 -ResY=720 "-ExecCmds=$cmds" "$@"
   fi
   exec "$editor" "$project" "$map" -game -log -windowed -ResX=1600 -ResY=900 "$@"
 else

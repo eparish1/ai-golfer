@@ -13,7 +13,6 @@ from rasterio.warp import transform
 
 from build_augusta import CRS, SERVICE, download
 from build_osm_scenery import OSM_MAP, extract, normalize_map, read_json, vegetation
-from build_polygon_trees import build as polygon_trees
 from build_azalea_meshes import build as flowering_turf
 from export_dem import MAX_VERTICES, export, sha256
 from export_play_surface import export as play_surface
@@ -217,8 +216,7 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
     remaining = export_remaining_holes(mp,source)
     stands = export_grandstands(mp)
     vdir = out/"vegetation"
-    entries = [v for v in polygon_trees(vdir) if v["role"] in ("pine","broadleaf")]
-    entries += flowering_turf(vdir)
+    entries = flowering_turf(vdir)
     write(vdir/"assets.json",dict(schema_version=1,assets=entries))
     report = dict(holes=[{k:r[k] for k in ("number","name","par","osm_way","mapped_centerline_length_m")}
                          for r in records],

@@ -54,13 +54,13 @@ This is an independent project, not affiliated with or endorsed by Augusta Natio
 
 This adds a separate `AugustaBackNine` map for holes 10–18. It does not replace the Hole 12 maps.
 One continuous landscape uses the USGS 3DEP elevation service and half-meter OpenStreetMap surface
-masks for the greens, tees, fairways, bunkers, woodland and water. The scenery uses the polygon-tree,
-textured turf and flowering-shrub assets, with artistic azalea plantings around 12 and 13.
+masks for the greens, tees, fairways, bunkers, woodland and water. The scenery reuses the non-polygon pine and broadleaf meshes from a locally saved Hole 12 map,
+alongside textured turf and flowering-shrub assets, with artistic azalea plantings around 12 and 13.
 Terrain is sampled at 1 m by default; the source service's native resolution may be coarser.
 The georeferenced route endpoints are mapped approximations, not surveyed tees and pins.
 Water elevations, tree species and planting locations are visual estimates.
 
-With the project's Python environment and UE 5.7/Xcode set up:
+With the project's Python environment and UE 5.7/Xcode set up, and a saved non-polygon Hole 12 map (preferably the flowers variant):
 
 ```bash
 .venv/bin/python -m pip install -r course-tools/requirements.txt shapely==2.1.2
@@ -83,6 +83,17 @@ For an existing smooth map, pull the branch and run one upgrade with Unreal clos
 bash scripts/setup-back-nine.sh --smooth --upgrade
 bash scripts/setup-back-nine.sh --smooth --play
 ```
+
+To replace polygon trees in an existing back-nine map, close Unreal and run:
+
+```bash
+bash scripts/setup-back-nine.sh --smooth --trees
+bash scripts/setup-back-nine.sh --smooth --play
+```
+
+This backs up the selected map, reuses the exact tree meshes from the flowers, turf, LiDAR or baseline Hole 12 map (in that order), and preserves other scenery and terrain. Fresh builds use the same tree source automatically. If no non-polygon source is available, setup fails rather than falling back to polygon trees.
+
+On the green, press **G** to line up behind the ball, or **C** to toggle the low green-reading view. In that view, downhill arrows sample the actual green collision surface, mouse yaw is slowed, and holding left click shows an approximate rolling path with the selected pace. **X** switches between touch and lag ranges. The gold meter tick estimates the required level-green pace from the cup elevation; it is not an exact break solution. The cup is drawn on the surface but still uses a speed-dependent capture zone rather than a carved hole.
 
 Omit `--smooth` for the original map. The upgrade backs up the map, builds the current
 native code and installs the hole scenery, bridges, grandstands, ambience and

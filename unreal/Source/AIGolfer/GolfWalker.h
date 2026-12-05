@@ -52,7 +52,6 @@ private:
     bool bThreeClick=true;
     bool bSnapStage=false;
     float LockedPower=0.f;
-    double LastSwingCursor=0.;
     double SwingPowerSeconds() const;
     FString LastStrike;
     void ToggleFollowCamera();

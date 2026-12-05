@@ -8,6 +8,7 @@ target=/Game/Maps/AugustaBackNine
 out="$root/data/unreal/back-nine"
 interpolation=bilinear
 play=0
+profile=""
 detail_mode=""
 prepare_only=0
 prepared=0
@@ -15,6 +16,10 @@ args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --play) play=1; shift;;
+    --profile)
+      [[ $# -ge 2 ]] || { echo "Missing value for --profile (air or standard)" >&2; exit 2; }
+      case "$2" in air|standard) profile="$2";; *) echo "Unknown profile: $2" >&2; exit 2;; esac
+      shift 2;;
     --upgrade|--update|--add-camellia|--add-details|--add-grandstands|--afternoon|--trees|--graphics|--grass-lite)
       if [[ -n "$detail_mode" ]]; then echo "Select one detail install mode." >&2; exit 2; fi
       detail_mode="$1"; [[ "$detail_mode" != --update ]] || detail_mode=--upgrade; shift;;
@@ -37,6 +42,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --trees: replace tree groups with the non-polygon Hole12 meshes."
       echo "  --graphics: install V9 photographic ground and vector-derived edge masks in an existing map."
       echo "  --grass-lite: update existing V9 ground with foreground-only grass, reusing downloaded textures and masks."
+      echo "  --play --profile air: lightweight MacBook Air runtime settings; no map changes."
       echo "  --afternoon: update only lighting; no terrain data or rebake needed."
       echo "  --add-camellia | --add-details | --add-grandstands: install only that pass."
       echo "  Fresh bake options: --reuse-dem --osm-json PATH --spacing 1|2 --landscape-size 1009|2017."
@@ -44,6 +50,10 @@ while [[ $# -gt 0 ]]; do
     *) if [[ "$play" == 1 ]]; then break; fi; echo "Unknown option: $1" >&2; exit 2;;
   esac
 done
+if [[ -n "$profile" ]]; then
+  if [[ "$play" != 1 ]]; then echo "--profile requires --play." >&2; exit 2; fi
+  export AIGOLFER_QUALITY_PROFILE="$profile"
+fi
 export AIGOLFER_MAP_TARGET="$target"
 map="$root/unreal/Content/${target#/Game/}.umap"
 if [[ "$play" == 1 ]]; then

@@ -45,6 +45,22 @@ void AGolfRoundHUD::DrawHUD()
             X+10.f*Scale,Y+Row*(I+.12f),nullptr,Scale);
     if(Power>=0.f){
         const float BarY=Y+Row*(Lines.Num()+.20f);
+        float Cursor,Locked;
+        if(Walker->SwingSnap(Cursor,Locked)){
+            const float Left=X+10.f*Scale, Width=W-20.f*Scale;
+            DrawRect(FLinearColor(.23f,.12f,.09f,1.f),Left,BarY,Width,8.f*Scale);
+            // The needle sweeps right to left; the center is the exact snap.
+            const float Half=float(golf::SnapWindow/(2.*golf::SnapSeconds));
+            DrawRect(FLinearColor(.38f,.31f,.13f,1.f),Left+Width*(.5f-Half),BarY,2.f*Half*Width,8.f*Scale);
+            DrawRect(FLinearColor(.25f,.70f,.40f,1.f),Left+Width*.485f,BarY,Width*.03f,8.f*Scale);
+            DrawLine(Left+Width*.5f,BarY-3.f*Scale,Left+Width*.5f,BarY+11.f*Scale,FLinearColor(.85f,1.f,.75f),1.5f);
+            DrawLine(Left+Width*Cursor,BarY-4.f*Scale,Left+Width*Cursor,BarY+12.f*Scale,FLinearColor::White,2.5f);
+            double FlatFeet;
+            const FString Caption=Walker->PuttMeter(Locked,FlatFeet)
+                ? FString::Printf(TEXT("SNAP  |  %.1f ft locked  |  click at center"),FlatFeet)
+                : FString::Printf(TEXT("SNAP  |  %d%% power locked  |  click at center"),FMath::RoundToInt(Locked*100.f));
+            DrawText(Caption,FLinearColor::White,Left,BarY+9.f*Scale,nullptr,.85f*Scale);
+        }else{
         DrawRect(FLinearColor(.15f,.23f,.17f,1.f),X+10.f*Scale,BarY,W-20.f*Scale,8.f*Scale);
         DrawRect(FLinearColor(.67f,.86f,.46f,1.f),X+10.f*Scale,BarY,(W-20.f*Scale)*Power,8.f*Scale);
         for(int32 Tick=1; Tick<4; ++Tick){
@@ -61,6 +77,7 @@ void AGolfRoundHUD::DrawHUD()
             ? FString::Printf(TEXT("PACE  %.1f ft on a level green"),FlatFeet)
             : FString::Printf(TEXT("POWER  %d%%"),FMath::RoundToInt(Power*100.f));
         DrawText(Caption,FLinearColor::White,X+10.f*Scale,BarY+9.f*Scale,nullptr,.85f*Scale);
+        }
     }
     FVector2D Wind;
     if(ScreenW>W+145.f*Scale && Walker->RoundWind(Wind)){

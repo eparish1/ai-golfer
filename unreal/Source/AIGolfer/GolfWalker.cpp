@@ -200,11 +200,13 @@ bool AGolfWalker::EnsureBall(){
     }
     return true;
 }
+double AGolfWalker::SwingPowerSeconds() const {
+    return ClubIndex==PutterIndex && bRoundReady ? 1.6*golf::puttChargeSeconds(PuttRange) : 1.4;
+}
 float AGolfWalker::ShotPower() const {
     if(bThreeClick&&bSnapStage&&bCharging)return LockedPower;
-    const double Seconds=ClubIndex==PutterIndex && bRoundReady
-        ? 1.6*golf::puttChargeSeconds(PuttRange) : 1.4;
-    return FMath::Clamp(float((GetWorld()->GetTimeSeconds()-ChargeStart)/Seconds),0.f,1.f);
+    const double Limit=bThreeClick&&ClubIndex!=PutterIndex?golf::SwingLimit:1.;
+    return float(FMath::Clamp((GetWorld()->GetTimeSeconds()-ChargeStart)/SwingPowerSeconds(),0.,Limit));
 }
 bool AGolfWalker::CanReadGreen() const {
     return bRoundReady && Round.phase==golf::RoundPhase::Playing && ReferenceView<0 && !bFlying
@@ -278,7 +280,7 @@ bool AGolfWalker::IsAtBall() const {
 void AGolfWalker::ToggleSwingMode(){
     if(bCharging || (IsValid(Ball)&&Ball->IsMoving()))return;
     bThreeClick=!bThreeClick;
-    GolfMessage(bThreeClick?TEXT("Three-click swing"):TEXT("Hold and release swing"));
+    GolfMessage(bThreeClick?TEXT("Classic circular swing"):TEXT("Hold and release swing"));
 }
 void AGolfWalker::CancelSwing(){
     bCharging=false;
@@ -286,10 +288,15 @@ void AGolfWalker::CancelSwing(){
     PuttPreview.Reset();
     NextPuttPreview=0.;
 }
-bool AGolfWalker::SwingSnap(float& Cursor,float& Power) const {
-    if(!bThreeClick||!bCharging||!bSnapStage)return false;
-    Cursor=float(golf::snapCursor(GetWorld()->GetTimeSeconds()-SnapStart));
-    Power=LockedPower;
+bool AGolfWalker::CircularSwing(float& Cursor,float& Locked,bool& Active,bool& Returning) const {
+    if(!bThreeClick||bFollowing||ReferenceView>=0||bFlying||!Controller)return false;
+    if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||!IsAtBall()))return false;
+    if(IsValid(Ball)&&(Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled()))return false;
+    Active=bCharging;
+    const double Elapsed=Active?GetWorld()->GetTimeSeconds()-ChargeStart:0.;
+    Cursor=float(golf::swingCursor(Elapsed,SwingPowerSeconds()));
+    Locked=Active&&bSnapStage?LockedPower:-1.f;
+    Returning=Active&&Elapsed>=golf::SwingLimit*SwingPowerSeconds();
     return true;
 }
 void AGolfWalker::TickSwing(){
@@ -298,7 +305,15 @@ void AGolfWalker::TickSwing(){
         ReferenceView>=0||bFlying||!Controller||(!Holes.IsEmpty()&&!IsAtBall())){
         CancelSwing();return;
     }
-    if(bThreeClick&&bSnapStage&&GetWorld()->GetTimeSeconds()-SnapStart>=2.*golf::SnapSeconds){
+    if(!bThreeClick)return;
+    const double Elapsed=GetWorld()->GetTimeSeconds()-ChargeStart;
+    const double Seconds=SwingPowerSeconds();
+    // If the button is held beyond the red zone, lock maximum power.
+    if(!bSnapStage&&Elapsed>=golf::SwingLimit*Seconds){
+        LockedPower=ClubIndex==PutterIndex?1.f:float(golf::SwingLimit);
+        bSnapStage=true;
+    }
+    if(Elapsed>=golf::swingEnd(Seconds)){
         const float Power=LockedPower;
         CancelSwing();
         HitShot(Power,1.);
@@ -310,17 +325,14 @@ void AGolfWalker::PressShot(){
     if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing))return;
     if(!Holes.IsEmpty()&&!IsAtBall()){GolfMessage(TEXT("Press G to return to your ball."));return;}
     if(bCharging){
-        if(!bThreeClick)return;
-        if(!bSnapStage){
-            LockedPower=ShotPower();
-            bSnapStage=true;
-            SnapStart=GetWorld()->GetTimeSeconds();
-        }else{
-            const float Power=LockedPower;
-            const double Error=golf::snapError(GetWorld()->GetTimeSeconds()-SnapStart);
-            CancelSwing();
-            HitShot(Power,Error);
-        }
+        if(!bThreeClick||!bSnapStage)return;
+        const double Elapsed=GetWorld()->GetTimeSeconds()-ChargeStart;
+        const double Seconds=SwingPowerSeconds();
+        if(Elapsed<golf::SwingLimit*Seconds)return; // no snap during backswing
+        const float Power=LockedPower;
+        const double Error=golf::snapError(golf::swingCursor(Elapsed,Seconds));
+        CancelSwing();
+        HitShot(Power,Error);
         return;
     }
     GetCharacterMovement()->StopMovementImmediately();
@@ -330,7 +342,14 @@ void AGolfWalker::PressShot(){
     LastStrike.Reset();
 }
 void AGolfWalker::ReleaseShot(){
-    if(!bCharging||bThreeClick)return;
+    if(!bCharging)return;
+    if(bThreeClick){
+        if(!bSnapStage){
+            LockedPower=ShotPower();
+            bSnapStage=true;
+        }
+        return;
+    }
     const float Power=ShotPower();
     CancelSwing();
     HitShot(Power);
@@ -341,6 +360,8 @@ void AGolfWalker::HitShot(float Power,double Error){
     const auto& C=Clubs[ClubIndex];
     const FVector Lie=Ball->GetActorLocation();
     const bool bPutt=ClubIndex==PutterIndex;
+    // Overswing makes the same timing miss more costly.
+    if(!bPutt&&Power>1.f)Error=FMath::Clamp(Error*(1.+4.*(Power-1.)),-1.,1.);
     const double Yaw=Controller->GetControlRotation().Yaw+golf::strikeYaw(Error,bPutt);
     const double Speed=(bPutt ? (bRoundReady ? golf::puttSpeed(Power,PuttRange)
         : 4.6*FMath::Max(double(Power),.025)) : C.Speed*FMath::Max(double(Power),.14))
@@ -529,10 +550,10 @@ bool AGolfWalker::RoundWind(FVector2D& RelativeMph) const {
     return true;
 }
 void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
-    Power=bCharging?ShotPower():-1.f;
+    Power=bCharging&&!bThreeClick?ShotPower():-1.f;
     if(Holes.IsEmpty()){
-        Lines.Add(FString::Printf(TEXT("%s | %s"),Clubs[ClubIndex].Name,bThreeClick?TEXT("Three-click"):TEXT("Hold / release")));
-        Lines.Add(bFollowing?TEXT("Ball camera | B: return"):bCharging?(bSnapStage?TEXT("Click at the center mark to strike"):TEXT("Click to set power")):TEXT("Click to start | Q/E: club"));
+        Lines.Add(FString::Printf(TEXT("%s | %s"),Clubs[ClubIndex].Name,bThreeClick?TEXT("Classic circular"):TEXT("Hold / release")));
+        Lines.Add(bFollowing?TEXT("Ball camera | B: return"):bCharging?(bSnapStage?TEXT("Click at 6 o\u2019clock to strike"):TEXT("Release at desired power")):TEXT("Hold to start | Q/E: club"));
         Lines.Add(FString::Printf(TEXT("M: swing mode | B: follow %s"),bFollowEnabled?TEXT("ON"):TEXT("OFF")));
         if(!LastStrike.IsEmpty()&&!bCharging)Lines.Add(LastStrike);
         return;
@@ -581,9 +602,9 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
             else if(Ball->IsMoving())Lines.Add(bFollowing?TEXT("Ball camera | B: return"):TEXT("Ball in motion"));
             else if(ReferenceView>=0)Lines.Add(TEXT("V: cycle overview cameras"));
             else if(!IsAtBall())Lines.Add(TEXT("G: walk up to your ball"));
-            else if(bCharging)Lines.Add(bThreeClick?(bSnapStage?TEXT("Click at center for strike accuracy"):TEXT("Click to lock power")):TEXT("Release to strike"));
-            else Lines.Add(bThreeClick?TEXT("Click to start swing  /  Q/E: club  /  G: ball"):TEXT("Hold click for power  /  Q/E: club  /  G: ball"));
-            Lines.Add(FString::Printf(TEXT("M: %s | B: follow %s"),bThreeClick?TEXT("three-click"):TEXT("hold/release"),bFollowEnabled?TEXT("ON"):TEXT("OFF")));
+            else if(bCharging)Lines.Add(bThreeClick?(bSnapStage?TEXT("Click at 6 o\u2019clock to strike"):TEXT("Release to lock power")):TEXT("Release to strike"));
+            else Lines.Add(bThreeClick?TEXT("Hold to start swing  /  Q/E: club  /  G: ball"):TEXT("Hold click for power  /  Q/E: club  /  G: ball"));
+            Lines.Add(FString::Printf(TEXT("M: %s | B: follow %s"),bThreeClick?TEXT("classic circular"):TEXT("hold/release"),bFollowEnabled?TEXT("ON"):TEXT("OFF")));
             if(!LastStrike.IsEmpty()&&!bCharging)Lines.Add(LastStrike);
         }
         break;

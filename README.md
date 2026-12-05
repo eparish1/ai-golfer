@@ -69,7 +69,7 @@ bash scripts/setup-back-nine.sh --from-prepared # build the editor target and sa
 bash scripts/setup-back-nine.sh --play
 ```
 
-The round starts on 10. The default three-click swing uses **left click** to start, click again to lock power, and click a third time as the snap needle crosses the center mark. Early/late timing changes direction, spin and strike efficiency. If the needle passes the entire snap meter without a click, the shot plays with a late-strike penalty. **Right click** cancels before the strike, **M** switches to the previous hold-and-release swing, **B** toggles the ball-follow camera (off by default; returns to the player shortly after the ball stops), **Q/E** select clubs,
+The round starts on 10. The default classic circular swing uses a single golf-ball gauge. **Hold left click** to start, release at the desired power (12 o'clock is 100%; red beyond it adds power for full shots), then click again as the returning needle passes 6 o'clock. Releasing locks power but the needle continues to the top before reversing. Early/late snap errors bias the shot left/right; overswing increases the penalty. Missing the snap altogether produces a late strike. **Right click** cancels before the strike, **M** switches to the simple hold-and-release swing, **B** toggles the ball-follow camera, **Q/E** select clubs,
 and **G** walks you directly to the ball and faces the pin. The putter is selected automatically
 after the ball comes to rest on the green. The cup captures a slow rolling ball; it is a
 gameplay zone on the solid terrain, not a carved hole. The 2026 Masters Sunday pins are

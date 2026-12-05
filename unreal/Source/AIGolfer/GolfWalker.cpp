@@ -75,6 +75,12 @@ void AGolfWalker::BeginPlay()
     if (BackNineFolder(GetWorld()->GetMapName()) && !LoadBackNine())
         UE_LOG(LogTemp,Error,TEXT("Back-nine course data missing or invalid; prepare it with setup-back-nine.sh."));
 }
+void AGolfWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    StopFollowCamera(false);
+    if(IsValid(FollowCamera))FollowCamera->Destroy();
+    Super::EndPlay(EndPlayReason);
+}
 void AGolfWalker::ToggleFly()
 {
     if (ReferenceView >= 0) return;
@@ -94,7 +100,8 @@ void AGolfWalker::ResetToTee()
     if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->SetViewTarget(this);
     ReferenceView = -1;
     bPuttView=false;
-    bCharging=false;
+    CancelSwing();
+    LastStrike.Reset();
     GetCharacterMovement()->StopMovementImmediately();
     if (TeleportTo(TeeLocation, TeeRotation))
     {
@@ -343,6 +350,8 @@ void AGolfWalker::HitShot(float Power,double Error){
     const bool bHit=bPutt?Ball->Putt(Speed,Yaw):Ball->Hit(Shot);
     if(!bHit){GolfMessage(TEXT("Ball not ready. Wait or take relief with T."));return;}
     LastStrike=FMath::Abs(Error)<.12?TEXT("Clean strike"):Error<0.?TEXT("Early strike / left bias"):TEXT("Late strike / right bias");
+    FollowDirection=FRotator(0,Yaw,0).Vector();
+    bFollowPutt=bPutt;
     if(bFollowEnabled)StartFollowCamera(Yaw,bPutt);
     if(bRoundReady){
         ShotStoppedAt=-1.;
@@ -358,7 +367,7 @@ void AGolfWalker::ToggleFollowCamera(){
     bFollowEnabled=!bFollowEnabled;
     if(!bFollowEnabled)StopFollowCamera();
     else if(ReferenceView<0&&IsValid(Ball)&&Ball->IsMoving()&&Controller)
-        StartFollowCamera(Controller->GetControlRotation().Yaw,ClubIndex==PutterIndex);
+        StartFollowCamera(FollowDirection.Rotation().Yaw,bFollowPutt);
     GolfMessage(bFollowEnabled?TEXT("Ball follow camera ON"):TEXT("Ball follow camera OFF"));
 }
 void AGolfWalker::StartFollowCamera(double Yaw,bool bPutt){

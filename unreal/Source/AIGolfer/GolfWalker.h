@@ -75,6 +75,11 @@ private:
     bool bLastStrokeWasPutt=false;
     golf::PuttRange PuttRange=golf::PuttRange::Touch;
     void AdvanceRound();
+    void ToggleHoleSelector();
+    void PreviousHoleChoice();
+    void NextHoleChoice();
+    bool bHoleSelector=false;
+    int32 SelectedHole=10;
     bool LoadBackNine();
     bool SetUpCurrentHole();
     float ShotPower() const;

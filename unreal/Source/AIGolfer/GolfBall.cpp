@@ -1,4 +1,5 @@
 #include "GolfBall.h"
+#include "GolfCoursePaths.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -31,7 +32,8 @@ void AGolfBall::LoadSurface(){
         FVector Extent;It->GetActorBounds(false,CourseCenter,Extent);break;
     }
     const FString Map=GetWorld()->GetMapName();
-    const FString Folder=Map.EndsWith(TEXT("AugustaBackNine"))?TEXT("back-nine"):
+    const TCHAR* BackNine=BackNineFolder(Map);
+    const FString Folder=BackNine?BackNine:
         Map.Contains(TEXT("Hole12_Lidar"))?TEXT("hole12-lidar"):TEXT("hole12");
     const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()/TEXT("../data/unreal")/Folder/TEXT("play_surface.bin"));
     if(!FFileHelper::LoadFileToArray(SurfaceBytes,*Path)||SurfaceBytes.Num()<28 ||

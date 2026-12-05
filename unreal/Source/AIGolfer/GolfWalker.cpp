@@ -1,4 +1,5 @@
 #include "GolfWalker.h"
+#include "GolfCoursePaths.h"
 #include "GolfBall.h"
 #include "GolfConditions.h"
 #include "Engine/Engine.h"
@@ -65,7 +66,7 @@ void AGolfWalker::BeginPlay()
     Super::BeginPlay();
     TeeLocation = GetActorLocation();
     TeeRotation = GetActorRotation();
-    if (GetWorld()->GetMapName().EndsWith(TEXT("AugustaBackNine")) && !LoadBackNine())
+    if (BackNineFolder(GetWorld()->GetMapName()) && !LoadBackNine())
         UE_LOG(LogTemp,Error,TEXT("Back-nine course data missing or invalid; prepare it with setup-back-nine.sh."));
 }
 void AGolfWalker::ToggleFly()
@@ -102,7 +103,7 @@ void AGolfWalker::CycleReferenceView()
     if (!PC || !GetWorld()) return;
     TArray<ACameraActor*> Views;
     // Hole 12 has three reference cameras; the back nine has one per hole.
-    const int32 Count=GetWorld()->GetMapName().EndsWith(TEXT("AugustaBackNine"))?9:3;
+    const int32 Count=BackNineFolder(GetWorld()->GetMapName())?9:3;
     for (int32 Index=0; Index<Count; ++Index)
     {
         const FName Tag(*FString::Printf(TEXT("AIGolferReference%d"), Index));

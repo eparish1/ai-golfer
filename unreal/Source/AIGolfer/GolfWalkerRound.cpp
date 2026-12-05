@@ -1,4 +1,5 @@
 #include "GolfWalker.h"
+#include "GolfCoursePaths.h"
 #include "GolfBall.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -31,8 +32,10 @@ bool ReadPoint(const TSharedPtr<FJsonObject>& Obj,const TCHAR* Field,FVector& Ou
 bool AGolfWalker::LoadBackNine()
 {
     // The same manifest drives Landscape import, surfaces and this runtime round.
+    const TCHAR* Folder=BackNineFolder(GetWorld()->GetMapName());
+    if(!Folder)return false;
     const FString Path=FPaths::ConvertRelativePathToFull(
-        FPaths::ProjectDir()/TEXT("../data/unreal/back-nine/landscape.json"));
+        FPaths::ProjectDir()/TEXT("../data/unreal")/Folder/TEXT("landscape.json"));
     FString Payload;
     TSharedPtr<FJsonObject> Layout;
     if(!FFileHelper::LoadFileToString(Payload,*Path)||

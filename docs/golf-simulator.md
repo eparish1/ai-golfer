@@ -48,3 +48,28 @@ their ambient audio is unchanged.
 Release gates: build and play all holes in Unreal, tune lies/wind and validate
 putting/cup behavior, profile frame rate on the target Mac, and package course
 data so a player can launch without source files or the editor.
+
+## Optional smoother back-nine terrain
+
+The original map uses bilinear height interpolation, which changes slope
+abruptly at DEM-pixel edges. To compare with a monotone cubic reconstruction:
+
+```sh
+bash scripts/setup-back-nine.sh --smooth --reuse-dem
+bash scripts/setup-back-nine.sh --smooth --play
+```
+
+Omit `--reuse-dem` if you don't already have the matching terrain crop locally.
+The default 2017 grid is recommended with the 1 m input. The smooth variant
+does not downsample; if a smaller landscape grid is needed, use `--spacing 2`
+with the corresponding source crop. Use `--smooth --prepare-only` to bake files
+without Unreal, then `--smooth --from-prepared` to import them.
+
+This builds **AugustaBackNineSmooth** alongside the original map, using its
+own terrain, placement manifest and generated assets. The interpolator keeps
+original elevations at the DEM samples and bounds the result by each cell's
+corner elevations. It does not invent LiDAR detail, blur green contours, or
+redraw the mapped boundaries. Water elevations and course placements are
+regenerated against the reconstructed heightfield; mapped water outlines and
+playing-surface classifications are unchanged. The Unreal landscape itself is
+still triangulated. Run the regular `--play` command to compare the two versions.

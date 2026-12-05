@@ -14,6 +14,7 @@ import zlib
 import numpy as np
 import rasterio
 from surface_map import PALETTE
+from terrain_interpolation import monotone_resample
 from water_geometry import build_water
 from refine_water_mask import refine_mask
 from shoreline_detail import detail_masks
@@ -63,7 +64,7 @@ def height_at(grid, x, y, spacing):
                  +v*((1-u)*grid[iy+1,ix]+u*grid[iy+1,ix+1]))
 
 
-def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0, bridge_config=None, solar_time=None, water_features=None, water_spacing=.5):
+def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0, bridge_config=None, solar_time=None, water_features=None, water_spacing=.5, terrain_interpolation="bilinear"):
     course = json.loads(Path(course_path).read_text())
     if course.get("schema_version") != 1 or size not in SIZES:
         raise ValueError("Unsupported course schema or landscape dimensions")
@@ -74,7 +75,12 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
     if not np.isfinite(grid).all():
         raise ValueError("Nonfinite elevations")
     x_extent, y_extent = (cols-1)*spacing,(rows-1)*spacing
-    sampled = resample(grid,size)
+    if terrain_interpolation == "monotone-cubic":
+        sampled = monotone_resample(grid, size)
+    elif terrain_interpolation == "bilinear":
+        sampled = resample(grid, size)
+    else:
+        raise ValueError(f"Unsupported terrain interpolation: {terrain_interpolation}")
     rgb = None
     relief = np.zeros_like(sampled)
     if surface:
@@ -165,7 +171,7 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
                  "water_pixel_spacing_m":water_info.get("pixel_spacing_m") if water_info else None,
                  "water_bodies":[{k:v for k,v in b.items() if k not in ("vertices_cm","triangles")} for b in water_info["bodies"]] if water_info else [],
                  "surface_extent_cm":[100*cols*spacing,100*rows*spacing],
-                 "source_spacing_m":spacing,
+                 "source_spacing_m":spacing, "terrain_interpolation":terrain_interpolation,
                  "art_direction":{"enabled":art_direction,"bunker_relief_requested_m":bunker_depth,
                                   "max_applied_depth_m":float(-relief.min()),
                                   "note":"Optional visual estimate; original DEM unchanged"},

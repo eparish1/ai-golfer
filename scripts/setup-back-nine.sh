@@ -5,16 +5,22 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 py="${PYTHON_BIN:-$root/.venv/bin/python}"
 target=/Game/Maps/AugustaBackNine
-map="$root/unreal/Content/Maps/AugustaBackNine.umap"
+out="$root/data/unreal/back-nine"
+interpolation=bilinear
+play=0
 prepare_only=0
 prepared=0
 args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --play)
-      shift
-      export AIGOLFER_MAP_TARGET="$target"
-      exec bash scripts/run-unreal-hole12.sh play "$@";;
+    --play) play=1; shift;;
+    --smooth)
+      target=/Game/Maps/AugustaBackNineSmooth
+      out="$root/data/unreal/back-nine-smooth"
+      interpolation=monotone-cubic
+      shift;;
+    --)
+      shift; break;;
     --prepare-only) prepare_only=1; shift;;
     --from-prepared) prepared=1; shift;;
     --reuse-dem) args+=("$1"); shift;;
@@ -22,13 +28,23 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }
       args+=("$1" "$2"); shift 2;;
     --help)
-      echo "Usage: bash scripts/setup-back-nine.sh [--prepare-only | --from-prepared | --play] [--reuse-dem] [--osm-json PATH] [--spacing 1|2] [--landscape-size 1009|2017]"
+      echo "Usage: bash scripts/setup-back-nine.sh [--prepare-only | --from-prepared | --play] [--smooth] [--reuse-dem] [--osm-json PATH] [--spacing 1|2] [--landscape-size 1009|2017]"
       exit 0;;
-    *) echo "Unknown option: $1" >&2; exit 2;;
+    *) if [[ "$play" == 1 ]]; then break; fi; echo "Unknown option: $1" >&2; exit 2;;
   esac
 done
+export AIGOLFER_MAP_TARGET="$target"
+map="$root/unreal/Content/${target#/Game/}.umap"
+if [[ "$play" == 1 ]]; then
+  if [[ "$prepared" == 1 || "$prepare_only" == 1 || "${#args[@]}" != 0 ]]; then
+    echo "--play cannot be combined with terrain preparation options." >&2
+    exit 2
+  fi
+  exec bash scripts/run-unreal-hole12.sh play "$@"
+fi
+if [[ "$#" != 0 ]]; then echo "Unreal arguments after -- require --play." >&2; exit 2; fi
 if [[ "$prepare_only" == 0 && -e "$map" ]]; then
-  echo "AugustaBackNine.umap already exists; it will not be overwritten." >&2
+  echo "${map##*/} already exists; it will not be overwritten." >&2
   exit 1
 fi
 if [[ "$prepared" == 1 && ( "$prepare_only" == 1 || "${#args[@]}" != 0 ) ]]; then
@@ -39,15 +55,14 @@ if ! "$py" -c 'import rasterio, shapely; assert hasattr(shapely, "constrained_de
   echo 'Use the project Python with course-tools/requirements.txt and shapely==2.1.2 installed.' >&2
   exit 1
 fi
-export AIGOLFER_LANDSCAPE_MANIFEST="$root/data/unreal/back-nine/landscape.json"
+export AIGOLFER_LANDSCAPE_MANIFEST="$out/landscape.json"
 if [[ "$prepared" == 0 ]]; then
   # Bash 3.2 with nounset needs the extra guard for empty arrays.
-  "$py" course-tools/build_back_nine.py ${args[@]+"${args[@]}"}
+  "$py" course-tools/build_back_nine.py --output-dir "$out" --terrain-interpolation "$interpolation" ${args[@]+"${args[@]}"}
 fi
 "$py" course-tools/validate_unreal_export.py "$AIGOLFER_LANDSCAPE_MANIFEST"
 if [[ "$prepare_only" == 1 ]]; then exit 0; fi
-export AIGOLFER_MAP_TARGET="$target"
-export AIGOLFER_VEGETATION_MANIFEST="$root/data/unreal/back-nine/vegetation/assets.json"
+export AIGOLFER_VEGETATION_MANIFEST="$out/vegetation/assets.json"
 export AIGOLFER_POLYGON_WATER=1 AIGOLFER_SAFE_LIGHTING=1
 # New maps get original ambience. Existing maps are never changed by setup.
 export AIGOLFER_SKIP_AMBIENCE="${AIGOLFER_SKIP_AMBIENCE:-0}"
@@ -56,9 +71,12 @@ if [[ "$AIGOLFER_SKIP_AMBIENCE" != 1 ]]; then
 fi
 export AIGOLFER_BENCHMARK_TURF=1 AIGOLFER_TEXTURED_TURF=1 AIGOLFER_SKIP_GENERATED_TURF=1
 unset AIGOLFER_BENCHMARK_TREE_PATHS AIGOLFER_REQUIRE_FLOWERS AIGOLFER_SKIP_WATER AIGOLFER_PLANTING_OVERRIDE
-"$py" - "$AIGOLFER_VEGETATION_MANIFEST" <<'PY2'
+"$py" - "$AIGOLFER_VEGETATION_MANIFEST" "$AIGOLFER_LANDSCAPE_MANIFEST" "$interpolation" <<'PY2'
 import json,sys
 entries=json.load(open(sys.argv[1]))["assets"]
+manifest=json.load(open(sys.argv[2]))
+if manifest.get("terrain_interpolation","bilinear") != sys.argv[3]:
+    raise SystemExit("Prepared terrain does not match the selected map variant.")
 if {a["role"] for a in entries if a.get("asset_revision")=="bloom_v2"} != {"azalea_pink","azalea_magenta","azalea_white"}:
     raise SystemExit("Prepared back-nine uses the old flowers. Run setup with --prepare-only --reuse-dem first.")
 PY2
@@ -71,4 +89,6 @@ if [[ ! -f "$map" || ! -f "$AIGOLFER_SETUP_MARKER" || "$(cat "$AIGOLFER_SETUP_MA
   echo "Editor did not confirm a saved back-nine map. An incomplete map, if any, was not removed." >&2
   exit 1
 fi
-echo "Ready: bash scripts/setup-back-nine.sh --play"
+flag=""
+if [[ "$interpolation" == monotone-cubic ]]; then flag=" --smooth"; fi
+echo "Ready: bash scripts/setup-back-nine.sh$flag --play"

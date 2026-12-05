@@ -17,8 +17,9 @@ def place_ambience(landscape,manifest_path):
     actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     assets=unreal.AssetToolsHelpers.get_asset_tools()
     back_nine=m.get("course_id")=="augusta-back-nine"
-    scene="AugustaBackNine" if back_nine else "Hole12"
-    dest=f"/Game/AIGolfer/Generated/{scene}/Audio"
+    scene=os.environ.get("AIGOLFER_GENERATED_ROOT",
+        "/Game/AIGolfer/Generated/" + ("AugustaBackNine" if back_nine else "Hole12"))
+    dest=scene+"/Audio"
     def sound(kind):
         override=os.environ.get("AIGOLFER_"+kind.upper()+"_SOUND")
         if override:

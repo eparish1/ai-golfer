@@ -6,8 +6,10 @@ import runpy
 import unreal
 
 target=os.environ.get("AIGOLFER_MAP_TARGET","/Game/Maps/Hole12")
-back_nine = target == "/Game/Maps/AugustaBackNine"
-if target not in ("/Game/Maps/AugustaBackNine","/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12_Lidar_Polygon","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar_Flowers","/Game/Maps/Hole12_Lidar_Flowers_V2"):
+back_nine_maps={"/Game/Maps/AugustaBackNine":"bilinear",
+                "/Game/Maps/AugustaBackNineSmooth":"monotone-cubic"}
+back_nine = target in back_nine_maps
+if not back_nine and target not in ("/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12_Lidar_Polygon","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar_Flowers","/Game/Maps/Hole12_Lidar_Flowers_V2"):
     raise RuntimeError("Unsupported generated map target")
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 if unreal.EditorAssetLibrary.does_asset_exist(target):
@@ -20,7 +22,9 @@ if back_nine:
     data = json.loads(manifest.read_text())
     if data.get("course_id") != "augusta-back-nine" or [h["number"] for h in data.get("holes", [])] != list(range(10,19)):
         raise RuntimeError("AugustaBackNine requires a validated manifest with all nine holes")
-generated = "/Game/AIGolfer/Generated/" + ("AugustaBackNine" if back_nine else "Hole12")
+    if data.get("terrain_interpolation","bilinear") != back_nine_maps[target]:
+        raise RuntimeError("Back-nine manifest interpolation does not match map variant")
+generated = "/Game/AIGolfer/Generated/" + (target.rsplit("/",1)[1] if back_nine else "Hole12")
 os.environ["AIGOLFER_GENERATED_ROOT"] = generated
 if not hasattr(unreal,"GolfLandscapeLibrary"):
     raise RuntimeError("Compile AIGolferEditor first")

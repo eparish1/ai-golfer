@@ -131,7 +131,7 @@ def attach_routes(manifest, lines, sample):
     return records
 
 
-def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=2017):
+def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=2017, terrain_interpolation="bilinear"):
     from export_smooth_water import export as smooth_water, terrain_sampler
 
     raw_dir.mkdir(parents=True, exist_ok=True)
@@ -166,8 +166,10 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
     plants = vegetation(course,surface,trees)
     scenery = raw_dir/"scenery.json"
     write(scenery,dict(schema_version=1,attribution=ATTRIBUTION,trees=plants))
-    # Preserve survey heights. Do not apply Hole 12-specific bunker or shrub edits.
-    m = unreal_export(course_path,out,landscape_size,surface,scenery)
+    # Reconstruct between source elevations. No blur, vertical exaggeration or
+    # Hole 12-specific bunker edits. All placements use the new export.
+    m = unreal_export(course_path,out,landscape_size,surface,scenery,
+        terrain_interpolation=terrain_interpolation)
     sample = terrain_sampler(m,(out/m["heightmap_raw"]).read_bytes())
     records = attach_routes(m,lines,sample)
     with rasterio.open(surface) as ds:
@@ -214,6 +216,7 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
     write(vdir/"assets.json",dict(schema_version=1,assets=entries))
     report = dict(holes=[{k:r[k] for k in ("number","name","par","osm_way","mapped_centerline_length_m")}
                          for r in records],
+                  terrain_interpolation=terrain_interpolation,
                   source_spacing_m=spacing, source_resolution="USGS dynamic service; native resolution unverified",
                   projected_bounds_m=bounds, dem_url=url, dem_sha256=sha256(dem), osm_sha256=sha256(source),
                   surface_pixels=counts, tree_roles=dict(Counter(t["role"] for t in instances)),
@@ -234,5 +237,6 @@ if __name__ == "__main__":
     p.add_argument("--reuse-dem",action="store_true")
     p.add_argument("--spacing",type=float,choices=(1.,2.),default=1.)
     p.add_argument("--landscape-size",type=int,choices=(1009,2017),default=2017)
+    p.add_argument("--terrain-interpolation",choices=("bilinear","monotone-cubic"),default="bilinear")
     a = p.parse_args()
-    prepare(a.osm_json,a.source_dir,a.output_dir,a.spacing,a.reuse_dem,a.landscape_size)
+    prepare(a.osm_json,a.source_dir,a.output_dir,a.spacing,a.reuse_dem,a.landscape_size,a.terrain_interpolation)

@@ -105,6 +105,32 @@ bool AGolfBall::LieNormal(FVector& Normal) const {
     Normal=Hit.ImpactNormal;
     return true;
 }
+bool AGolfBall::SampleGreen(const FVector& Near,FVector& Point,FVector& Up) const {
+    FHitResult Hit;
+    if(!GroundAt(Near,Hit)||SurfaceAt(Hit.ImpactPoint)!=golf::Surface::Green||Hit.ImpactNormal.Z<.8)return false;
+    Point=Hit.ImpactPoint; Up=Hit.ImpactNormal;
+    return true;
+}
+void AGolfBall::PreviewPutt(double SpeedMps,double Yaw,TArray<FVector>& Points) const {
+    Points.Reset();
+    if(!ReadyToStrike()||SpeedMps<=0)return;
+    FVector Point,Up;
+    if(!SampleGreen(GetActorLocation(),Point,Up))return;
+    auto Trial=golf::putt(State.pos,SpeedMps,Yaw,Normal(Up));
+    constexpr double Step=1./30.;
+    Points.Add(ToUnrealVector(Trial.pos)+FVector(0,0,2.));
+    for(int I=0;I<300 && Trial.phase==golf::Phase::Roll;++I){
+        const auto Previous=Trial.pos;
+        const double Speed=golf::norm(Trial.vel);
+        golf::roll(Trial,Normal(Up),golf::Surface::Green,Step);
+        if(!SampleGreen(ToUnrealVector(Trial.pos),Point,Up))break;
+        Trial.pos=ToSIVector(Point+FVector(0,0,(100*golf::Radius+.1)/Up.Z));
+        if(bHasCup&&golf::capturesCup(Previous,Trial.pos,ToSIVector(Cup),Speed)){
+            Points.Add(Cup+FVector(0,0,3.));break;
+        }
+        if(I%3==2||Trial.phase==golf::Phase::Rest)Points.Add(ToUnrealVector(Trial.pos)+FVector(0,0,2.));
+    }
+}
 bool AGolfBall::GetDistances(double& CarryYards,double& TotalYards) const {
     TotalYards=Horizontal(Start,State.pos)/.9144;
     CarryYards=HasLanding?Horizontal(Start,Landing)/.9144:0.;

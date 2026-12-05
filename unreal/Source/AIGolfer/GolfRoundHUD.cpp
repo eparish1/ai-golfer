@@ -113,7 +113,7 @@ void AGolfRoundHUD::DrawHUD()
             DrawLine(First.X,First.Y,End.X,End.Y,FLinearColor(.10f,.14f,.08f,.75f),3.4f);
             DrawLine(First.X,First.Y,End.X,End.Y,FLinearColor(1.f,.91f,.65f,.92f),1.5f);
         }
-    }else{
+    }else if(!Walker->IsFollowingBall()){
         DrawLine(MidX-4,MidY,MidX+4,MidY,FLinearColor::White,1.f);
         DrawLine(MidX,MidY-4,MidX,MidY+4,FLinearColor::White,1.f);
     }

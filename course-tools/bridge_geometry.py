@@ -8,7 +8,7 @@ import numpy as np
 from rasterio.warp import transform
 
 
-def bridge_mesh(length, width, rise, bank_a, bank_b, base):
+def bridge_mesh(length, width, rise, bank_a, bank_b, base, arch_count=3):
     """All dimensions in cm. X along span; Y across span; Z up."""
     if not (500<=length<=6000 and 120<=width<=500 and 10<=rise<=200
             and min(bank_a,bank_b)-base>=60 and max(bank_a,bank_b)-base<=800):
@@ -39,9 +39,11 @@ def bridge_mesh(length, width, rise, bank_a, bank_b, base):
         return bank_a*(1-t)+bank_b*t+rise*4*t*(1-t)
     # Three rounded arch openings; masonry piers between them.
     half=length/2
-    spacing=length/3
+    if arch_count not in (1,2,3):
+        raise ValueError("Unsupported bridge arch count")
+    spacing=length/arch_count
     radius=.36*spacing
-    centers=[-spacing,0,spacing]
+    centers=[(k-(arch_count-1)/2)*spacing for k in range(arch_count)]
     clear=min(bank_a,bank_b)-base-35
     arch_height=max(20,min(radius*.72,clear*.88))
     def bottom(x):
@@ -85,8 +87,8 @@ def build_bridge(config, geo, terrain_height):
     a,b=[100*terrain_height(*(p/100)) for p in xy]
     # Deck meets bank elevations. Bottom height is visual assumption.
     base=min(a,b)-float(config.get("foundation_depth_cm",170))
-    mesh=bridge_mesh(length,float(config.get("width_cm",230)),float(config.get("rise_cm",55)),a,b,base)
-    mesh.update({"schema_version":1,"name":"Hogan Bridge - reference approximation",
+    mesh=bridge_mesh(length,float(config.get("width_cm",230)),float(config.get("rise_cm",55)),a,b,base,config.get("arch_count",3))
+    mesh.update({"schema_version":1,"name":config.get("name","Hogan Bridge - reference approximation"),
         "center_cm":[*xy.mean(axis=0).tolist(),0],"yaw_deg":math.degrees(math.atan2(delta[1],delta[0])),
         "span_cm":length,"source":config["source"],"endpoints_lon_lat":endpoints.tolist(),
         "limitations":"Verified endpoint input; arch proportions, foundation, width and parapets are artistic estimates."})

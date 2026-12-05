@@ -4,7 +4,7 @@ from pathlib import Path
 import runpy
 import unreal
 ROOT=Path(unreal.Paths.project_dir()).resolve().parent
-ASSET_ROOT="/Game/AIGolfer/Generated/Hole12"
+ASSET_ROOT=os.environ.get("AIGOLFER_GENERATED_ROOT","/Game/AIGolfer/Generated/Hole12")
 actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 assets=unreal.AssetToolsHelpers.get_asset_tools()
 mel=unreal.MaterialEditingLibrary
@@ -54,22 +54,22 @@ def bridge_material(deck=False):
     return mat
 
 
-def place_bridge(landscape,data):
-    if any(isinstance(a,unreal.GolfBridge) or a.get_actor_label()=="AI Golfer - Hogan Bridge" for a in actors.get_all_level_actors()):
-        raise RuntimeError("Hogan Bridge already exists; refusing duplicate placement")
+def place_bridge(landscape,data,label="AI Golfer - Hogan Bridge",materials=None,
+                 display_only=False):
+    if any(a.get_actor_label()==label for a in actors.get_all_level_actors()):
+        raise RuntimeError(label+" already exists; refusing duplicate placement")
     center,extent=landscape.get_actor_bounds(False)
     origin_z=landscape.get_actor_location().z
     x,y,z=data["center_cm"]
     if data.get("schema_version")!=1 or not data.get("source") or not data.get("stone_index_count"):
         raise RuntimeError("Invalid bridge geometry or missing provenance")
-    material=bridge_material()
-    deck=bridge_material(deck=True)
+    material,deck=materials if materials is not None else (bridge_material(),bridge_material(deck=True))
     actor=actors.spawn_actor_from_class(unreal.GolfBridge,
         unreal.Vector(center.x+x,center.y+y,origin_z+z),
         unreal.Rotator(roll=0,pitch=0,yaw=data["yaw_deg"]))
     if not actor:
         raise RuntimeError("Bridge actor spawn failed")
-    actor.set_actor_label("AI Golfer - Hogan Bridge")
+    actor.set_actor_label(label)
     try:
         ok=actor.build_bridge([unreal.Vector(*v) for v in data["vertices_cm"]],
         data["triangles"],[unreal.Vector(*v) for v in data["normals"]],
@@ -79,6 +79,8 @@ def place_bridge(landscape,data):
     except Exception:
         actors.destroy_actor(actor)
         raise
-    unreal.log("Hogan Bridge approximation placed; verify deck meets banks and collision")
+    if display_only:
+        actor.set_actor_enable_collision(False)
+    unreal.log(label+" placed; visual verification pending")
     return actor
 

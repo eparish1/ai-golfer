@@ -95,3 +95,41 @@ Keep the same source/approximation distinction as we move to the other holes:
 White Dogwood (11), Golden Bell (12), Azalea (13), Chinese Fir (14), Firethorn
 (15), Redbud (16), Nandina (17), and Holly (18). Check the tee view, the playable
 conflict, and the green view before adding vegetation or landmarks.
+
+## Back-nine detail pass (holes 10–18)
+
+Fresh setup includes the full pass. To update a built map in place, with the
+matching prepared course still present and Unreal closed:
+
+```sh
+bash scripts/setup-back-nine.sh --smooth --add-details
+bash scripts/setup-back-nine.sh --smooth --play
+```
+
+Omit `--smooth` for the original map. The installer backs up the map before
+adding the art pass, skips fully installed passes, and does not replace terrain.
+`--add-camellia` remains available for installing only No. 10. This workflow
+needs the complete cached OSM map extract, including the named landmarks, not
+an extract containing only the playing routes.
+
+Press **V** to cycle the reference views for the current hole. These are
+scouting views; they don't change the tee position or the ball's lie.
+
+| Hole | What to look for |
+| --- | --- |
+| [10 · Camellia](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI092) | Downhill tee, mapped MacKenzie bunker, rose camellias around the plateau |
+| [11 · White Dogwood](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI093) | Pond-left approach and a white-bracted dogwood offset from the green |
+| [12 · Golden Bell](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI094) | Rae’s Creek, Hogan and Nelson bridge scenery, forsythia and existing azaleas |
+| [13 · Azalea](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI096) | Creek-front approach, existing rear bunkers, new pale and magenta azalea pockets |
+| [14 · Chinese Fir](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI097) | Low view of the existing putting contours, with tapered firs off the green |
+| [15 · Firethorn](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI098) | Carry over the pond, Sarazen bridge scenery and restrained firethorn on the outside |
+| [16 · Redbud](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI099) | Pond carry and three bunkers, redbud understory and a reverse view toward the tee |
+| [17 · Nandina](https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2019/pgatour/masterstournament/eventMediaGuide/Media_Guide.pdf#page=31) | Two-bunker approach and light nandina pockets; no reconstructed Eisenhower Tree |
+| [18 · Holly](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI101) | Uphill finishing approach, holly, and an exterior clubhouse silhouette |
+
+Terrain and surface data remain the USGS and OpenStreetMap inputs. Bridge
+footprints are anchored to named OSM ways; arches and parapets are approximate
+and scenery-only. The clubhouse depicts the visible portion of its mapped
+footprint at the northern edge of the crop, not a measured building model.
+Foliage is original project geometry and planting locations are illustrative.
+No meshes from the reference photographs are used.

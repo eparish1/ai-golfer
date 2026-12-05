@@ -103,9 +103,15 @@ void AGolfWalker::CycleReferenceView()
     if (!PC || !GetWorld()) return;
     TArray<ACameraActor*> Views;
     // Hole 12 has three reference cameras; the back nine has one per hole.
-    // Put the three Camellia looks first when installed; absent tags are skipped.
+    // Keep the tour on the current hole. Old maps still have a single overview.
     const bool bBackNine=BackNineFolder(GetWorld()->GetMapName())!=nullptr;
-    const TArray<int32> Indices=bBackNine ? TArray<int32>{9,10,11,0,1,2,3,4,5,6,7,8} : TArray<int32>{0,1,2};
+    const int32 Hole=bRoundReady ? FMath::Clamp(Round.hole(),10,18) : 10;
+    TArray<int32> Indices{0,1,2};
+    if(bBackNine)
+    {
+        if(Hole==10) Indices={9,10,11,0};
+        else Indices={10*Hole,10*Hole+1,10*Hole+2,Hole-10};
+    }
     for (int32 Index : Indices)
     {
         const FName Tag(*FString::Printf(TEXT("AIGolferReference%d"), Index));
@@ -127,7 +133,21 @@ void AGolfWalker::CycleReferenceView()
         ReferenceView = -1;
         PC->SetViewTarget(this);
     }
-    else PC->SetViewTarget(Views[ReferenceView]);
+    else
+    {
+        ACameraActor* View=Views[ReferenceView];
+        ReferenceViewTitle=TEXT("Course overview");
+        for(const FName& Tag : View->Tags)
+        {
+            const FString Text=Tag.ToString();
+            if(Text.StartsWith(TEXT("GolfView=")))
+            {
+                ReferenceViewTitle=Text.Mid(9);
+                break;
+            }
+        }
+        PC->SetViewTarget(View);
+    }
 }
 
 namespace {
@@ -290,6 +310,11 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
     if(Holes.IsEmpty())return;
     if(!bRoundReady){Lines.Add(TEXT("Loading back nine…"));return;}
     const auto& Hole=Holes[static_cast<int32>(Round.index)];
+    if(ReferenceView>=0){
+        Lines.Add(ReferenceViewTitle);
+        Lines.Add(TEXT("V: next view / return to play"));
+        return;
+    }
     switch(Round.phase) {
     case golf::RoundPhase::Playing:
         Lines.Add(FString::Printf(TEXT("HOLE %d  |  %s  |  PAR %d"),Round.hole(),*Hole.Name,Hole.Par));

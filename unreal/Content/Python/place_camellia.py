@@ -58,7 +58,7 @@ def place_camellia(landscape, manifest):
         if not camera:
             raise RuntimeError("Camellia reference camera could not be placed")
         camera.set_actor_label(v["name"])
-        camera.set_editor_property("tags",[unreal.Name(tag)])
+        camera.set_editor_property("tags",[unreal.Name(tag),unreal.Name("GolfView="+v["name"])])
         camera.get_component_by_class(unreal.CameraComponent).set_editor_property("field_of_view",v["horizontal_fov_deg"])
     return True
 

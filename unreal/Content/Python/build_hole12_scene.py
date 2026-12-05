@@ -82,3 +82,5 @@ unreal.log("Scene built. Inspect terrain alignment and save the level and genera
 if m.get("course_id")=="augusta-back-nine":
     camellia=runpy.run_path(str(Path(__file__).with_name("place_camellia.py")))
     camellia["place_camellia"](landscape,MANIFEST)
+    details=runpy.run_path(str(Path(__file__).with_name("place_back_nine_details.py")))
+    details["place_details"](landscape,MANIFEST)

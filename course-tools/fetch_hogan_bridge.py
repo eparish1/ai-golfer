@@ -26,7 +26,7 @@ def fetch_json(req):
         raise ValueError('Oversized bridge response')
     return json.loads(raw)
 
-def parse(data):
+def parse(data, bridge_keyword="hogan"):
     # A man_made=bridge outline is often a closed polygon rather than
     # a highway centerline. Use its long axis, not the coincident ring ends.
     import math
@@ -35,7 +35,7 @@ def parse(data):
         tags=e.get("tags",{})
         names=(tags.get("name","")+" "+tags.get("bridge:name","")).lower()
         geometry=e.get("geometry",[])
-        if e.get("type")=="way" and "hogan" in names and "bridge" in names and len(geometry)>=2:
+        if e.get("type")=="way" and bridge_keyword in names and "bridge" in names and len(geometry)>=2:
             ways[e["id"]]=e
     if len(ways)!=1:
         raise ValueError(f"Expected one uniquely named bridge way; got {len(ways)} (IDs {list(ways)}).")

@@ -72,6 +72,7 @@ private:
     TObjectPtr<AGolfBall> Ball;
     bool EnsureBall();
     int32 ReferenceView = -1;
+    FString ReferenceViewTitle;
     FVector TeeLocation;
     FRotator TeeRotation;
     virtual void BeginPlay() override;

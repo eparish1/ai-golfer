@@ -16,6 +16,8 @@ ASSET_ROOT = os.environ.get("AIGOLFER_GENERATED_ROOT", "/Game/AIGolfer/Generated
 BENCHMARK = os.environ.get("AIGOLFER_BENCHMARK_TURF") == "1"
 TEXTURED = BENCHMARK and os.environ.get("AIGOLFER_TEXTURED_TURF") == "1"
 VISUAL = os.environ.get("AIGOLFER_VISUAL_GROUND") == "1"
+# Foreground-only geometric grass; PBR ground supplies all distant detail.
+VISUAL_GRASS = {"Rough":(180.,800,1200),"Fairway":(90.,300,500),"Fringe":(140.,500,800)}
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 assets = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -33,7 +35,7 @@ def grass_type(label, mesh_key, density, cull_start, cull_end):
     if TEXTURED:
         density,cull_start,cull_end={"Rough":(280.,800,1400),"Fairway":(340.,450,900),"Fringe":(300.,550,1000)}[label]
     if VISUAL:
-        density,cull_start,cull_end={"Rough":(420.,1800,3000),"Fairway":(430.,1200,2200),"Fringe":(420.,1200,2200)}[label]
+        density,cull_start,cull_end=VISUAL_GRASS[label]
     if not mesh_path:
         return None
     mesh=unreal.EditorAssetLibrary.load_asset(mesh_path)
@@ -69,6 +71,8 @@ def material():
         signature.update((DATA/filename).read_bytes())
     source=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
     if VISUAL:
+        # Force a new generated material, leaving the old material and its grass assets intact.
+        signature.update(json.dumps(VISUAL_GRASS,sort_keys=True).encode())
         vm=DATA/"visual_v1"
         info=json.loads((vm/"manifest.json").read_text())
         if info["layout_sha256"]!=hashlib.sha256(MANIFEST.read_bytes()).hexdigest():

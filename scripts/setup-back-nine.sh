@@ -15,7 +15,7 @@ args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --play) play=1; shift;;
-    --upgrade|--update|--add-camellia|--add-details|--add-grandstands|--afternoon)
+    --upgrade|--update|--add-camellia|--add-details|--add-grandstands|--afternoon|--trees)
       if [[ -n "$detail_mode" ]]; then echo "Select one detail install mode." >&2; exit 2; fi
       detail_mode="$1"; [[ "$detail_mode" != --update ]] || detail_mode=--upgrade; shift;;
     --smooth)
@@ -34,6 +34,7 @@ while [[ $# -gt 0 ]]; do
     --help)
       echo "Usage: bash scripts/setup-back-nine.sh [--upgrade | --play | --prepare-only | --from-prepared] [--smooth]"
       echo "  --upgrade (also --update): install scenery and afternoon lighting in an existing map."
+      echo "  --trees: replace tree groups with the non-polygon Hole12 meshes."
       echo "  --afternoon: update only lighting; no terrain data or rebake needed."
       echo "  --add-camellia | --add-details | --add-grandstands: install only that pass."
       echo "  Fresh bake options: --reuse-dem --osm-json PATH --spacing 1|2 --landscape-size 1009|2017."
@@ -74,7 +75,9 @@ manifest=json.load(open(sys.argv[1]))
 if manifest.get("course_id")!="augusta-back-nine" or manifest.get("terrain_interpolation","bilinear")!=sys.argv[2]:
     raise SystemExit("Prepared terrain does not match the selected back-nine map.")
 MANIFEST
-    if [[ "$detail_mode" == --add-grandstands ]]; then
+    if [[ "$detail_mode" == --trees ]]; then
+      installer=back_nine_trees.py
+    elif [[ "$detail_mode" == --add-grandstands ]]; then
       "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
       installer=place_grandstands.py
     else

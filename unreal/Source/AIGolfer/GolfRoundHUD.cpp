@@ -45,22 +45,6 @@ void AGolfRoundHUD::DrawHUD()
             X+10.f*Scale,Y+Row*(I+.12f),nullptr,Scale);
     if(Power>=0.f){
         const float BarY=Y+Row*(Lines.Num()+.20f);
-        float Cursor,Locked;
-        if(Walker->SwingSnap(Cursor,Locked)){
-            const float Left=X+10.f*Scale, Width=W-20.f*Scale;
-            DrawRect(FLinearColor(.23f,.12f,.09f,1.f),Left,BarY,Width,8.f*Scale);
-            // The needle sweeps right to left; the center is the exact snap.
-            const float Half=float(golf::SnapWindow/(2.*golf::SnapSeconds));
-            DrawRect(FLinearColor(.38f,.31f,.13f,1.f),Left+Width*(.5f-Half),BarY,2.f*Half*Width,8.f*Scale);
-            DrawRect(FLinearColor(.25f,.70f,.40f,1.f),Left+Width*.485f,BarY,Width*.03f,8.f*Scale);
-            DrawLine(Left+Width*.5f,BarY-3.f*Scale,Left+Width*.5f,BarY+11.f*Scale,FLinearColor(.85f,1.f,.75f),1.5f);
-            DrawLine(Left+Width*Cursor,BarY-4.f*Scale,Left+Width*Cursor,BarY+12.f*Scale,FLinearColor::White,2.5f);
-            double FlatFeet;
-            const FString Caption=Walker->PuttMeter(Locked,FlatFeet)
-                ? FString::Printf(TEXT("SNAP  |  %.1f ft locked  |  click at center"),FlatFeet)
-                : FString::Printf(TEXT("SNAP  |  %d%% power locked  |  click at center"),FMath::RoundToInt(Locked*100.f));
-            DrawText(Caption,FLinearColor::White,Left,BarY+9.f*Scale,nullptr,.85f*Scale);
-        }else{
         DrawRect(FLinearColor(.15f,.23f,.17f,1.f),X+10.f*Scale,BarY,W-20.f*Scale,8.f*Scale);
         DrawRect(FLinearColor(.67f,.86f,.46f,1.f),X+10.f*Scale,BarY,(W-20.f*Scale)*Power,8.f*Scale);
         for(int32 Tick=1; Tick<4; ++Tick){
@@ -77,7 +61,6 @@ void AGolfRoundHUD::DrawHUD()
             ? FString::Printf(TEXT("PACE  %.1f ft on a level green"),FlatFeet)
             : FString::Printf(TEXT("POWER  %d%%"),FMath::RoundToInt(Power*100.f));
         DrawText(Caption,FLinearColor::White,X+10.f*Scale,BarY+9.f*Scale,nullptr,.85f*Scale);
-        }
     }
     FVector2D Wind;
     if(ScreenW>W+145.f*Scale && Walker->RoundWind(Wind)){
@@ -98,6 +81,75 @@ void AGolfRoundHUD::DrawHUD()
         }
         DrawText(FString::Printf(TEXT("%.0f mph"),Wind.Size()),FLinearColor::White,
             WX+10.f*Scale,Y+54.f*Scale,nullptr,.86f*Scale);
+    }
+    float Cursor,Locked;
+    bool Active,Returning;
+    if(Walker->CircularSwing(Cursor,Locked,Active,Returning)){
+        const float R=76.f*Scale;
+        const FVector2D Center(ScreenW-X-R-18.f*Scale,ScreenH-82.f*Scale-R);
+        const FLinearColor Ink(.025f,.045f,.035f,.94f), Rim(.27f,.36f,.29f,1.f);
+        const FLinearColor Gold(1.f,.82f,.22f,1.f), Green(.36f,.9f,.39f,1.f);
+        // Six o'clock is zero, twelve is full power. Same arc both directions.
+        const auto Pos=[&](double U,double Radius){
+            const double A=golf::Pi*U;
+            return Center+FVector2D(-FMath::Sin(A),FMath::Cos(A))*Radius;
+        };
+        const auto Segment=[&](FVector2D A,FVector2D B,FLinearColor Color,float Width){
+            DrawLine(A.X,A.Y,B.X,B.Y,Color,Width);
+        };
+        const auto Disk=[&](float Radius,FLinearColor Color){
+            const float Step=FMath::Max(1.f,Scale*1.5f);
+            for(float DY=-Radius;DY<=Radius;DY+=Step){
+                const float DX=FMath::Sqrt(FMath::Max(0.f,Radius*Radius-DY*DY));
+                Segment(Center+FVector2D(-DX,DY),Center+FVector2D(DX,DY),Color,Step+1.f);
+            }
+        };
+        const auto Arc=[&](double Start,double End,double Radius,FLinearColor Color,float Width){
+            if(End<=Start)return;
+            const int N=FMath::Max(1,FMath::CeilToInt((End-Start)*64.));
+            for(int I=0;I<N;++I)
+                Segment(Pos(Start+(End-Start)*I/N,Radius),Pos(Start+(End-Start)*(I+1)/N,Radius),Color,Width);
+        };
+        Disk(R+10.f*Scale,Ink);
+        Arc(0.,2.,R+6.f*Scale,Rim,1.5f*Scale);
+        Arc(-golf::FollowLimit,0.,R,FLinearColor(.62f,.22f,.16f,1.f),11.f*Scale);
+        Arc(0.,1.,R,FLinearColor(.27f,.45f,.29f,1.f),11.f*Scale);
+        Arc(1.,golf::SwingLimit,R,FLinearColor(.73f,.19f,.13f,1.f),11.f*Scale);
+        if(Active)Arc(0.,FMath::Max(0.f,Cursor),R,Gold,5.f*Scale);
+        for(int I=0;I<=8;++I){
+            const double U=I/8.;
+            Segment(Pos(U,R-8.f*Scale),Pos(U,R+7.f*Scale),I==0||I==8?Green:FLinearColor(.77f,.82f,.71f,1.f),I==0||I==8?3.f*Scale:1.f*Scale);
+        }
+        double TargetCharge;
+        if(Walker->PuttTargetCharge(TargetCharge))
+            Segment(Pos(TargetCharge,R+9.f*Scale),Pos(TargetCharge,R+15.f*Scale),Green,2.f*Scale);
+        if(Locked>=0.f)
+            Segment(Pos(Locked,R-14.f*Scale),Pos(Locked,R+12.f*Scale),FLinearColor(1.f,.62f,.14f,1.f),2.5f*Scale);
+        // Original golf-ball face, drawn in Canvas without external assets.
+        Disk(43.f*Scale,FLinearColor(.79f,.82f,.77f,1.f));
+        const float D=39.f*Scale;
+        for(int J=-3;J<=3;++J)for(int I=-3;I<=3;++I){
+            const FVector2D Offset((I*10.f+(J%2)*5.f)*Scale,J*9.f*Scale);
+            if(Offset.SizeSquared()>D*D)continue;
+            const FVector2D P=Center+Offset;
+            Segment(P-FVector2D(2.f*Scale,0),P+FVector2D(2.f*Scale,0),FLinearColor(.57f,.62f,.57f,.85f),2.5f*Scale);
+            Segment(P+FVector2D(-1.f*Scale,1.5f*Scale),P+FVector2D(1.f*Scale,1.5f*Scale),FLinearColor(.96f,.98f,.93f,1.f),1.f*Scale);
+        }
+        Segment(Pos(Cursor,R-19.f*Scale),Pos(Cursor,R+9.f*Scale),Active?Gold:Green,3.5f*Scale);
+        const auto Label=[&](const FString& T,float PX,float PY,FLinearColor Color,float Size){
+            float TW=0.f,TH=0.f;
+            GetTextSize(T,TW,TH,nullptr,Size);
+            DrawText(T,Color,PX-TW*.5f,PY,nullptr,Size);
+        };
+        Label(TEXT("100%"),Center.X,Center.Y-R-25.f*Scale,Green,.86f*Scale);
+        Label(TEXT("SNAP"),Center.X,Center.Y+R+9.f*Scale,Green,.86f*Scale);
+        const float Pace=Locked>=0.f?Locked:FMath::Max(0.f,Cursor);
+        double FlatFeet;
+        const FString Value=Walker->PuttMeter(Pace,FlatFeet)
+            ? FString::Printf(TEXT("%.1f ft"),FlatFeet):FString::Printf(TEXT("%d%%"),FMath::RoundToInt(100.f*Pace));
+        Label(Value,Center.X,Center.Y-9.f*Scale,Ink,1.05f*Scale);
+        Label(!Active?TEXT("HOLD TO SWING"):Locked<0.f?TEXT("RELEASE FOR POWER"):Returning?TEXT("CLICK AT SNAP"):TEXT("POWER LOCKED"),
+            Center.X,Center.Y+R+26.f*Scale,FLinearColor::White,.85f*Scale);
     }
     const float MidX=.5f*Canvas->SizeX,MidY=.5f*Canvas->SizeY;
     FVector From,To;

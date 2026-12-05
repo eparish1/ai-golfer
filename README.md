@@ -84,6 +84,24 @@ bash scripts/setup-back-nine.sh --smooth --upgrade
 bash scripts/setup-back-nine.sh --smooth --play
 ```
 
+### MacBook Air runtime profile
+
+For an existing map, use:
+
+```bash
+bash scripts/setup-back-nine.sh --smooth --play --profile air -- -Hole=12
+```
+
+This disables landscape grass instances and Lumen diffuse GI/reflections, reduces
+shadow quality/distance and foliage LOD distance, and uses a 1280x720 window with
+75% internal render resolution, temporal AA and a 30 FPS cap. It preserves the
+V9 material textures and vector edge masks; there are no map or asset changes.
+FPS and CPU/GPU frame timings are shown by default (`stat fps`, `stat unit`).
+Use `--profile standard` (the default) to restore the original launch settings.
+Actual frame rate and visual quality depend on the hardware and have not yet
+been benchmarked. The Air profile may have darker shadows and simpler water
+reflections. For direct runner launches, set `AIGOLFER_QUALITY_PROFILE=air`.
+
 ### Experimental V9 graphics pass
 
 Close Unreal, then run:

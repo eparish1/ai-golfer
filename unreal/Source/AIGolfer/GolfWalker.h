@@ -26,7 +26,7 @@ public:
     bool PuttAimGuide(FVector& From,FVector& To) const;
     bool PuttMeter(float Charge,double& FlatFeet) const;
     bool PuttTargetCharge(double& Charge) const;
-    bool SwingSnap(float& Cursor,float& Power) const;
+    bool CircularSwing(float& Cursor,float& Locked,bool& Active,bool& Returning) const;
     bool IsFollowingBall() const { return bFollowing; }
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 private:
@@ -52,7 +52,8 @@ private:
     bool bThreeClick=true;
     bool bSnapStage=false;
     float LockedPower=0.f;
-    double SnapStart=0.;
+    double LastSwingCursor=0.;
+    double SwingPowerSeconds() const;
     FString LastStrike;
     void ToggleFollowCamera();
     void StartFollowCamera(double Yaw,bool bPutt);

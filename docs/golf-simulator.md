@@ -1,4 +1,4 @@
-# Initial golf simulator
+# Golf simulator
 
 The standalone SI C++17 physics lives in `unreal/Source/AIGolfer/GolfPhysics.h`.
 Run `bash scripts/test-golf-physics.sh` without Unreal. Build the runtime on Mac
@@ -10,7 +10,7 @@ G walks/teleports near a stationary dry ball, T resets a stopped ball to the tee
 R still resets the walking player. Aim pitch does not modify launch loft.
 The ball stays at its lie and subsequent shots launch there. Five club presets
 provide deterministic launch speed, elevation and spin. Core API also accepts
-spin-axis tilt and wind; no in-game controls for these yet.
+spin-axis tilt and wind. The standalone Hole 12 leaves those at zero.
 
 Fixed 240 Hz midpoint integration with drag, Magnus force and spin decay.
 Impact uses normal restitution and Coulomb-limited tangential impulse,
@@ -18,8 +18,33 @@ with additional empirical turf energy loss, then slope-dependent rolling resista
 existing export's RGB map, converted on launch to a small local binary raster.
 The runtime uses Unreal sweep/ground queries; water hazards are inferred from
 the classified terrain on contact, not water-mesh elevation. No tree canopy
-collision, cup, scoring, drop rules, tracer, shot camera, or swing mechanics yet.
+collision, shot camera, or swing animation yet. The standalone Hole 12 is still a free-play practice map.
 Surface coefficients and club presets are initial approximations, not calibrated
 against measured launch monitor or Stimpmeter data. No separate fringe class yet.
 If surface data is missing the runtime logs a warning and uses fairway defaults.
 Current launch script supports local development, not packaged distribution.
+
+
+## Augusta back nine: on-course feedback
+
+Run `bash scripts/setup-back-nine.sh --play` to use the existing map with
+the new native code. Wind arrows point in the direction the air is moving,
+relative to your aim. The steady ~7 mph breeze changes ball flight; it does not
+move putts. Rough, woodland, and bunker lies reduce launch speed and change loft
+and spin; tee and fairway preserve the club preset. The green read shows the
+local grade along your aim and to your right, not the break of the full putt.
+
+Stand within 4.5 m of the lie to hit. Press G to get there. The HUD tracks
+actual first-flight segments and fades the tracer after the ball stops. It also
+reports carry and total distance, and shows power in percent as you charge.
+The cup has a physical flag marker; the pin label remains a distance aid.
+
+Newly generated back-nine maps get a low wind bed and positional water sounds.
+The source is synthesized, not Augusta field audio. Set
+`AIGOLFER_SKIP_AMBIENCE=1` before setup for a silent build. Existing maps do not
+need to be regenerated for the wind physics, lie behavior, tracer or flag;
+their ambient audio is unchanged.
+
+Release gates: build and play all holes in Unreal, tune lies/wind and validate
+putting/cup behavior, profile frame rate on the target Mac, and package course
+data so a player can launch without source files or the editor.

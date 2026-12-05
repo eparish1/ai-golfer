@@ -17,6 +17,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     void RoundHUD(TArray<FString>& Lines, float& Power) const;
     bool RoundTarget(FVector& Target) const;
+    const TArray<FVector>* RoundFlightTrail() const;
+    double RoundTrailOpacity() const;
+    bool RoundWind(FVector2D& RelativeMph) const;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 private:
     UPROPERTY(VisibleAnywhere)
@@ -39,6 +42,9 @@ private:
     bool LoadBackNine();
     bool SetUpCurrentHole();
     float ShotPower() const;
+    bool IsAtBall() const;
+    FVector CourseWind=FVector(2.8,-1.5,0);
+    double ShotStoppedAt=-1.;
     struct FHole {
         FString Name;
         int32 Par=0;
@@ -53,6 +59,8 @@ private:
     double ChargeStart=0;
     UPROPERTY()
     TObjectPtr<AStaticMeshActor> FlagPole;
+    UPROPERTY()
+    TObjectPtr<AStaticMeshActor> PinFlag;
     void PlaceFlag();
     void NextClub();
     void PreviousClub();

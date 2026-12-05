@@ -16,7 +16,9 @@ def place_ambience(landscape,manifest_path):
     m=json.loads(mpath.read_text())
     actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     assets=unreal.AssetToolsHelpers.get_asset_tools()
-    dest="/Game/AIGolfer/Generated/Hole12/Audio"
+    back_nine=m.get("course_id")=="augusta-back-nine"
+    scene="AugustaBackNine" if back_nine else "Hole12"
+    dest=f"/Game/AIGolfer/Generated/{scene}/Audio"
     def sound(kind):
         override=os.environ.get("AIGOLFER_"+kind.upper()+"_SOUND")
         if override:
@@ -77,24 +79,48 @@ def place_ambience(landscape,manifest_path):
     creek=sound("creek")
     if creek and m.get("water"):
         bodies=json.loads((mpath.parent/m["water"]).read_text())["bodies"]
-        tee=m["player_start"]["location_cm"]
-        # Candidate triangle centroids are inside the exported water footprint.
-        # Greedy spacing selects a small set near the hole, not every pond.
-        candidates=[]
-        for b in bodies:
-            v=b["vertices_cm"]; ids=b["triangles"]
-            for i in range(0,len(ids),3):
-                points=[v[ids[i+j]] for j in range(3)]
-                p=[sum(q[k] for q in points)/3 for k in range(3)]
-                distance=math.hypot(p[0]-tee[0],p[1]-tee[1])
-                if distance<23000:
-                    candidates.append((distance,p))
-        selected=[]
-        for _,p in sorted(candidates,key=lambda item:item[0]):
-            if all(math.hypot(p[0]-q[0],p[1]-q[1])>=2800 for q in selected):
-                selected.append(p)
-                if len(selected)>=9:
-                    break
+        tees=([h["tee"]["location_cm"] for h in m["holes"]]
+              if back_nine else [m["player_start"]["location_cm"]])
+        # Keep the original single-hole sampling while spreading the full
+        # round's emitters across distinct water bodies.
+        selected=water_audio_sites(bodies,tees,max_sources=12 if back_nine else 9,
+            max_tee_distance=26000 if back_nine else 23000,spread=back_nine)
         for i,p in enumerate(selected):
             place(f"AI Golfer - Creek audio {i+1}",creek,[p[0],p[1],p[2]+30],.075,2400,.94+.015*i)
     unreal.log("AI Golfer ambient audio placed; audition and tune levels in-game.")
+
+
+def water_audio_sites(bodies,tees,max_sources=12,max_tee_distance=26000,spread=True):
+    """Pick interior sites, covering distinct water bodies before adding density."""
+    walks=[]
+    for body in bodies:
+        vertices,ids=body["vertices_cm"],body["triangles"]
+        candidates=[]
+        for i in range(0,len(ids),3):
+            corners=[vertices[k] for k in ids[i:i+3]]
+            if len(corners)!=3:
+                continue
+            p=tuple(sum(q[k] for q in corners)/3 for k in range(3))
+            distance=min(math.hypot(p[0]-t[0],p[1]-t[1]) for t in tees)
+            if distance<max_tee_distance:
+                candidates.append((distance,p))
+        if candidates:
+            walks.append(sorted(candidates))
+    selected=[]
+    def place(choices):
+        for _,p in choices:
+            if all(math.hypot(p[0]-q[0],p[1]-q[1])>=2800 for q in selected):
+                selected.append(p)
+                return
+    if spread:
+        for bank in sorted(walks,key=lambda choices: choices[0]):
+            if len(selected)>=max_sources:
+                break
+            place(bank)
+    ordered=sorted(candidate for bank in walks for candidate in bank)
+    while len(selected)<max_sources:
+        before=len(selected)
+        place(ordered)
+        if before==len(selected):
+            break
+    return selected

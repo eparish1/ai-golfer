@@ -114,6 +114,8 @@ bool AGolfWalker::SetUpCurrentHole()
     }
     if(IsValid(Ball))Ball->Destroy();
     Ball=NewBall;
+    Ball->SetWind(CourseWind);
+    ShotStoppedAt=-1.;
     CupPoint=Best.ImpactPoint;
     Ball->SetCup(CupPoint);
     TeeLocation=H.Tee;
@@ -154,4 +156,18 @@ void AGolfWalker::PlaceFlag()
         FlagPole->SetActorScale3D(FVector(.018,.018,1.5));
     }
     FlagPole->SetActorLocation(CupPoint+FVector(0,0,75));
+    const FRotator Heading(0,CourseWind.Rotation().Yaw,0);
+    if(!IsValid(PinFlag)){
+        FActorSpawnParameters Spawn;
+        Spawn.Owner=this;
+        Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        PinFlag=GetWorld()->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(),CupPoint,Heading,Spawn);
+        if(!IsValid(PinFlag))return;
+        auto* Mesh=PinFlag->GetStaticMeshComponent();
+        Mesh->SetMobility(EComponentMobility::Movable);
+        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+        PinFlag->SetActorScale3D(FVector(.36,.012,.24));
+    }
+    PinFlag->SetActorLocationAndRotation(CupPoint+FVector(0,0,134)+Heading.Vector()*18.,Heading);
 }

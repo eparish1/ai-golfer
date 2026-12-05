@@ -1,5 +1,6 @@
 #include "GolfWalker.h"
 #include "GolfBall.h"
+#include "GolfConditions.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Camera/CameraComponent.h"
@@ -133,6 +134,18 @@ constexpr Club Clubs[]={
     {TEXT("7 iron"),120,17,6500},{TEXT("9 iron"),100,24,8000},
     {TEXT("Sand wedge"),75,35,9500},{TEXT("Putter"),0,0,0}};
 constexpr int32 PutterIndex=UE_ARRAY_COUNT(Clubs)-1;
+const TCHAR* LieName(golf::Surface Lie){
+    switch(Lie){
+    case golf::Surface::Tee:return TEXT("Tee");
+    case golf::Surface::Fairway:return TEXT("Fairway");
+    case golf::Surface::Green:return TEXT("Green");
+    case golf::Surface::Bunker:return TEXT("Bunker");
+    case golf::Surface::Path:return TEXT("Cart path");
+    case golf::Surface::Woodland:return TEXT("Pine straw");
+    case golf::Surface::Water:return TEXT("Water");
+    default:return TEXT("Rough");
+    }
+}
 void GolfMessage(const FString& Text){if(GEngine)GEngine->AddOnScreenDebugMessage(-1,5,FColor::White,Text);}
 }
 bool AGolfWalker::EnsureBall(){
@@ -148,10 +161,15 @@ bool AGolfWalker::EnsureBall(){
 float AGolfWalker::ShotPower() const {
     return FMath::Clamp(float((GetWorld()->GetTimeSeconds()-ChargeStart)/1.4),0.f,1.f);
 }
+bool AGolfWalker::IsAtBall() const {
+    return IsValid(Ball) && FVector::DistSquared2D(GetActorLocation(),Ball->GetActorLocation())<=450.*450.
+        && FMath::Abs(GetActorLocation().Z-Ball->GetActorLocation().Z)<280.;
+}
 void AGolfWalker::PressShot(){
     if(Holes.IsEmpty()){HitShot(1.f);return;}
     if(!bRoundReady || Round.phase!=golf::RoundPhase::Playing || ReferenceView>=0 || bFlying
         || !Controller || !EnsureBall() || Ball->IsMoving() || Ball->NeedsRelief())return;
+    if(!IsAtBall()){GolfMessage(TEXT("Press G to return to your ball."));return;}
     bCharging=true;
     ChargeStart=GetWorld()->GetTimeSeconds();
 }
@@ -163,15 +181,18 @@ void AGolfWalker::ReleaseShot(){
 }
 void AGolfWalker::HitShot(float Power){
     if(!Controller||ReferenceView>=0||!EnsureBall())return;
-    if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||bFlying))return;
+    if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||bFlying||!IsAtBall()))return;
     const auto& C=Clubs[ClubIndex];
     const FVector Lie=Ball->GetActorLocation();
     const double Yaw=Controller->GetControlRotation().Yaw;
     const bool bPutt=ClubIndex==PutterIndex;
     const double Speed=bPutt?4.6*FMath::Max(double(Power),.025):C.Speed*FMath::Max(double(Power),.14);
-    const bool bHit=bPutt?Ball->Putt(Speed,Yaw):Ball->Hit({Speed,C.Angle,C.Spin*std::sqrt(FMath::Max(double(Power),.14)),0,Yaw});
+    golf::Launch Shot{Speed,C.Angle,C.Spin*std::sqrt(FMath::Max(double(Power),.14)),0,Yaw};
+    if(bRoundReady && !bPutt)Shot=golf::applyLie(Shot,Ball->LieSurface());
+    const bool bHit=bPutt?Ball->Putt(Speed,Yaw):Ball->Hit(Shot);
     if(!bHit){GolfMessage(TEXT("Ball not ready. Wait or take relief with T."));return;}
     if(bRoundReady){
+        ShotStoppedAt=-1.;
         Round.strike();
         PriorLie=Lie;
         bHasPriorLie=true;
@@ -189,6 +210,7 @@ void AGolfWalker::Tick(float DeltaSeconds){
         }else bRoundReady=true;
     }
     if(!bRoundReady||!IsValid(Ball))return;
+    if(bWasMoving&&!Ball->IsMoving())ShotStoppedAt=GetWorld()->GetTimeSeconds();
     if(Ball->IsHoled()){
         if(Round.holeOut())bShowScorecard=true;
     }else if(bWasMoving&&!Ball->IsMoving()&&!Ball->NeedsRelief()&&Ball->IsOnGreen()){
@@ -248,6 +270,18 @@ bool AGolfWalker::RoundTarget(FVector& Target) const {
     Target=CupPoint+FVector(0,0,150);
     return true;
 }
+const TArray<FVector>* AGolfWalker::RoundFlightTrail() const {
+    return bRoundReady && IsValid(Ball) && ReferenceView<0 ? &Ball->FlightTrail() : nullptr;
+}
+double AGolfWalker::RoundTrailOpacity() const {
+    return ShotStoppedAt<0. ? 1. : FMath::Clamp(1.-(GetWorld()->GetTimeSeconds()-ShotStoppedAt-2.)/3.,0.,1.);
+}
+bool AGolfWalker::RoundWind(FVector2D& RelativeMph) const {
+    if(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||!Controller||ReferenceView>=0)return false;
+    const auto Wind=golf::relativeToAim({CourseWind.X,CourseWind.Y,0},Controller->GetControlRotation().Yaw);
+    RelativeMph=FVector2D(Wind.right,-Wind.forward)/.44704;
+    return true;
+}
 void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
     Power=bCharging?ShotPower():-1.f;
     if(Holes.IsEmpty())return;
@@ -259,10 +293,26 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         if(IsValid(Ball)){
             const double Yards=FVector::Dist2D(CupPoint,Ball->GetActorLocation())/91.44;
             Lines.Add(FString::Printf(TEXT("%s   /   %.1f yd to pin   /   %d strokes"),Clubs[ClubIndex].Name,Yards,Round.strokes));
+            if(!Ball->NeedsRelief()&&!Ball->IsMoving()){
+                FVector Normal;
+                if(ClubIndex==PutterIndex && Controller && Ball->LieNormal(Normal)){
+                    const auto Grade=golf::gradePercent({Normal.X,Normal.Y,Normal.Z},Controller->GetControlRotation().Yaw);
+                    Lines.Add(FString::Printf(TEXT("%s  |  %+.1f%% ahead   %+.1f%% to the right"),
+                        LieName(Ball->LieSurface()),Grade.forward,Grade.right));
+                }else Lines.Add(FString::Printf(TEXT("Lie: %s"),LieName(Ball->LieSurface())));
+            }
+            if(Ball->HasShotData()&&!Ball->IsMoving()){
+                double Carry, Total;
+                if(Ball->GetDistances(Carry,Total) && Carry>.1)
+                    Lines.Add(FString::Printf(TEXT("Last shot: %.1f yd carry   /   %.1f yd total"),Carry,Total));
+                else Lines.Add(FString::Printf(TEXT("Last shot: %.1f yd total"),Total));
+            }
             if(Ball->NeedsRelief())
                 Lines.Add(Ball->IsInWater()?TEXT("Water. Press T to rehit (+1 penalty)."):TEXT("Out of bounds. Press T to rehit (+1 penalty)."));
             else if(Ball->IsMoving())Lines.Add(TEXT("Ball in motion"));
-            else Lines.Add(TEXT("Hold click to set power, release to strike. Q/E club, G go to ball."));
+            else if(ReferenceView>=0)Lines.Add(TEXT("V: cycle overview cameras"));
+            else if(!IsAtBall())Lines.Add(TEXT("G: walk up to your ball"));
+            else Lines.Add(TEXT("Hold click for power   /   Q/E: club   /   G: ball"));
         }
         break;
     case golf::RoundPhase::Holed:

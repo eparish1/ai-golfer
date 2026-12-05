@@ -66,6 +66,7 @@ bool AGolfBall::PlaceAt(const FVector& Near){
     FHitResult Hit;
     if(!GroundAt(Near,Hit)||SurfaceAt(Hit.ImpactPoint)==golf::Surface::Water)return false;
     State={SI(Hit.ImpactPoint+Hit.ImpactNormal*(golf::Radius*100.+.1)),{},{},golf::Phase::Rest};
+    Trail.Reset();
     Accumulator=0;HasLanding=HasShot=false;FlightTime=Apex=0;
     SetActorLocation(UE(State.pos));return true;
 }
@@ -73,6 +74,8 @@ bool AGolfBall::ReadyToStrike() const {
     return !IsMoving() && !NeedsRelief() && !IsHoled();
 }
 void AGolfBall::BeginShot() {
+    Trail.Reset();
+    if (State.phase==golf::Phase::Flight) Trail.Add(UE(State.pos));
     Start=State.pos;
     Landing=Start;
     HasShot=true;
@@ -94,9 +97,21 @@ bool AGolfBall::Putt(double SpeedMps,double Yaw){
     return true;
 }
 void AGolfBall::SetWind(FVector WindMps){Air.wind=Normal(WindMps);}
+bool AGolfBall::LieNormal(FVector& Normal) const {
+    FHitResult Hit;
+    if(!GroundAt(GetActorLocation(),Hit))return false;
+    Normal=Hit.ImpactNormal;
+    return true;
+}
+bool AGolfBall::GetDistances(double& CarryYards,double& TotalYards) const {
+    TotalYards=Horizontal(Start,State.pos)/.9144;
+    CarryYards=HasLanding?Horizontal(Start,Landing)/.9144:0.;
+    return HasLanding;
+}
 void AGolfBall::Advance(){
     if(State.phase==golf::Phase::Flight){
         const golf::Ball Previous=State;
+        const bool bBeforeLanding=!HasLanding;
         golf::flight(State,Air);
         FCollisionQueryParams Params(SCENE_QUERY_STAT(GolfFlight),true,this);
         if(GetOwner())Params.AddIgnoredActor(GetOwner());
@@ -110,6 +125,11 @@ void AGolfBall::Advance(){
             const auto Surface=SurfaceAt(Hit.ImpactPoint);
             golf::impact(State,Normal(Hit.ImpactNormal),Surface);
         }else if(!HasLanding)FlightTime+=golf::Dt;
+        // Sample the actual first flight every 2 m, not a predicted line.
+        // Bound allocation and draw cost even if a ball never lands.
+        const FVector At=UE(State.pos);
+        if(bBeforeLanding && Trail.Num()<256 && !Trail.IsEmpty()
+            && (HasLanding || FVector::DistSquared(Trail.Last(),At)>=40000.))Trail.Add(At);
         Apex=std::max(Apex,State.pos.z-Start.z);
         if(bHasCup && !InCourse(UE(State.pos))) {
             State.phase=golf::Phase::OutOfBounds; State.vel={}; State.spin={};

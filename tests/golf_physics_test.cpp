@@ -1,8 +1,22 @@
-#include "GolfPhysics.h"
+#include "GolfConditions.h"
 #include <cassert>
 #include <iostream>
 using namespace golf;
 int main(){
+    const Launch neutral{120,16,4200,3,180};
+    const auto tee=applyLie(neutral,Surface::Tee);
+    const auto fairway=applyLie(neutral,Surface::Fairway);
+    const auto sand=applyLie(neutral,Surface::Bunker);
+    const auto deep=applyLie(neutral,Surface::Woodland);
+    assert(tee.mph==neutral.mph&&fairway.rpm==neutral.rpm);
+    assert(sand.mph<deep.mph&&sand.elevation>tee.elevation&&sand.rpm<tee.rpm);
+    assert(sand.axisDeg==tee.axisDeg&&sand.yawDeg==tee.yawDeg);
+    const auto fromTee=relativeToAim({3,0,0},0), across=relativeToAim({3,0,0},90);
+    assert(fromTee.forward==3&&fromTee.right==0);
+    assert(std::abs(across.forward)<1e-12&&std::abs(across.right+3)<1e-12);
+    const auto grade=gradePercent(unit({-.025,.015,1.}),0);
+    assert(std::abs(grade.forward-2.5)<1e-12&&std::abs(grade.right+1.5)<1e-12);
+    assert(gradePercent({1,0,0},0).forward==0);
     Air vacuum;vacuum.density=0;vacuum.spinDecay=0;
     Ball b=launch({0,0,1},{100,30,0,0,0});
     Vec v=b.vel;

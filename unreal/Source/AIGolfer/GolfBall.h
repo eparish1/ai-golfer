@@ -26,6 +26,11 @@ public:
     bool IsInWater() const { return State.phase==golf::Phase::Water; }
     void SetWind(FVector WindMps);
     FString Summary() const;
+    golf::Surface LieSurface() const { return SurfaceAt(GetActorLocation()); }
+    bool LieNormal(FVector& Normal) const;
+    const TArray<FVector>& FlightTrail() const { return Trail; }
+    bool HasShotData() const { return HasShot; }
+    bool GetDistances(double& CarryYards,double& TotalYards) const;
 protected:
     virtual void BeginPlay() override;
 private:
@@ -34,6 +39,7 @@ private:
     golf::Ball State;
     golf::Air Air;
     golf::Vec Start, Landing;
+    TArray<FVector> Trail;
     double Accumulator=0, FlightTime=0, Apex=0;
     bool HasLanding=false, HasShot=false;
     TArray<uint8> SurfaceBytes;

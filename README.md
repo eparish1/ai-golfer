@@ -72,14 +72,21 @@ bash scripts/setup-back-nine.sh --play
 The round starts on 10. Hold and release **left click** for power, **Q/E** select clubs,
 and **G** walks you directly to the ball and faces the pin. The putter is selected automatically
 after the ball comes to rest on the green. The cup captures a slow rolling ball; it is a
-gameplay zone on the solid terrain, not a carved hole. The pin is placed on a nearby flatter
-part of the mapped green when possible. **T** replays the previous lie with
-one penalty stroke. **Tab** shows the scorecard, **Enter** moves to the next tee after
-holing out, and **V** cycles the nine course views. After 18, **Enter** starts a new round.
-The scorecard is session-only. If you already built the map, no rebake is needed: update
-the branch and run `bash scripts/setup-back-nine.sh --play` with native build enabled.
-Bridge and other landmark props from the standalone Hole 12 scene are not
-installed into this first pass. Use `--landscape-size 1009` on the prepare step for a
+gameplay zone on the solid terrain, not a carved hole. The 2026 Masters Sunday pins are
+the default. **T** replays the previous lie with one penalty stroke. **Tab** shows the
+scorecard, **Enter** moves to the next tee after holing out, and **V** cycles views of the
+current hole. After 18, **Enter** starts a new round. The scorecard is session-only.
+
+For an existing smooth map, pull the branch and run one upgrade with Unreal closed:
+
+```bash
+bash scripts/setup-back-nine.sh --smooth --upgrade
+bash scripts/setup-back-nine.sh --smooth --play
+```
+
+Omit `--smooth` for the original map. The upgrade backs up the map, builds the current
+native code and installs the additive hole scenery, bridges, grandstands and ambience,
+without rebaking the landscape. `--update` is an alias for `--upgrade`. Use `--landscape-size 1009` on the prepare step for a
 lighter Unreal landscape, or use `--reuse-dem` to reuse the exact
 matching DEM crop. Prepared inputs are under `data/back-nine` and output/provenance under
 `data/unreal/back-nine`. Setup refuses to overwrite an existing `AugustaBackNine.umap`.

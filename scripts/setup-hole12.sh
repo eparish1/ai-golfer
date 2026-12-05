@@ -2,6 +2,11 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+# Existing setup entry point can also dispatch the full nine-hole course.
+if [[ "${1:-}" == --back-nine ]]; then
+  shift
+  exec bash scripts/setup-back-nine.sh "$@"
+fi
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'EOF'
 Usage: bash scripts/setup-hole12.sh [--upgrade | --play | --native-trees | --lidar] [--prepare-only]
@@ -9,6 +14,7 @@ Usage: bash scripts/setup-hole12.sh [--upgrade | --play | --native-trees | --lid
                                    [--quality high|low] [--daylight]
 Fresh setup is the default. Existing maps are never overwritten.
 --upgrade preserves the existing terrain and installs missing visual upgrades.
+--back-nine first selects the full course; e.g. --back-nine --smooth --upgrade.
 --prepare-only downloads/prepares local assets without running Unreal.
 --play launches the saved map without installing dependencies.
 --native-trees replaces generated trees with locally installed Fab assets only.

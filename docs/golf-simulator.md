@@ -102,13 +102,17 @@ Fresh setup includes the full pass. To update a built map in place, with the
 matching prepared course still present and Unreal closed:
 
 ```sh
-bash scripts/setup-back-nine.sh --smooth --add-details
+bash scripts/setup-back-nine.sh --smooth --upgrade
 bash scripts/setup-back-nine.sh --smooth --play
 ```
 
-Omit `--smooth` for the original map. The installer backs up the map before
-adding the art pass, skips fully installed passes, and does not replace terrain.
-`--add-camellia` remains available for installing only No. 10. This workflow
+Omit `--smooth` for the original map. The full upgrade backs up the map, builds
+the current native code, refreshes the runtime surface cache, and installs the
+Camellia pass, remaining hole details and views, landmarks, grandstands, and
+wind and water ambience in a single editor session. It skips fully installed
+passes and does not replace the Landscape, base art, or camera settings.
+`--update` is an alias; `--add-camellia`, `--add-details`, and `--add-grandstands`
+remain available for individual passes. This workflow
 needs the complete cached OSM map extract, including the named landmarks, not
 an extract containing only the playing routes.
 
@@ -168,9 +172,9 @@ Putting friction, capture rules, and terrain are unchanged.
 
 ## Tournament observation stands
 
-Fresh back-nine generation includes seven scenery-only stands with painted
-forest-green rails and benches, darker treads, and open supports. To install
-them on a matching existing map while Unreal is closed:
+Fresh generation and the full upgrade include seven scenery-only stands with
+painted forest-green rails and benches, darker treads, and open supports. For
+a grandstand-only install on a matching existing map while Unreal is closed:
 
 ```sh
 bash scripts/setup-back-nine.sh --smooth --add-grandstands

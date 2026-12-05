@@ -127,7 +127,18 @@ if __name__=="__main__":
     mp=os.environ["AIGOLFER_LANDSCAPE_MANIFEST"]
     if len(choices)!=1 or not place_details(choices[0],mp):
         raise RuntimeError("No matching landscape and detail data")
-    runpy.run_path(str(ROOT/"place_camellia.py"))["place_camellia"](choices[0],mp)
+    landscape=choices[0]
+    camellia=runpy.run_path(str(ROOT/"place_camellia.py"))["place_camellia"]
+    if not camellia(landscape,mp):
+        raise RuntimeError("No matching Camellia detail data")
+    if os.environ.get("AIGOLFER_FULL_BACK_NINE_UPGRADE")=="1":
+        grandstands=runpy.run_path(str(ROOT/"place_grandstands.py"))["place_grandstands"]
+        if not grandstands(landscape,mp):
+            raise RuntimeError("No matching observation stand data")
+        if os.environ.get("AIGOLFER_SKIP_AMBIENCE")!="1":
+            audio=runpy.run_path(str(ROOT/"place_hole12_ambience.py"))["place_ambience"]
+            audio(landscape,mp)
+    # Confirm a map only after every requested pass has succeeded.
     for folder in (asset_root,"/Game/AIGolfer/Vegetation"):
         if not unreal.EditorAssetLibrary.save_directory(folder,only_if_is_dirty=True,recursive=True):
             raise RuntimeError("Failed to save "+folder)

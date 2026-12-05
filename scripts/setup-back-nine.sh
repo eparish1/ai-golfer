@@ -15,9 +15,9 @@ args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --play) play=1; shift;;
-    --add-camellia|--add-details|--add-grandstands)
+    --upgrade|--update|--add-camellia|--add-details|--add-grandstands)
       if [[ -n "$detail_mode" ]]; then echo "Select one detail install mode." >&2; exit 2; fi
-      detail_mode="$1"; shift;;
+      detail_mode="$1"; [[ "$detail_mode" != --update ]] || detail_mode=--upgrade; shift;;
     --smooth)
       target=/Game/Maps/AugustaBackNineSmooth
       out="$root/data/unreal/back-nine-smooth"
@@ -32,7 +32,10 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }
       args+=("$1" "$2"); shift 2;;
     --help)
-      echo "Usage: bash scripts/setup-back-nine.sh [--prepare-only | --from-prepared | --add-details | --add-camellia | --add-grandstands | --play] [--smooth] [--reuse-dem] [--osm-json PATH] [--spacing 1|2] [--landscape-size 1009|2017]"
+      echo "Usage: bash scripts/setup-back-nine.sh [--upgrade | --play | --prepare-only | --from-prepared] [--smooth]"
+      echo "  --upgrade (also --update): install all additive updates to an existing map."
+      echo "  --add-camellia | --add-details | --add-grandstands: install only that pass."
+      echo "  Fresh bake options: --reuse-dem --osm-json PATH --spacing 1|2 --landscape-size 1009|2017."
       exit 0;;
     *) if [[ "$play" == 1 ]]; then break; fi; echo "Unknown option: $1" >&2; exit 2;;
   esac
@@ -57,15 +60,34 @@ if [[ -n "$detail_mode" ]]; then
     exit 1
   fi
   export AIGOLFER_LANDSCAPE_MANIFEST="$out/landscape.json"
+  if [[ ! -f "$AIGOLFER_LANDSCAPE_MANIFEST" ]]; then
+    echo "Missing prepared data for $target. Restore its matching landscape export before updating." >&2
+    exit 1
+  fi
+  "$py" - "$AIGOLFER_LANDSCAPE_MANIFEST" "$interpolation" <<'MANIFEST'
+import json,sys
+manifest=json.load(open(sys.argv[1]))
+if manifest.get("course_id")!="augusta-back-nine" or manifest.get("terrain_interpolation","bilinear")!=sys.argv[2]:
+    raise SystemExit("Prepared terrain does not match the selected back-nine map.")
+MANIFEST
   if [[ "$detail_mode" == --add-grandstands ]]; then
     "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
     installer=place_grandstands.py
   else
     "$py" course-tools/detail_camellia.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/features.geojson
     installer=place_camellia.py
-    if [[ "$detail_mode" == --add-details ]]; then
+    if [[ "$detail_mode" == --add-details || "$detail_mode" == --upgrade ]]; then
       "$py" course-tools/detail_back_nine.py "$AIGOLFER_LANDSCAPE_MANIFEST" data/back-nine/osm-raw.json
       installer=place_back_nine_details.py
+    fi
+    if [[ "$detail_mode" == --upgrade ]]; then
+      # Fit the stands against the newly prepared scenery, not stale plant data.
+      "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
+      "$py" course-tools/export_play_surface.py "$AIGOLFER_LANDSCAPE_MANIFEST"
+      export AIGOLFER_FULL_BACK_NINE_UPGRADE=1
+      if [[ "${AIGOLFER_SKIP_AMBIENCE:-0}" != 1 ]]; then
+        "$py" course-tools/build_ambience.py
+      fi
     fi
   fi
   mkdir -p "$root/failed_maps"

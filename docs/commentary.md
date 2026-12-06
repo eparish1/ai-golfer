@@ -126,8 +126,17 @@ bash scripts/play-full-course.sh
 ```
 
 This requests fresh writing for first-tee and turn intros, reads, hole color,
-and ordinary shot results as well as highlights. It keeps each request
-stateless and sends only the hole and a predefined event category. The
+and ordinary shot results as well as highlights. Each request includes the
+current hole's Augusta name, par and a short course card, plus the game cue
+and (when available) strokes taken and approximate distance to the cup.
+The broker keeps up to three recent shot outcomes and the last two generated
+lines in memory during the session. It uses those to connect related shots
+and avoid repeating phrases. It sends a compact prompt, not a chat thread,
+and clears the history when the game exits.
+
+Hole names follow the [Masters course map](https://www.masters.com/pdf/ANGC_CourseMap2025.pdf).
+Course facts describe the real layout, not the exact location of the ball or
+the current pin; the distances come from the game. The
 broker allows one request at a time with a short 1.5-second pacing guard.
 The default budget is 180 attempts for the round (set
 `AIGOLFER_COMMENTARY_CALLS` to 0–220 to override). When the player moves on
@@ -145,9 +154,9 @@ practice launchers still default to local commentary.
 In highlights-only mode, `AIGOLFER_COMMENTARY_CALLS` defaults to **6** per
 launch and accepts **0–12**. There is a 45-second gap between attempts in that mode and at most one request in
 flight. Every upstream attempt counts, even if it fails. Nothing is sent
-during normal offline play. The game sends only the hole number and event
-type (for example, No. 12 and water): no player names, scorecard, microphone,
-images, account identifiers, or chat history. The broker adds a fixed style
+during offline play. Online requests use the course card and bounded game
+context described above, not player names, scorecards, microphone audio,
+images, account identifiers, or ChatGPT conversation history. The broker adds a fixed style
 instruction and uses the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 with `store: false` and no tools. API-key mode has a 48-output-token cap and uses
 [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) with

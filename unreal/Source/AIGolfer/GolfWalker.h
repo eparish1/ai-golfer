@@ -111,7 +111,7 @@ private:
     void BroadcastStrike();
     void PlayBroadcastResult(golf::BroadcastResult Result);
     void PlayBroadcastCue(const char* Event,int Hole,FString Fallback,bool RemoteAllowed,
-                          std::optional<golf::BroadcastResult> Result=std::nullopt);
+                          std::optional<golf::BroadcastResult> Result=std::nullopt,int32 FeetToCup=-1);
     golf::BroadcastFlow BroadcastFlow;
     std::optional<golf::BroadcastResult> BroadcastRemoteResult;
     void WelcomeBroadcast();

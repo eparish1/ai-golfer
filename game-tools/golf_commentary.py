@@ -1,4 +1,5 @@
 """Run the golf game with an opt-in, budgeted loopback commentary broker."""
+from collections import deque
 import argparse
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +13,8 @@ import threading
 import time
 import urllib.request
 
+from augusta_commentary import HOLES
+
 MODEL="gpt-6-luna"
 MAX_OUTPUT=48
 MAX_CALLS=12
@@ -21,10 +24,12 @@ MAX_FULL_CALLS=220
 DEFAULT_FULL_CALLS=180
 FULL_INTERVAL=1.5
 API="https://api.openai.com/v1/responses"
-INSTRUCTIONS=("Write one short golf play-by-play sentence (at most 15 words). "
-              "Use only the given result. Aim for the calm, unhurried delivery of an original Sunday golf broadcast, without imitating any real person. "
-              "Do not add names, yardage, scores, weather, intentions, crowd reactions, advice, "
-              "or claims not supplied. No quotes, labels, numbers, or exclamation marks.")
+INSTRUCTIONS=("Write one spoken sentence, at most 15 words, in an original, restrained Sunday golf broadcast voice. "
+              "On a result, lead with what happened; on a read, mention the decision the player faces; "
+              "on color, offer one distinctive course detail. Connect to a prior shot only if useful. "
+              "Use one specific detail instead of filler. Treat the course notes as general layout, not the ball's location. "
+              "Avoid wording from recent calls; they are not a source of facts. Never invent shot shape, aim, wind, crowd or scores. "
+              "Write any numbers as words. No labels, quotation marks or exclamations.")
 
 FACTS={
     "water":"The ball finished in water.",
@@ -76,14 +81,36 @@ COLOR={
     18:"Holly is Augusta's uphill finishing hole.",
 }
 
-def cue_input(hole,event):
-    fact=COLOR[hole] if event=="color" else FACTS[event]
-    return f"Hole {hole}. {fact}"
+def distance_note(feet):
+    return f"{feet} feet to the cup" if feet < 90 else f"about {(feet + 1) // 3} yards to the cup"
 
 
-def request_body(hole,event):
+def cue_input(hole,event,context=None):
+    name,par,layout=HOLES[hole]
+    fact=COLOR[hole] if event=="color" and hole in COLOR else FACTS.get(event)
+    parts=[f"Augusta National, hole {hole}, {name}, par {par}. {layout}",
+           "Current cue: "+(fact if fact else "Offer a detail about this hole.")]
+    if context:
+        shot,recent,prior_calls=context
+        if "stroke" in shot:
+            parts.append(f"Strokes taken on the current hole: {shot['stroke']}.")
+        if "feet" in shot:
+            parts.append("Current ball position: "+distance_note(shot["feet"])+".")
+        if recent:
+            parts.append("Recent shots, oldest first: "+"; ".join(
+                f"No. {h} {e.replace('_',' ')}" +
+                (f" ({distance_note(d['feet'])})" if "feet" in d else "")
+                for h,e,d in recent)+".")
+        if prior_calls:
+            parts.append("Avoid repeating these phrases: "+" / ".join(prior_calls)+".")
+    # Keep the actual facts intact; trim only the optional anti-repetition tail.
+    joined=" ".join(parts)
+    return joined if len(joined)<=720 else " ".join(parts[:-1])
+
+
+def request_body(hole,event,context=None):
     return dict(model=MODEL,instructions=INSTRUCTIONS,
-                input=cue_input(hole,event),max_output_tokens=MAX_OUTPUT,
+                input=cue_input(hole,event,context),max_output_tokens=MAX_OUTPUT,
                 reasoning={"effort":"none"},store=False)
 
 
@@ -125,8 +152,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def complete(key,hole,event):
-    req=urllib.request.Request(API,data=json.dumps(request_body(hole,event)).encode(),
+def complete(key,hole,event,context=None):
+    req=urllib.request.Request(API,data=json.dumps(request_body(hole,event,context)).encode(),
           headers={"Authorization":f"Bearer {key}","Content-Type":"application/json"})
     with urllib.request.build_opener(NoRedirect).open(req,timeout=2.8) as response:
         return model_line(json.loads(response.read(32769)))
@@ -158,7 +185,37 @@ class Budget:
             self.in_flight=False
 
 
+class RoundContext:
+    def __init__(self):
+        self.shots=deque(maxlen=3)
+        self.calls=deque(maxlen=2)
+        self.lock=threading.Lock()
+
+    def observe(self,hole,event,shot):
+        with self.lock:
+            if event=="welcome":
+                self.shots.clear()
+                self.calls.clear()
+            if event in FACTS and not event.startswith("read_") and event not in ("welcome","turn"):
+                item=(hole,event,shot)
+                while (self.shots and "stroke" in shot and self.shots[-1][0]==hole
+                       and self.shots[-1][2].get("stroke",-1)>=shot["stroke"]):
+                    # Repetition or a replay must not be described as an additional stroke.
+                    self.shots.pop()
+                recent=tuple(self.shots)[-2:]
+                self.shots.append(item)
+            else:
+                recent=tuple(self.shots)
+            return shot,recent,tuple(self.calls)
+
+    def remember(self,line):
+        if line:
+            with self.lock:
+                self.calls.append(line)
+
+
 def broker(key, token, budget, generate=complete, voice=None, *, full=False):
+    round_context=RoundContext()
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -209,21 +266,26 @@ def broker(key, token, budget, generate=complete, voice=None, *, full=False):
                 if not 1<=n<=160:
                     raise ValueError()
                 d=json.loads(self.rfile.read(n))
-                if not isinstance(d,dict) or set(d)!={"hole","event"}:
+                if not isinstance(d,dict) or not {"hole","event"}<=set(d)<={"hole","event","stroke","feet"}:
                     raise ValueError()
                 hole,event=d["hole"],d["event"]
                 if type(hole) is not int or not 1<=hole<=18 or not isinstance(event,str):
                     raise ValueError()
-                if not (event in UPSTREAM or (full and (event in FACTS or event=="color" and hole in COLOR))):
+                shot={k:d[k] for k in ("stroke","feet") if k in d}
+                if any(type(v) is not int or not 0<=v<={"stroke":40,"feet":3000}[k] for k,v in shot.items()):
+                    raise ValueError()
+                if not (event in UPSTREAM or (full and (event in FACTS or event=="color"))):
                     raise ValueError()
             except (ValueError,TypeError,OSError):
                 self.reply(400)
                 return
+            context=round_context.observe(hole,event,shot)
             if not getattr(generate,"ready",lambda:True)() or not budget.reserve():
                 self.reply(200)
                 return
             try:
-                line=clean_line(generate(key,hole,event))
+                line=clean_line(generate(key,hole,event,context))
+                round_context.remember(line)
             except (OSError,ValueError,TypeError):
                 line=None
             finally:
@@ -271,12 +333,12 @@ class PlanCommentary:
     def ready(self):
         return not self.disabled and self.now()>=self.retry_at
 
-    def __call__(self,unused_key,hole,event):
+    def __call__(self,unused_key,hole,event,context=None):
         if not self.ready():
             return None
         info=self.helper("comment",{
             "model":self.model,"instructions":INSTRUCTIONS,
-            "input":cue_input(hole,event),
+            "input":cue_input(hole,event,context),
         })
         if isinstance(info.get("model"),str) and info["model"] in PLAN_MODELS:
             self.model=info["model"]

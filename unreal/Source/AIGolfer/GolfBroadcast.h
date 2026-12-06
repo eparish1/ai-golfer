@@ -121,6 +121,7 @@ inline BroadcastRead classifyRead(const BroadcastAddress& a) {
 struct BroadcastResult {
     BroadcastBeat beat;
     int hole,stroke;
+    int feetToCup=-1;
 };
 struct BroadcastFlow {
     bool flying=false,read=false;

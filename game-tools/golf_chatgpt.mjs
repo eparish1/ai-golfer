@@ -46,8 +46,8 @@ async function createClient(allowUI) {
 
 export async function boundedComment(client,config) {
     if(!config || (config.model!==null && !allowedModels.includes(config.model)) ||
-       typeof config.input!=="string" || config.input.length>160 ||
-       typeof config.instructions!=="string" || config.instructions.length>460)throw Error("invalid_comment");
+       typeof config.input!=="string" || config.input.length>720 ||
+       typeof config.instructions!=="string" || config.instructions.length>720)throw Error("invalid_comment");
     if(!(await client.getSession()).sharing)return {line:null,disabled:"not_authorized"};
     let model=config.model;
     const controller=new AbortController();
@@ -83,7 +83,7 @@ async function readPayload() {
     process.stdin.setEncoding("utf8");
     for await(const part of process.stdin){
         all+=part;
-        if(all.length>800)throw Error("invalid_comment");
+        if(all.length>1800)throw Error("invalid_comment");
     }
     return JSON.parse(all);
 }

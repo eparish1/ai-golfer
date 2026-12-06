@@ -10,16 +10,35 @@ from pathlib import Path
 from unittest.mock import patch
 
 from golf_live_voice import LiveVoice, MIN_BYTES
-from golf_commentary import Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper
+from augusta_commentary import HOLES
+from golf_commentary import RoundContext, Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper
 
 class CommentaryTest(unittest.TestCase):
-    def test_prompt_small_and_stateless(self):
+    def test_prompt_is_bounded_and_grounded(self):
         d=request_body(4,"water")
         self.assertEqual(d["reasoning"],{"effort":"none"})
         self.assertEqual(d["max_output_tokens"],MAX_OUTPUT)
         self.assertFalse(d["store"])
-        self.assertEqual(d["input"],"Hole 4. The ball finished in water.")
-        self.assertLess(len(json.dumps(d)),640)
+        self.assertIn("Flowering Crab Apple, par 3",d["input"])
+        self.assertIn("The ball finished in water.",d["input"])
+        self.assertLess(len(json.dumps(d)),1250)
+
+    def test_course_cards_and_memory_are_bounded(self):
+        self.assertEqual(set(HOLES),set(range(1,19)))
+        self.assertEqual(sum(card[1] for card in HOLES.values()),72)
+        history=RoundContext()
+        for i in range(1,8):
+            history.observe(12,"rough",{"stroke":i,"feet":330})
+            history.remember("One short generic line.")
+        context=history.observe(13,"read_tee",{"stroke":0,"feet":1500})
+        self.assertEqual(len(context[1]),3)
+        self.assertEqual(len(context[2]),2)
+        text=request_body(13,"read_tee",context)["input"]
+        self.assertIn("Azalea",text)
+        self.assertIn("No. 12 rough",text)
+        self.assertIn("500 yards",text)
+        self.assertLessEqual(len(text),720)
+        self.assertEqual(history.observe(1,"welcome",{})[1:],((),()))
 
     def test_budget_counts_failures_and_limits_attempts(self):
         now=[10.]
@@ -48,7 +67,7 @@ class CommentaryTest(unittest.TestCase):
     def test_real_loopback_path_and_fallback_without_upstream(self):
         requests=[]
         now=[0.]
-        def fake(_key,hole,event):
+        def fake(_key,hole,event,context):
             requests.append((hole,event))
             if event=="out":
                 raise TimeoutError()
@@ -72,6 +91,8 @@ class CommentaryTest(unittest.TestCase):
             self.assertEqual(call("water",hole=True),(400,None))
             self.assertEqual(call("par"),(400,None))
             self.assertEqual(call("water",extra={"prompt":"not allowed"}),(400,None))
+            for invalid in ({"stroke":True},{"feet":3001},{"feet":"eight"}):
+                self.assertEqual(call("water",extra=invalid),(400,None))
             self.assertEqual(call("water"),(200,"It settles in the water."))
             self.assertEqual(call("out"),(200,None))
             now[0]+=MIN_INTERVAL
@@ -84,17 +105,17 @@ class CommentaryTest(unittest.TestCase):
             server.server_close()
             thread.join()
 
-    def test_full_mode_can_request_pre_post_and_color_without_waiting_forty_five_seconds(self):
+    def test_full_mode_grounding_includes_recent_shots(self):
         seen=[]
         now=[0.]
-        def fake(_key,hole,event):
-            seen.append((hole,event,request_body(hole,event)["input"]))
+        def fake(_key,hole,event,context):
+            seen.append((hole,event,request_body(hole,event,context)["input"]))
             return "A fresh line for the round."
         server=broker("unused","test-secret",Budget(5,lambda:now[0],full=True),fake,full=True)
         worker=threading.Thread(target=server.serve_forever,daemon=True)
         worker.start()
-        def request(event,hole=12):
-            data=json.dumps({"hole":hole,"event":event}).encode()
+        def request(event,hole=12,**shot):
+            data=json.dumps({"hole":hole,"event":event,**shot}).encode()
             req=urllib.request.Request(f"http://127.0.0.1:{server.server_port}/comment",
                 data=data,headers={"Authorization":"Bearer test-secret"})
             with urllib.request.urlopen(req,timeout=2) as response:
@@ -105,15 +126,20 @@ class CommentaryTest(unittest.TestCase):
             now[0]+=FULL_INTERVAL
             self.assertIsNotNone(request("read_chip"))
             now[0]+=FULL_INTERVAL
-            self.assertIsNotNone(request("fairway"))
+            self.assertIsNotNone(request("fairway",stroke=1,feet=180))
+            self.assertIn("about 60 yards",seen[-1][2])
             now[0]+=FULL_INTERVAL
-            self.assertIsNotNone(request("putt_left"))
+            self.assertIsNotNone(request("putt_left",stroke=2,feet=8))
+            self.assertIn("No. 12 fairway (about 60 yards",seen[-1][2])
+            self.assertIn("8 feet",seen[-1][2])
             now[0]+=FULL_INTERVAL
             with self.assertRaises(urllib.error.HTTPError) as bad:
-                request("color",2)
+                request("color",19)
             self.assertEqual(bad.exception.code,400)
             self.assertIsNotNone(request("color"))
             self.assertIn("Rae's Creek",seen[-1][2])
+            self.assertIn("Recent shots",seen[-1][2])
+            self.assertLessEqual(len(seen[-1][2]),720)
             now[0]+=FULL_INTERVAL
             self.assertIsNone(request("bogey"))
             self.assertEqual([x[1] for x in seen],["welcome","read_chip","fairway","putt_left","color"])
@@ -145,7 +171,7 @@ class CommentaryTest(unittest.TestCase):
             self.assertEqual(line,"The putt takes one last turn.")
             self.assertTrue(release.wait(2.))
             return pcm
-        def generate(key,hole,event):
+        def generate(key,hole,event,context):
             calls.append((hole,event))
             return "The putt takes one last turn."
         voice=LiveVoice(lambda:synth)

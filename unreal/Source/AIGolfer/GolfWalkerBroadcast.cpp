@@ -18,6 +18,12 @@
 #include "Serialization/JsonSerializer.h"
 
 namespace {
+int32 MeasuredFeet(double Feet)
+{
+    return FMath::IsFinite(Feet) && Feet >= 0. && Feet <= 3000.
+        ? FMath::RoundToInt(Feet) : -1;
+}
+
 const TCHAR* LocalLine(golf::BroadcastBeat Beat,int Hole,int Stroke)
 {
     const bool Alt=(Hole+Stroke)%2==0;
@@ -275,7 +281,10 @@ void AGolfWalker::CommentOnRestingShot()
         FVector::Dist2D(Ball->GetActorLocation(),CupPoint)/30.48,Carry,
         Round.strokes,Round.pars[Round.index],Lie==golf::Surface::Fairway,
         Lie==golf::Surface::Rough,Lie==golf::Surface::Woodland,Lie==golf::Surface::Path};
-    BroadcastFlow.settle({golf::classifyBeat(Shot),Round.hole(),Round.strokes});
+    // A hazard penalty or a holed shot does not have a playable next lie yet.
+    const int32 FeetToCup=Ball->IsHoled() || Ball->IsInWater() || Ball->IsOutOfBounds()
+        ? -1 : MeasuredFeet(FVector::Dist2D(Ball->GetActorLocation(),CupPoint)/30.48);
+    BroadcastFlow.settle({golf::classifyBeat(Shot),Round.hole(),Round.strokes,FeetToCup});
 }
 
 void AGolfWalker::TickBroadcast()
@@ -310,7 +319,8 @@ void AGolfWalker::TickBroadcast()
     if(BroadcastFlow.mayRead(Context,Now,ChannelReady)){
         const TCHAR* Color=Round.strokes==0?CourseColor(Round.hole()):TEXT("");
         PlayBroadcastCue(*Color?"color":golf::readKey(Context),Round.hole(),
-                         *Color?Color:LocalRead(Context),bBroadcastAll);
+                         *Color?Color:LocalRead(Context),bBroadcastAll,std::nullopt,
+                         MeasuredFeet(FVector::Dist2D(Ball->GetActorLocation(),CupPoint)/30.48));
     }
 }
 
@@ -325,7 +335,7 @@ void AGolfWalker::PlayBroadcastResult(golf::BroadcastResult Result)
 }
 
 void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,bool RemoteAllowed,
-                                  std::optional<golf::BroadcastResult> Result)
+                                  std::optional<golf::BroadcastResult> Result,int32 FeetToCup)
 {
     const double Now=FPlatformTime::Seconds();
     ClearBroadcast();
@@ -343,8 +353,13 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
     Request->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
     Request->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+BroadcastToken);
     Request->SetTimeout(5.f);
-    Request->SetContentAsString(FString::Printf(TEXT("{\"hole\":%d,\"event\":\"%s\"}"),
-        Hole,UTF8_TO_TCHAR(Event)));
+    FString Body=FString::Printf(TEXT("{\"hole\":%d,\"event\":\"%s\""),Hole,UTF8_TO_TCHAR(Event));
+    const int32 Stroke=Result ? Result->stroke : Round.strokes;
+    const int32 Feet=Result ? Result->feetToCup : FeetToCup;
+    if(Stroke>=0 && Stroke<=40)Body+=FString::Printf(TEXT(",\"stroke\":%d"),Stroke);
+    if(Feet>=0 && Feet<=3000)Body+=FString::Printf(TEXT(",\"feet\":%d"),Feet);
+    Body+=TEXT("}");
+    Request->SetContentAsString(Body);
     const TWeakObjectPtr<AGolfWalker> Weak(this);
     const uint64 Serial=BroadcastSerial;
     Request->OnProcessRequestComplete().BindLambda(

@@ -179,6 +179,11 @@ bash scripts/setup-front-nine.sh --play -- --commentary=ai --commentary-voice
 # Or use scripts/setup-back-nine.sh --smooth --play with the same options.
 ```
 
+Prefer to use your ChatGPT plan without an API key? On your Mac, run
+`bash scripts/setup-chatgpt-commentary.sh install`, then
+`bash scripts/setup-chatgpt-commentary.sh login`. Launch with
+`-- --commentary=chatgpt --commentary-voice` instead of API-key mode.
+
 See [commentary setup and limits](docs/commentary.md). No map rebuild is needed.
 
 ### Experimental V9 graphics pass

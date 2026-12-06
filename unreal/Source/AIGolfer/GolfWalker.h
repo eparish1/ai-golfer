@@ -86,11 +86,12 @@ private:
     void ClearBroadcast();
     void CommentOnRestingShot();
     void AddBroadcastCaption(TArray<FString>& Lines) const;
-    void ShowBroadcast(FString Line);
+    void ShowBroadcast(FString Line,bool FromPlan=false);
     FString BroadcastCaption, BroadcastURL, BroadcastToken;
     double LastBroadcastAt=-1000., LastRemoteBroadcastAt=-1000., BroadcastUntil=0.;
     uint64 BroadcastSerial=0;
     bool bBroadcastMuted=false, bBroadcastSpoken=false;
+    bool bBroadcastPlanSelected=false, bBroadcastCaptionFromPlan=false;
     TSharedPtr<IHttpRequest,ESPMode::ThreadSafe> BroadcastPending;
 #if PLATFORM_MAC
     FProcHandle BroadcastVoice;

@@ -13,6 +13,43 @@
   per-launch token. This is a local-development integration; a distributed
   game should use a service-side broker and never ship keys.
 
+## Sign in with ChatGPT instead of an API key
+
+This optional **personal, local macOS** mode uses the official
+[Sign in with ChatGPT DevKit](https://github.com/openai/sign-in-with-chatgpt-devkit)
+and its noncommercial license. It requires Node.js 22.12 or later and the
+Xcode Swift compiler. It does not add Electron or the DevKit to the game's
+default offline/API-key launch path.
+
+```bash
+# One-time setup
+bash scripts/setup-chatgpt-commentary.sh install
+bash scripts/setup-chatgpt-commentary.sh login
+# Later launches, on either nine
+bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-voice
+```
+
+The browser shows the requested permissions, including optional plan usage.
+The SDK stores the account credentials encrypted with a key held in the macOS
+Keychain; neither token reaches Unreal or the commentary broker. Use
+`bash scripts/setup-chatgpt-commentary.sh status` to check the connection,
+`usage` to open the ChatGPT usage page, or `disconnect` to remove the local
+connection and request revocation. The sign-in step is separate from play;
+starting the game never opens a sign-in prompt.
+
+[Eligible requests use your ChatGPT plan](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites),
+including your app limit. Available credits can be used only according to
+your ChatGPT settings. This mode picks an eligible Luna model from the
+connected account's catalog; if none is available, consent is missing, or
+a plan limit is reached, it uses local commentary. It never silently
+switches to metered API-key billing, even if a key is set in your shell.
+
+The [account preview API](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
+requires streaming and does not accept `max_output_tokens`. The game retains
+the six-attempt default and 45-second cooldown, asks for one short sentence,
+rejects overlong lines, and cancels the stream when possible. That is a
+client-side limit, not a guarantee of how many tokens the service used.
+
 ## Low-cost settings
 
 `AIGOLFER_COMMENTARY_CALLS` defaults to **6** per launch and accepts **0–12**.
@@ -22,7 +59,7 @@ during normal offline play. The game sends only the hole number and event
 type (for example, No. 12 and water): no player names, scorecard, microphone,
 images, account identifiers, or chat history. The broker adds a fixed style
 instruction and uses the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
-with `store: false`, no tools, and a 48-output-token cap. The default is
+with `store: false` and no tools. API-key mode has a 48-output-token cap and uses
 [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) with
 reasoning off.
 
@@ -36,6 +73,7 @@ and result on the HUD remain authoritative.
 
 ```bash
 python3 -m unittest discover -s game-tools
+node --test game-tools/test_golf_chatgpt.mjs
 bash scripts/test-golf-physics.sh
 bash scripts/test-back-nine-launch.sh
 ```

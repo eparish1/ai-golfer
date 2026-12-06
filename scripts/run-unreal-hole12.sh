@@ -21,7 +21,7 @@ commentary_args=()
 if [[ "$mode" == play ]]; then
   for arg in "$@"; do
     case "$arg" in
-      --commentary=off|--commentary=local|--commentary=ai) commentary="${arg#*=}";;
+      --commentary=off|--commentary=local|--commentary=ai|--commentary=chatgpt) commentary="${arg#*=}";;
       --commentary=*) echo "Unknown commentary mode: $arg" >&2; exit 2;;
       --commentary-voice) commentary_voice=1;;
       *) commentary_args+=("$arg");;
@@ -124,15 +124,17 @@ elif [[ "$mode" == play ]]; then
   if [[ "$commentary" == off ]]; then set -- -NoGolfCommentary "$@"; fi
   if [[ "$commentary_voice" == 1 ]]; then set -- -GolfCommentaryVoice "$@"; fi
   command=("$editor" "$project" "$map" -game -log -windowed "${resolution[@]}" "$@")
-  if [[ "$commentary" == ai ]]; then
+  if [[ "$commentary" == ai || "$commentary" == chatgpt ]]; then
+    source=api
+    if [[ "$commentary" == chatgpt ]]; then source=chatgpt; fi
     broker_python="$py"
     if ! command -v "$broker_python" >/dev/null 2>&1; then broker_python=python3; fi
     if command -v "$broker_python" >/dev/null 2>&1; then
-      exec "$broker_python" game-tools/golf_commentary.py --calls "${AIGOLFER_COMMENTARY_CALLS:-6}"         -- "${command[@]}" -GolfCommentaryAI
+      exec "$broker_python" game-tools/golf_commentary.py --source "$source" --calls "${AIGOLFER_COMMENTARY_CALLS:-6}"         -- "${command[@]}" -GolfCommentaryAI
     fi
     echo "AI commentary requires Python 3; playing with local commentary." >&2
   fi
-  exec env -u AIGOLFER_OPENAI_API_KEY -u AIGOLFER_COMMENTARY_PORT -u AIGOLFER_COMMENTARY_TOKEN "${command[@]}"
+  exec env -u AIGOLFER_OPENAI_API_KEY -u AIGOLFER_COMMENTARY_PORT -u AIGOLFER_COMMENTARY_TOKEN -u AIGOLFER_COMMENTARY_SOURCE "${command[@]}"
 else
   exec "$editor" "$project" -log "$@"
 fi

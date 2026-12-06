@@ -58,6 +58,7 @@ void AGolfWalker::SetupBroadcast()
         for(TCHAR C:Token)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f')))return;
         BroadcastURL=TEXT("http://127.0.0.1:")+Port+TEXT("/comment");
         BroadcastToken=MoveTemp(Token);
+        bBroadcastPlanSelected=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_COMMENTARY_SOURCE"))==TEXT("chatgpt");
     }
 }
 
@@ -79,10 +80,11 @@ void AGolfWalker::ClearBroadcast()
 #endif
 }
 
-void AGolfWalker::ShowBroadcast(FString Line)
+void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan)
 {
     if(!SafeLine(Line))return;
     BroadcastCaption=MoveTemp(Line);
+    bBroadcastCaptionFromPlan=FromPlan;
     BroadcastUntil=FPlatformTime::Seconds()+5.;
 #if PLATFORM_MAC
     if(bBroadcastSpoken){
@@ -99,7 +101,7 @@ void AGolfWalker::AddBroadcastCaption(TArray<FString>& Lines) const
     if(BroadcastCaption.IsEmpty() || FPlatformTime::Seconds()>=BroadcastUntil)return;
     TArray<FString> Words;
     BroadcastCaption.ParseIntoArrayWS(Words);
-    FString Row=TEXT("On the course:");
+    FString Row=bBroadcastCaptionFromPlan?TEXT("On the course (ChatGPT plan):"):TEXT("On the course:");
     for(const auto& Word:Words){
         if(Row.Len()+1+Word.Len()>58){
             Lines.Add(MoveTemp(Row));
@@ -154,7 +156,7 @@ void AGolfWalker::CommentOnRestingShot()
                Response->GetContent().Num()<=512 &&
                FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Payload) &&
                Payload.IsValid() && Payload->TryGetStringField(TEXT("line"),Line) && SafeLine(Line)){
-                Self->ShowBroadcast(MoveTemp(Line));
+                Self->ShowBroadcast(MoveTemp(Line),Self->bBroadcastPlanSelected);
             }else Self->ShowBroadcast(Fallback);
         });
     if(!Request->ProcessRequest() && BroadcastPending){

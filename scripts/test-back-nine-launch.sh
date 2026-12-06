@@ -65,4 +65,7 @@ check "$api" 'at most 6 API calls'
 check "$api" -GolfCommentaryAI
 check "$api" -GolfCommentaryVoice
 if bash scripts/setup-front-nine.sh --play -- --commentary=invalid; then exit 1; fi
+plan="$(AIGOLFER_COMMENTARY_CALLS=0 AIGOLFER_OPENAI_API_KEY=mock-key bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt)"
+check "$plan" 'ChatGPT plan commentary budget is zero'
+check "$plan" -GolfCommentaryAI
 echo 'Back-nine launch profiles, diagnostics, and argument handling passed'

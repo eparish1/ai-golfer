@@ -4,6 +4,7 @@ import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+from pathlib import Path
 import secrets
 import subprocess
 import sys
@@ -63,7 +64,13 @@ def model_line(data):
                 texts.append(content["text"])
     if len(texts)!=1:
         return None
-    line=texts[0].strip()
+    return clean_line(texts[0])
+
+
+def clean_line(line):
+    if not isinstance(line,str):
+        return None
+    line=line.strip()
     if not 4<=len(line)<=125 or any(not (c.isascii() and (c.isalpha() or c in " ,.'-?")) for c in line):
         return None
     words=line.split()
@@ -162,20 +169,86 @@ def broker(key, token, budget, generate=complete):
     return ThreadingHTTPServer(("127.0.0.1",0),Handler)
 
 
-def launch(command,calls):
+PLAN_MODELS=frozenset(("gpt-6-luna","gpt-5.6-luna"))
+USAGE_URL="https://chatgpt.com/settings/usage"
+
+
+def plan_helper(verb, payload=None, timeout=75):
+    # A timeout on the game's loopback request does not kill this SDK process:
+    # it may be persisting a freshly rotated refresh credential.
+    env={name:os.environ[name] for name in ("HOME","PATH","TMPDIR","LANG","LC_ALL") if name in os.environ}
+    try:
+        result=subprocess.run(["node",str(Path(__file__).resolve().with_name("golf_chatgpt.mjs")),verb],
+            input=json.dumps(payload) if payload is not None else "",
+            timeout=timeout,capture_output=True,text=True,env=env,check=False)
+        if result.returncode==0 and len(result.stdout)<1024:
+            data=json.loads(result.stdout)
+            if isinstance(data,dict):
+                return data
+    except (OSError,subprocess.TimeoutExpired,ValueError):
+        pass
+    return {}
+
+
+class PlanCommentary:
+    def __init__(self,helper=plan_helper):
+        self.model=None
+        self.disabled=False
+        self.helper=helper
+
+    def __call__(self,unused_key,hole,event):
+        if self.disabled:
+            return None
+        info=self.helper("comment",{
+            "model":self.model,"instructions":INSTRUCTIONS,
+            "input":f"Hole {hole}. {FACTS[event]}",
+        })
+        if isinstance(info.get("model"),str) and info["model"] in PLAN_MODELS:
+            self.model=info["model"]
+        state=info.get("disabled")
+        if state in ("usage_limit","not_authorized","no_model"):
+            self.disabled=True
+            reason={"usage_limit":"usage limit reached","not_authorized":"plan permission unavailable",
+                    "no_model":"no eligible Luna model available"}[state]
+            print(f"ChatGPT commentary: {reason}. Local commentary for this session. Manage usage: {USAGE_URL}",
+                  file=sys.stderr,flush=True)
+        return clean_line(info.get("line"))
+
+
+def launch(command,calls,source="api"):
     env=os.environ.copy()
     key=env.pop("AIGOLFER_OPENAI_API_KEY","").strip()
     env.pop("AIGOLFER_COMMENTARY_PORT",None)
     env.pop("AIGOLFER_COMMENTARY_TOKEN",None)
+    env.pop("AIGOLFER_COMMENTARY_SOURCE",None)
+    env.pop("OPENAI_API_KEY",None)
     server=None
+    if source=="chatgpt":
+        # Do not cross over to an API key even if one is set in the shell.
+        key=""
+        generator=PlanCommentary()
+        if calls and plan_helper("probe",timeout=3).get("sharing") is True:
+            key="chatgpt-plan"  # marker, not a credential; SDK owns credentials
+        elif calls:
+            print("ChatGPT plan commentary unavailable. Using local calls. "
+                  "Check: bash scripts/setup-chatgpt-commentary.sh status",flush=True)
+        else:
+            print("ChatGPT plan commentary budget is zero. Using local calls.",flush=True)
+    else:
+        generator=complete
     if key and calls:
         token=secrets.token_hex(24)
-        server=broker(key,token,Budget(calls))
-        env.update(AIGOLFER_COMMENTARY_PORT=str(server.server_port),AIGOLFER_COMMENTARY_TOKEN=token)
+        server=broker(key,token,Budget(calls),generator)
+        env.update(AIGOLFER_COMMENTARY_PORT=str(server.server_port),AIGOLFER_COMMENTARY_TOKEN=token,
+                   AIGOLFER_COMMENTARY_SOURCE=source)
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
-        print(f"AI commentary: at most {calls} API calls this session, with local fallback.",flush=True)
-    else:
+        if source=="chatgpt":
+            print(f"Using your ChatGPT plan for up to {calls} commentary attempts this launch. Manage usage: {USAGE_URL}",
+                  flush=True)
+        else:
+            print(f"AI commentary: at most {calls} API calls this session, with local fallback.",flush=True)
+    elif source=="api":
         print("AI commentary: no dedicated API key or budget. Using local calls only.",flush=True)
     try:
         with subprocess.Popen(command,env=env) as child:
@@ -197,10 +270,11 @@ def launch(command,calls):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--source",choices=("api","chatgpt"),default="api")
     p.add_argument("--calls",type=int,choices=range(MAX_CALLS+1),default=DEFAULT_CALLS)
     p.add_argument("command",nargs=argparse.REMAINDER)
     a=p.parse_args()
     command=a.command[1:] if a.command[:1]==["--"] else a.command
     if not command:
         p.error("missing game command")
-    sys.exit(launch(command,a.calls))
+    sys.exit(launch(command,a.calls,a.source))

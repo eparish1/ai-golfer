@@ -9,7 +9,7 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
-from golf_commentary import Budget, MAX_OUTPUT, MIN_INTERVAL, broker, model_line, request_body
+from golf_commentary import Budget, MAX_OUTPUT, MIN_INTERVAL, broker, model_line, request_body, PlanCommentary, launch
 
 class CommentaryTest(unittest.TestCase):
     def test_prompt_small_and_stateless(self):
@@ -82,6 +82,31 @@ class CommentaryTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
+
+    def test_plan_uses_only_small_models_and_stops_after_usage_limit(self):
+        observed=[]
+        def fake(verb,payload):
+            observed.append((verb,payload))
+            if len(observed)==1:
+                return {"model":"gpt-6-luna","line":"It finds the water."}
+            return {"disabled":"usage_limit"}
+        plan=PlanCommentary(fake)
+        self.assertEqual(plan("not-a-secret",4,"water"),"It finds the water.")
+        self.assertEqual(observed[0][1]["model"],None)
+        self.assertIsNone(plan("not-a-secret",6,"eagle"))
+        self.assertEqual(observed[1][1]["model"],"gpt-6-luna")
+        self.assertTrue(plan.disabled)
+        self.assertIsNone(plan("not-a-secret",8,"birdie"))
+        self.assertEqual(len(observed),2)
+
+    def test_plan_without_opt_in_never_spends_an_api_key(self):
+        code=("import os; assert 'AIGOLFER_OPENAI_API_KEY' not in os.environ;"
+              " assert 'OPENAI_API_KEY' not in os.environ;"
+              " assert 'AIGOLFER_COMMENTARY_PORT' not in os.environ")
+        with patch.dict(os.environ,{"AIGOLFER_OPENAI_API_KEY":"fake-key","OPENAI_API_KEY":"another-fake"}), \
+             patch("golf_commentary.plan_helper",return_value={"sharing":False}) as check:
+            self.assertEqual(launch([sys.executable,"-c",code],6,"chatgpt"),0)
+        check.assert_called_once_with("probe",timeout=3)
 
     def test_editor_process_does_not_receive_api_credential(self):
         script=Path(__file__).with_name("golf_commentary.py")

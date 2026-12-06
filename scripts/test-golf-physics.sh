@@ -11,3 +11,5 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/golf-putting-test"
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Iunreal/Source/AIGolfer tests/golf_season_test.cpp -o "$tmp/golf-season-test"
 "$tmp/golf-season-test"
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Iunreal/Source/AIGolfer tests/golf_shot_sound_test.cpp -o "$tmp/golf-shot-sound-test"
+"$tmp/golf-shot-sound-test"

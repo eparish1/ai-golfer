@@ -394,7 +394,7 @@ void AGolfWalker::HitShot(float Power,double Error){
         *golf::strikeEfficiency(Error,bPutt);
     golf::Launch Shot{Speed,C.Angle,C.Spin*std::sqrt(FMath::Max(double(Power),.14)),golf::strikeAxis(Error),Yaw};
     if(bRoundReady && !bPutt)Shot=golf::applyLie(Shot,Ball->LieSurface());
-    const bool bHit=bPutt?Ball->Putt(Speed,Yaw):Ball->Hit(Shot);
+    const bool bHit=bPutt?Ball->Putt(Speed,Yaw):Ball->Hit(Shot,Error);
     if(!bHit){GolfMessage(TEXT("Ball not ready. Wait or take relief with T."));return;}
     LastStrike=FMath::Abs(Error)<.12?TEXT("Clean strike"):Error<0.?TEXT("Early strike / left bias"):TEXT("Late strike / right bias");
     FollowDirection=FRotator(0,Yaw,0).Vector();
@@ -502,6 +502,12 @@ void AGolfWalker::Tick(float DeltaSeconds){
     if(Ball->IsHoled()){
         if(Round.holeOut()){
             bShowScorecard=true;
+            const int Delta=Round.strokes-Round.pars[Round.index];
+            const TCHAR* Result=
+                Round.strokes==1?TEXT("Hole in one"):Delta<=-3?TEXT("Albatross"):
+                Delta==-2?TEXT("Eagle"):Delta==-1?TEXT("Birdie"):Delta==0?TEXT("Par"):
+                Delta==1?TEXT("Bogey"):Delta==2?TEXT("Double bogey"):TEXT("Holed");
+            GolfMessage(FString::Printf(TEXT("%s  |  %d strokes"),Result,Round.strokes));
             PostSeasonHole();
             if(bSeasonMode && Round.phase==golf::RoundPhase::Finished){
                 bShowLeaderboard=true;

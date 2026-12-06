@@ -130,6 +130,17 @@ Season mode uses the Sunday pins where they fit and disables hole selection;
 launch without `--season` for normal practice. The original and smooth maps
 track separate scorecards under `unreal/Saved/GolfSeason/`.
 
+### Shot feedback
+
+Normal play and season mode now use positional shot sounds: a clean strike,
+a duller mishit, a bunker shot, a putter tap, surface-specific landings, water
+and a cup rattle. The landing sound plays once, but a later roll into water
+still splashes. Hole-out feedback names the score, including birdie and par.
+
+These are original synthesized sounds, not tournament recordings. No downloads,
+additional scenery, or map rebuild are needed. Add `-- -NoGolfSFX` to a play
+command to mute only the new shot sounds while leaving ambience enabled.
+
 ### Experimental V9 graphics pass
 
 Close Unreal, then run:

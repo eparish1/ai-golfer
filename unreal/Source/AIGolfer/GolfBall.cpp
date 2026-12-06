@@ -26,7 +26,7 @@ AGolfBall::AGolfBall(){
         Mesh->SetRelativeScale3D(FVector(2*golf::Radius));
     }
 }
-void AGolfBall::BeginPlay(){Super::BeginPlay();LoadSurface();}
+void AGolfBall::BeginPlay(){Super::BeginPlay();LoadSurface();PrepareShotSound();}
 void AGolfBall::LoadSurface(){
     for(TActorIterator<ALandscapeProxy> It(GetWorld());It;++It){
         FVector Extent;It->GetActorBounds(false,CourseCenter,Extent);break;
@@ -78,6 +78,7 @@ bool AGolfBall::ReadyToStrike() const {
 void AGolfBall::BeginShot() {
     Trail.Reset();
     if (State.phase==golf::Phase::Flight) Trail.Add(ToUnrealVector(State.pos));
+    ShotContacts={};
     Start=State.pos;
     Air.windReferenceZ=Start.z;
     Landing=Start;
@@ -85,10 +86,13 @@ void AGolfBall::BeginShot() {
     HasLanding=false;
     FlightTime=Apex=Accumulator=0;
 }
-bool AGolfBall::Hit(const golf::Launch& Shot){
+bool AGolfBall::Hit(const golf::Launch& Shot,double StrikeError){
     if(!ReadyToStrike())return false;
+    const auto Cue=golf::strikeCue(LieSurface(),StrikeError);
     State=golf::launch(State.pos,Shot);
     BeginShot();
+    const double Effort=FMath::Clamp(Shot.mph/155.,0.,1.);
+    PlayShotCue(Cue,GetActorLocation(),.38+.48*Effort,.87+.23*Effort);
     return true;
 }
 bool AGolfBall::Putt(double SpeedMps,double Yaw){
@@ -97,6 +101,8 @@ bool AGolfBall::Putt(double SpeedMps,double Yaw){
     State=golf::putt(State.pos,SpeedMps,Yaw,Normal(Hit.ImpactNormal));
     BeginShot();
     HasLanding=true;
+    const double Effort=FMath::Clamp(SpeedMps/4.6,0.,1.);
+    PlayShotCue(golf::ShotCue::Putter,GetActorLocation(),.38+.28*Effort,.93+.16*Effort);
     return true;
 }
 void AGolfBall::SetWind(FVector WindMps,double WindShear){
@@ -155,7 +161,13 @@ void AGolfBall::Advance(){
             State.pos=ToSIVector(Hit.Location+Hit.ImpactNormal*.1);
             if(!HasLanding){Landing=State.pos;HasLanding=true;FlightTime+=golf::Dt*Fraction;}
             const auto Surface=SurfaceAt(Hit.ImpactPoint);
-            golf::impact(State,Normal(Hit.ImpactNormal),Surface);
+            const auto Up=Normal(Hit.ImpactNormal);
+            const double Approach=-golf::dot(State.vel,Up);
+            golf::impact(State,Up,Surface);
+            if(Surface==golf::Surface::Water || Approach>.08){
+                const double Effort=FMath::Clamp(Approach/27.,0.,1.);
+                PlayShotCue(ShotContacts.impact(Surface),Hit.ImpactPoint,.27+.5*Effort,.88+.22*Effort);
+            }
         }else if(!HasLanding)FlightTime+=golf::Dt;
         // Sample the actual first flight every 2 m, not a predicted line.
         // Bound allocation and draw cost even if a ball never lands.
@@ -174,6 +186,8 @@ void AGolfBall::Advance(){
         FHitResult Hit;
         if(!GroundAt(ToUnrealVector(State.pos),Hit)){State.phase=golf::Phase::Flight;return;}
         golf::roll(State,Normal(Hit.ImpactNormal),SurfaceAt(Hit.ImpactPoint));
+        if(State.phase==golf::Phase::Water)
+            PlayShotCue(ShotContacts.impact(golf::Surface::Water),Hit.ImpactPoint,.44,.91);
         FHitResult Next;
         if(GroundAt(ToUnrealVector(State.pos),Next)){
             // The vertical trace already fixes XY. Adding the normal offset in XY
@@ -188,6 +202,7 @@ void AGolfBall::Advance(){
             } else if(State.phase!=golf::Phase::Flight &&
                       golf::capturesCup(Previous,State.pos,ToSIVector(Cup),Speed)) {
                 State.phase=golf::Phase::Holed; State.pos=ToSIVector(Cup)-golf::Vec{0,0,2*golf::Radius};
+                PlayShotCue(ShotContacts.holeOut(),Cup,.72);
                 State.vel={}; State.spin={};
             }
         }

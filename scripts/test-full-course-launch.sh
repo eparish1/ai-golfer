@@ -54,6 +54,7 @@ grep -Fxq FRONT_SETUP <<<"$built"
 grep -Fxq PLAY <<<"$built"
 ! grep -Fxq BACK_SETUP <<<"$built"
 grep -Fxq -- -GolfFullRound <<<"$built"
+grep -Fxq -- -GolfLightTrees <<<"$built"
 grep -Fxq -- -GolfBackOriginal <<<"$built"
 grep -Fxq -- air-lite <<<"$built"
 grep -Fxq -- --commentary=chatgpt <<<"$built"
@@ -64,6 +65,12 @@ grep -Fxq BACK_SETUP <<<"$built"
 again="$(bash scripts/play-full-course.sh --no-build-missing)"
 grep -Fxq PLAY <<<"$again"
 ! grep -Fq _SETUP <<<"$again"
+grep -Fxq -- -GolfLightTrees <<<"$again"
+full="$(bash scripts/play-full-course.sh --no-build-missing --trees full)"
+grep -Fxq -- -GolfFullRound <<<"$full"
+! grep -Fxq -- -GolfLightTrees <<<"$full"
+if bash scripts/play-full-course.sh --trees invalid; then exit 1; fi
+if bash scripts/play-full-course.sh --trees; then exit 1; fi
 printf bad > data/unreal/back-nine-smooth/play_surface.bin
 if bash scripts/play-full-course.sh --back smooth; then exit 1; fi
 if bash scripts/play-full-course.sh -- -Hole=6; then exit 1; fi

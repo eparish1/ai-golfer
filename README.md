@@ -153,7 +153,11 @@ is loaded at a time.
 
 By default the launcher uses your existing smooth back nine if available,
 or your original map. Use `--back original` or `--back smooth` to choose.
-Air graphics remain the default. To use ChatGPT commentary, add
+Air graphics remain the default. The full-course launcher also keeps about
+60% of the trees in large, generated woodland groups by default. This works
+with already-built maps and leaves terrain and ornamental plantings alone.
+Use `--trees full` to restore the original density on both nines.
+To use ChatGPT commentary, add
 `-- --commentary=chatgpt` after the launcher options.
 Standalone nine-hole practice and the separate back-nine season are unchanged.
 The full-round card lasts for your game session; quitting the game ends it.

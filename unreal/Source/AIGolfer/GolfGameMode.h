@@ -8,4 +8,5 @@ class AIGOLFER_API AGolfGameMode : public AGameModeBase
     GENERATED_BODY()
 public:
     AGolfGameMode();
+    void StartPlay() override;
 };

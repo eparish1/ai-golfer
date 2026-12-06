@@ -5,11 +5,12 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 back=auto
 build_missing=1
+trees=light
 play=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
-      echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--stats] [--no-build-missing] [-- play flags]"
+      echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--trees light|full] [--stats] [--no-build-missing] [-- play flags]"
       exit 0;;
     --back)
       [[ $# -ge 2 ]] || { echo "Missing --back value." >&2; exit 2; }
@@ -18,6 +19,10 @@ while [[ $# -gt 0 ]]; do
     --profile)
       [[ $# -ge 2 ]] || { echo "Missing --profile value." >&2; exit 2; }
       case "$2" in air|air-lite|standard) play+=("$1" "$2");; *) echo "Unknown profile: $2" >&2; exit 2;; esac
+      shift 2;;
+    --trees)
+      [[ $# -ge 2 ]] || { echo "Missing --trees value." >&2; exit 2; }
+      case "$2" in light|full) trees="$2";; *) echo "Unknown tree density: $2" >&2; exit 2;; esac
       shift 2;;
     --stats) play+=("$1"); shift;;
     --no-build-missing) build_missing=0; shift;;
@@ -46,6 +51,7 @@ fi
 front_map="$maps/AugustaFrontNine.umap"
 build_back=()
 game_flags=(-GolfFullRound)
+if [[ "$trees" == light ]]; then game_flags+=(-GolfLightTrees); fi
 if [[ "$back" == smooth ]]; then
   back_map="$maps/AugustaBackNineSmooth.umap"
   back_dir=back-nine-smooth

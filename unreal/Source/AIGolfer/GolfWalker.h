@@ -6,13 +6,15 @@
 #include "HAL/PlatformProcess.h"
 #include "GolfPutting.h"
 #include "GolfSwing.h"
+#include "GolfShortGame.h"
+#include "GolfBall.h"
 #include "GolfSeason.h"
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
 class UAudioComponent;
 class IHttpRequest;
-class AGolfBall;
+
 class AStaticMeshActor;
 class ACameraActor;
 class UGolfRoundSession;
@@ -34,6 +36,8 @@ public:
     double RoundTrailOpacity() const;
     bool RoundWind(FVector2D& RelativeMph) const;
     bool PuttAimGuide(FVector& From,FVector& To) const;
+    bool ShortCarryMeter(float Charge,double& Yards) const;
+    const FGolfShortPreview* ShortPreviewHUD() const;
     bool PuttMeter(float Charge,double& FlatFeet) const;
     bool PuttTargetCharge(double& Charge) const;
     bool CircularSwing(float& Cursor,float& Locked,bool& Active,bool& Returning) const;
@@ -59,6 +63,16 @@ private:
     void ToggleSwingMode();
     void CancelSwing();
     void TickSwing();
+    void CycleShortChoice();
+    void TickShortPreview();
+    golf::ShortStyle ActiveShortStyle() const;
+    bool UsesClassicSwing() const;
+    golf::ShortChoice ShortChoice=golf::ShortChoice::Auto;
+    // Plain endpoint/cache fields stay independent of the reflected actor.
+    FGolfShortPreview ShortPreview;
+    FVector ShortPreviewLie=FVector::ZeroVector;
+    golf::ShortStyle PreviewStyle=golf::ShortStyle::Full;
+    double PreviewYaw=0., PreviewCharge=0., NextShortPreview=0.;
     bool bThreeClick=true;
     bool bSnapStage=false;
     float LockedPower=0.f;
@@ -71,6 +85,7 @@ private:
     bool bFollowEnabled=false;
     bool bFollowing=false;
     bool bFollowPutt=false;
+    bool bFollowShort=false;
     FVector FollowDirection=FVector::ForwardVector;
     double FollowStoppedAt=-1.;
     UPROPERTY()

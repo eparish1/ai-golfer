@@ -8,6 +8,12 @@ class UStaticMeshComponent;
 class UProceduralMeshComponent;
 class USoundAttenuation;
 
+struct FGolfShortPreview {
+    TArray<FVector> Flight, Run;
+    FVector Contact=FVector::ZeroVector, Finish=FVector::ZeroVector;
+    bool bContact=false, bFinish=false, bWater=false, bCup=false;
+};
+
 UCLASS()
 class AIGOLFER_API AGolfBall : public AActor
 {
@@ -32,6 +38,7 @@ public:
     golf::Surface LieSurface() const { return SurfaceAt(GetActorLocation()); }
     bool LieNormal(FVector& Normal) const;
     bool SampleGreen(const FVector& Near,FVector& Point,FVector& Up) const;
+    void PreviewShortShot(const golf::Launch& Shot,FGolfShortPreview& Out) const;
     void PreviewPutt(double SpeedMps,double Yaw,TArray<FVector>& Points) const;
     const TArray<FVector>& FlightTrail() const { return Trail; }
     bool HasShotData() const { return HasShot; }

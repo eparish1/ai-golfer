@@ -65,6 +65,38 @@ void AGolfRoundHUD::DrawHUD()
             DrawRect(Dot,B.X-2.f*Scale,B.Y-2.f*Scale,4.f*Scale,4.f*Scale);
         }
     }
+    if(const auto* Guide=Walker->ShortPreviewHUD()){
+        const FLinearColor Carry(1.f,.98f,.91f,.84f), Run(1.f,.80f,.29f,.91f), Water(1.f,.42f,.22f,.93f);
+        const auto Project=[&](const FVector& P,FVector2D& At){
+            return PlayerOwner->ProjectWorldLocationToScreen(P,At)
+                && At.X>=-ScreenW && At.X<=2.f*ScreenW
+                && At.Y>=-ScreenH && At.Y<=2.f*ScreenH;
+        };
+        const auto DrawGuide=[&](const TArray<FVector>& Points,FLinearColor Color,bool bDotted){
+            for(int32 I=1;I<Points.Num();++I){
+                FVector2D A,B;
+                if(!Project(Points[I-1],A) || !Project(Points[I],B))continue;
+                if(bDotted)B=A+(B-A)*.65;
+                DrawLine(A.X,A.Y,B.X,B.Y,Color,1.6f*Scale);
+            }
+        };
+        const auto Diamond=[&](FVector World,FLinearColor Color,float Radius,const TCHAR* Label){
+            FVector2D P;
+            if(!Project(World,P)||P.X<18.f||P.X>ScreenW-40.f||P.Y<24.f||P.Y>ScreenH-15.f)return;
+            const FVector2D V[]={P+FVector2D(0,-Radius),P+FVector2D(Radius,0),
+                                 P+FVector2D(0,Radius),P+FVector2D(-Radius,0)};
+            for(int I=0;I<4;++I)
+                DrawLine(V[I].X,V[I].Y,V[(I+1)%4].X,V[(I+1)%4].Y,Color,2.f*Scale);
+            DrawText(Label,Color,P.X+Radius+5.f*Scale,P.Y-9.f*Scale,nullptr,.78f*Scale);
+        };
+        DrawGuide(Guide->Flight,Carry,true);
+        DrawGuide(Guide->Run,Guide->bWater?Water:Run,true);
+        if(Guide->bFinish && (Guide->bWater || FVector::Dist2D(Guide->Finish,Guide->Contact)>45.)){
+            Diamond(Guide->Contact,Carry,6.f*Scale,TEXT("LAND"));
+            Diamond(Guide->Finish,Guide->bWater?Water:Run,6.f*Scale,
+                    Guide->bWater?TEXT("WATER"):Guide->bCup?TEXT("CUP"):TEXT("STOP"));
+        }else Diamond(Guide->Contact,Carry,6.f*Scale,TEXT("LAND"));
+    }
     const float Meter=Power>=0.f?Row*1.3f:0.f;
     const float W=FMath::Min(580.f*Scale,float(Canvas->SizeX)-2.f*X);
     DrawRect(FLinearColor(.017f,.034f,.022f,.87f),X,Y,W,Row*(Lines.Num()+.5f)+Meter);
@@ -85,10 +117,12 @@ void AGolfRoundHUD::DrawHUD()
             const float Mark=X+10.f*Scale+(W-20.f*Scale)*float(TargetCharge);
             DrawLine(Mark,BarY-3.f*Scale,Mark,BarY+11.f*Scale,FLinearColor(1.f,.82f,.35f),2.f);
         }
-        double FlatFeet;
+        double FlatFeet,CarryYards;
         const FString Caption=Walker->PuttMeter(Power,FlatFeet)
             ? FString::Printf(TEXT("PACE  %.1f ft on a level green"),FlatFeet)
-            : FString::Printf(TEXT("POWER  %d%%"),FMath::RoundToInt(Power*100.f));
+            : Walker->ShortCarryMeter(Power,CarryYards)
+              ? FString::Printf(TEXT("CARRY  %.1f yd on level ground"),CarryYards)
+              : FString::Printf(TEXT("POWER  %d%%"),FMath::RoundToInt(Power*100.f));
         DrawText(Caption,FLinearColor::White,X+10.f*Scale,BarY+9.f*Scale,nullptr,.85f*Scale);
     }
     FVector2D Wind;

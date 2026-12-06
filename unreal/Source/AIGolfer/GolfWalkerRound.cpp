@@ -168,6 +168,8 @@ bool AGolfWalker::SetUpCurrentHole()
     bHasPriorLie=bWasMoving=bCharging=bShowScorecard=bLastStrokeWasPutt=false;
     PuttRange=golf::PuttRange::Touch;
     ClubIndex=H.Par==3?2:0;
+    ShortChoice=golf::ShortChoice::Auto;
+    PreviewStyle=golf::ShortStyle::Full;
     PlaceFlag();
     WelcomeBroadcast();
     return true;

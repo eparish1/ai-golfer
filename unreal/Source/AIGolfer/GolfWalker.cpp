@@ -58,6 +58,7 @@ void AGolfWalker::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("GolfGoToBall", IE_Pressed, this, &AGolfWalker::GoToBall);
     Input->BindAction("GolfPuttView", IE_Pressed, this, &AGolfWalker::TogglePuttView);
     Input->BindAction("GolfPuttRange", IE_Pressed, this, &AGolfWalker::TogglePuttRange);
+    Input->BindAction("GolfShortChoice", IE_Pressed, this, &AGolfWalker::CycleShortChoice);
     Input->BindAction("GolfSwingMode", IE_Pressed, this, &AGolfWalker::ToggleSwingMode);
     Input->BindAction("GolfFollowCamera", IE_Pressed, this, &AGolfWalker::ToggleFollowCamera);
     Input->BindAction("GolfCancelSwing", IE_Pressed, this, &AGolfWalker::CancelSwing);
@@ -189,6 +190,14 @@ constexpr Club Clubs[]={
     {TEXT("7 iron"),120,17,6500},{TEXT("9 iron"),100,24,8000},
     {TEXT("Sand wedge"),75,35,9500},{TEXT("Putter"),0,0,0}};
 constexpr int32 PutterIndex=UE_ARRAY_COUNT(Clubs)-1;
+const TCHAR* ShortName(golf::ShortStyle Style){
+    switch(Style){
+    case golf::ShortStyle::Chip:return TEXT("Chip");
+    case golf::ShortStyle::Pitch:return TEXT("Pitch");
+    case golf::ShortStyle::Splash:return TEXT("Bunker splash");
+    default:return TEXT("Full swing");
+    }
+}
 const TCHAR* LieName(golf::Surface Lie){
     switch(Lie){
     case golf::Surface::Tee:return TEXT("Tee");
@@ -213,12 +222,74 @@ bool AGolfWalker::EnsureBall(){
     }
     return true;
 }
+golf::ShortStyle AGolfWalker::ActiveShortStyle() const {
+    if(!bRoundReady || Round.phase!=golf::RoundPhase::Playing || !IsValid(Ball) ||
+       Ball->IsMoving() || Ball->NeedsRelief() || Ball->IsHoled())return golf::ShortStyle::Full;
+    const double Yards=FVector::Dist2D(CupPoint,Ball->GetActorLocation())/91.44;
+    return golf::shortStyle(ShortChoice,Ball->LieSurface(),Yards,ClubIndex==PutterIndex,Round.strokes>0);
+}
+bool AGolfWalker::UsesClassicSwing() const {
+    return bThreeClick && ActiveShortStyle()==golf::ShortStyle::Full;
+}
+void AGolfWalker::CycleShortChoice(){
+    if(!bRoundReady || bCharging || bFollowing || bFlying || ReferenceView>=0 ||
+       bHoleSelector || bShowLeaderboard || Round.phase!=golf::RoundPhase::Playing ||
+       !IsValid(Ball) || Ball->IsMoving() || Ball->NeedsRelief() || Ball->IsOnGreen() || !IsAtBall())return;
+    if(ClubIndex==PutterIndex)ClubIndex=PutterIndex-1;
+    if(Ball->LieSurface()==golf::Surface::Bunker){
+        ShortChoice=ActiveShortStyle()==golf::ShortStyle::Splash?golf::ShortChoice::Full:golf::ShortChoice::Pitch;
+    }else switch(ShortChoice){
+        case golf::ShortChoice::Auto:ShortChoice=golf::ShortChoice::Chip;break;
+        case golf::ShortChoice::Chip:ShortChoice=golf::ShortChoice::Pitch;break;
+        case golf::ShortChoice::Pitch:ShortChoice=golf::ShortChoice::Full;break;
+        case golf::ShortChoice::Full:ShortChoice=golf::ShortChoice::Auto;break;
+    }
+    NextShortPreview=0.;
+    GolfMessage(FString::Printf(TEXT("%s%s"),ShortName(ActiveShortStyle()),
+                               ShortChoice==golf::ShortChoice::Auto?TEXT(" (auto)"):TEXT("")));
+}
+void AGolfWalker::TickShortPreview(){
+    const auto Style=ActiveShortStyle();
+    if(Style==golf::ShortStyle::Full || !Controller || !IsAtBall() || bFollowing ||
+       bFlying || bHoleSelector || bShowScorecard || bShowLeaderboard || ReferenceView>=0){
+        PreviewStyle=golf::ShortStyle::Full;
+        return;
+    }
+    const FVector Lie=Ball->GetActorLocation();
+    const double Yaw=Controller->GetControlRotation().Yaw;
+    const double Now=GetWorld()->GetTimeSeconds();
+    const auto Profile=golf::shortProfile(Style,Ball->LieSurface());
+    const double Charge=bCharging?ShotPower():golf::suggestedShortCharge(
+        Style,Profile,FVector::Dist2D(CupPoint,Lie)/91.44);
+    if(Style==PreviewStyle && Lie==ShortPreviewLie &&
+       (Now<NextShortPreview || (FMath::Abs(FMath::FindDeltaAngleDegrees(PreviewYaw,Yaw))<.45 &&
+                                FMath::Abs(PreviewCharge-Charge)<.018)))return;
+    PreviewStyle=Style;
+    ShortPreviewLie=Lie;
+    PreviewYaw=Yaw;
+    PreviewCharge=Charge;
+    NextShortPreview=Now+.22;
+    Ball->PreviewShortShot(golf::shortLaunch(Profile,Charge,Yaw),ShortPreview);
+}
+const FGolfShortPreview* AGolfWalker::ShortPreviewHUD() const {
+    return PreviewStyle!=golf::ShortStyle::Full && ShortPreview.bContact && IsValid(Ball) &&
+           !Ball->IsMoving() && !Ball->NeedsRelief() && !bShowScorecard && !bFollowing
+        ? &ShortPreview:nullptr;
+}
+bool AGolfWalker::ShortCarryMeter(float Charge,double& Yards) const {
+    const auto Style=ActiveShortStyle();
+    if(Charge<0.f || Style==golf::ShortStyle::Full)return false;
+    Yards=golf::shortCarry(golf::shortProfile(Style,Ball->LieSurface()),Charge);
+    return true;
+}
 double AGolfWalker::SwingPowerSeconds() const {
+    const auto Style=ActiveShortStyle();
+    if(Style!=golf::ShortStyle::Full)return golf::shortProfile(Style,Ball->LieSurface()).chargeSeconds;
     return ClubIndex==PutterIndex && bRoundReady ? 1.6*golf::puttChargeSeconds(PuttRange) : 1.4;
 }
 float AGolfWalker::ShotPower() const {
-    if(bThreeClick&&bSnapStage&&bCharging)return LockedPower;
-    const double Limit=bThreeClick&&ClubIndex!=PutterIndex?golf::SwingLimit:1.;
+    if(UsesClassicSwing()&&bSnapStage&&bCharging)return LockedPower;
+    const double Limit=UsesClassicSwing()&&ClubIndex!=PutterIndex?golf::SwingLimit:1.;
     return float(FMath::Clamp((GetWorld()->GetTimeSeconds()-ChargeStart)/SwingPowerSeconds(),0.,Limit));
 }
 bool AGolfWalker::CanReadGreen() const {
@@ -343,7 +414,7 @@ void AGolfWalker::CancelSwing(){
     NextPuttPreview=0.;
 }
 bool AGolfWalker::CircularSwing(float& Cursor,float& Locked,bool& Active,bool& Returning) const {
-    if(bHoleSelector||bShowLeaderboard||!bThreeClick||bFollowing||ReferenceView>=0||bFlying||!Controller)return false;
+    if(bHoleSelector||bShowLeaderboard||!UsesClassicSwing()||bFollowing||ReferenceView>=0||bFlying||!Controller)return false;
     if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||!IsAtBall()))return false;
     if(IsValid(Ball)&&(Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled()))return false;
     Active=bCharging;
@@ -359,7 +430,7 @@ void AGolfWalker::TickSwing(){
         ReferenceView>=0||bFlying||!Controller||(!Holes.IsEmpty()&&!IsAtBall())){
         CancelSwing();return;
     }
-    if(!bThreeClick)return;
+    if(!UsesClassicSwing())return;
     const double Elapsed=GetWorld()->GetTimeSeconds()-ChargeStart;
     const double Seconds=SwingPowerSeconds();
     // If the button is held beyond the red zone, lock maximum power.
@@ -379,7 +450,7 @@ void AGolfWalker::PressShot(){
     if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing))return;
     if(!Holes.IsEmpty()&&!IsAtBall()){GolfMessage(TEXT("Press G to return to your ball."));return;}
     if(bCharging){
-        if(!bThreeClick||!bSnapStage)return;
+        if(!UsesClassicSwing()||!bSnapStage)return;
         const double Elapsed=GetWorld()->GetTimeSeconds()-ChargeStart;
         const double Seconds=SwingPowerSeconds();
         if(Elapsed<golf::SwingLimit*Seconds)return; // no snap during backswing
@@ -398,7 +469,7 @@ void AGolfWalker::PressShot(){
 }
 void AGolfWalker::ReleaseShot(){
     if(!bCharging)return;
-    if(bThreeClick){
+    if(UsesClassicSwing()){
         if(!bSnapStage){
             LockedPower=ShotPower();
             bSnapStage=true;
@@ -422,12 +493,16 @@ void AGolfWalker::HitShot(float Power,double Error){
         : 4.6*FMath::Max(double(Power),.025)) : C.Speed*FMath::Max(double(Power),.14))
         *golf::strikeEfficiency(Error,bPutt);
     golf::Launch Shot{Speed,C.Angle,C.Spin*std::sqrt(FMath::Max(double(Power),.14)),golf::strikeAxis(Error),Yaw};
-    if(bRoundReady && !bPutt)Shot=golf::applyLie(Shot,Ball->LieSurface());
+    const auto Short=ActiveShortStyle();
+    if(Short!=golf::ShortStyle::Full)
+        Shot=golf::shortLaunch(golf::shortProfile(Short,Ball->LieSurface()),Power,Yaw);
+    else if(bRoundReady && !bPutt)Shot=golf::applyLie(Shot,Ball->LieSurface());
     const bool bHit=bPutt?Ball->Putt(Speed,Yaw):Ball->Hit(Shot,Error);
     if(!bHit){GolfMessage(TEXT("Ball not ready. Wait or take relief with T."));return;}
     LastStrike=FMath::Abs(Error)<.12?TEXT("Clean strike"):Error<0.?TEXT("Early strike / left bias"):TEXT("Late strike / right bias");
     FollowDirection=FRotator(0,Yaw,0).Vector();
     bFollowPutt=bPutt;
+    bFollowShort=Short!=golf::ShortStyle::Full;
     if(bFollowEnabled || (bPutt && bPuttView))StartFollowCamera(Yaw,bPutt);
     if(bRoundReady){
         ShotStoppedAt=-1.;
@@ -485,7 +560,9 @@ void AGolfWalker::TickFollowCamera(float DeltaSeconds){
     }else FollowStoppedAt=-1.;
     const FVector BallAt=Ball->GetActorLocation();
     const FVector Target=BallAt+FVector(0,0,bFollowPutt?3.:20.);
-    const FVector Desired=Target-FollowDirection*(bFollowPutt?92.:750.)+FVector(0,0,bFollowPutt?38.:290.);
+    const double Back=bFollowPutt?92.:bFollowShort?305.:750.;
+    const double Height=bFollowPutt?38.:bFollowShort?125.:290.;
+    const FVector Desired=Target-FollowDirection*Back+FVector(0,0,Height);
     FCollisionQueryParams Params(SCENE_QUERY_STAT(GolfFollowCamera),true,this);
     Params.AddIgnoredActor(Ball);
     Params.AddIgnoredActor(FollowCamera);
@@ -495,12 +572,12 @@ void AGolfWalker::TickFollowCamera(float DeltaSeconds){
         Position=Hit.ImpactPoint+(Target-Hit.ImpactPoint).GetSafeNormal()*15.;
     // Follow the ball's translation directly; smooth the look rotation so
     // rapid terrain/collision adjustments do not whip the view.
-    const FVector LookAt=Target+(bFollowPutt?FollowDirection*48.:FVector::ZeroVector);
+    const FVector LookAt=Target+FollowDirection*(bFollowPutt?48.:bFollowShort?85.:0.);
     const FRotator Look=(LookAt-Position).Rotation();
     const FRotator Rotation=DeltaSeconds>0.f
         ? FMath::RInterpTo(FollowCamera->GetActorRotation(),Look,DeltaSeconds,15.f):Look;
     FollowCamera->SetActorLocationAndRotation(Position,Rotation);
-    FollowCamera->GetCameraComponent()->SetFieldOfView(bFollowPutt?48.f:64.f);
+    FollowCamera->GetCameraComponent()->SetFieldOfView(bFollowPutt?48.f:bFollowShort?55.f:64.f);
 }
 void AGolfWalker::Tick(float DeltaSeconds){
     Super::Tick(DeltaSeconds);
@@ -520,6 +597,7 @@ void AGolfWalker::Tick(float DeltaSeconds){
     if(!bRoundReady||!IsValid(Ball))return;
     TickFullRoundTurn();
     DrawPuttingRead();
+    TickShortPreview();
     // The cup's ground hit was already validated when this tee was loaded.
     // The flag remains visible at distance; only draw the lip close to play.
     if(Round.phase==golf::RoundPhase::Playing && !Ball->IsHoled()
@@ -632,7 +710,7 @@ bool AGolfWalker::RoundWind(FVector2D& RelativeMph) const {
     return true;
 }
 void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
-    Power=bCharging&&!bThreeClick?ShotPower():-1.f;
+    Power=bCharging&&!UsesClassicSwing()?ShotPower():-1.f;
     if(Holes.IsEmpty()){
         Lines.Add(FString::Printf(TEXT("%s | %s"),Clubs[ClubIndex].Name,bThreeClick?TEXT("Classic circular"):TEXT("Hold / release")));
         Lines.Add(bFollowing?TEXT("Ball camera | B: return"):bCharging?(bSnapStage?TEXT("Click at 6 o\u2019clock to strike"):TEXT("Release at desired power")):TEXT("Hold to start | Q/E: club"));
@@ -679,6 +757,8 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         if(IsValid(Ball)){
             const double Yards=FVector::Dist2D(CupPoint,Ball->GetActorLocation())/91.44;
             const bool bPutting=ClubIndex==PutterIndex;
+            const auto Short=ActiveShortStyle();
+            const bool bShort=Short!=golf::ShortStyle::Full;
             if(bPutting){
                 Lines.Add(FString::Printf(TEXT("Putter  /  %.1f ft to cup  /  Stroke %d"),3.*Yards,Round.strokes+(Ball->IsMoving()?0:1)));
                 if(!Ball->NeedsRelief()&&!Ball->IsMoving()){
@@ -687,6 +767,12 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
                         int32(golf::maxFlatPuttFeet(PuttRange))));
                     Lines.Add(FString::Printf(TEXT("Cup elevation: %+.1f in | %s"),(CupPoint.Z-Ball->GetActorLocation().Z+100*golf::Radius)/2.54,bPuttView?TEXT("Dots flow downhill | gold: putt preview"):TEXT("C: grid and putt camera")));
                 }
+            }else if(bShort){
+                const auto Profile=golf::shortProfile(Short,Ball->LieSurface());
+                Lines.Add(FString::Printf(TEXT("%s%s   /   %.1f yd to pin"),ShortName(Short),
+                    ShortChoice==golf::ShortChoice::Auto?TEXT(" (auto)"):TEXT(""),Yards));
+                Lines.Add(FString::Printf(TEXT("Carry %.1f-%.0f yd | Z: shot type"),Profile.minYards,Profile.maxYards));
+                if(ShortPreviewHUD())Lines.Add(TEXT("White: first contact | Gold: projected finish"));
             }else Lines.Add(FString::Printf(TEXT("%s   /   %.1f yd to pin   /   %d strokes"),Clubs[ClubIndex].Name,Yards,Round.strokes));
             if(!Ball->NeedsRelief()&&!Ball->IsMoving()){
                 FVector Normal;
@@ -709,9 +795,12 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
             else if(Ball->IsMoving())Lines.Add(bFollowing?TEXT("Ball camera | B: return"):TEXT("Ball in motion"));
             else if(ReferenceView>=0)Lines.Add(TEXT("V: cycle overview cameras"));
             else if(!IsAtBall())Lines.Add(TEXT("G: walk up to your ball"));
+            else if(bShort)Lines.Add(bCharging?TEXT("Release to strike | Right click: cancel"):TEXT("Hold for carry, release to strike | Q/E: club"));
             else if(bCharging)Lines.Add(bThreeClick?(bSnapStage?TEXT("Click at 6 o\u2019clock to strike"):TEXT("Release to lock power")):TEXT("Release to strike"));
             else Lines.Add(bThreeClick?TEXT("Hold to start swing  /  Q/E: club  /  G: ball"):TEXT("Hold click for power  /  Q/E: club  /  G: ball"));
-            if(!bFollowing)Lines.Add(FString::Printf(TEXT("M: %s | B: follow %s"),bThreeClick?TEXT("classic circular"):TEXT("hold/release"),
+            if(!bShort && !bPutting && Yards<45. && IsAtBall() && !Ball->IsMoving() && !Ball->NeedsRelief())
+                Lines.Add(TEXT("Z: short-shot options"));
+            if(!bFollowing && !bShort)Lines.Add(FString::Printf(TEXT("M: %s | B: follow %s"),bThreeClick?TEXT("classic circular"):TEXT("hold/release"),
                 bFollowEnabled?TEXT("ON"):bPuttView && bLastStrokeWasPutt && Ball->IsMoving()?TEXT("OFF"):
                 bPuttView?TEXT("PUTTS"):TEXT("OFF")));
             if(!LastStrike.IsEmpty()&&!bCharging)Lines.Add(LastStrike);

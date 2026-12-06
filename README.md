@@ -84,6 +84,22 @@ bash scripts/setup-back-nine.sh --smooth --upgrade
 bash scripts/setup-back-nine.sh --smooth --play
 ```
 
+### Chipping, pitching, and greenside sand
+
+The game picks a chip from a clean lie within 18 yards, a pitch out to 42
+yards, or a splash from sand within 45. It does not replace the tee club or
+change putting. Press **G** to address the ball, then **Z** to choose Auto,
+Chip, Pitch, or Full; in a bunker, **Z** switches between Splash and Full.
+The manual choice resets at the next tee. **Q/E** can still select the putter.
+
+For chips, pitches, and splashes, **hold left click for carry, then release to
+strike**. No snap click is needed. The meter reads carry in yards, not
+percent. The white guide shows projected first contact and the gold guide
+shows rollout and projected stop. The guidance uses the actual terrain and
+wind, but is approximate. Use a chip when you can let it run, a pitch to
+land and stop it, or a splash to carry a bunker lip. With ball follow on
+(**B**), the camera is closer for short shots.
+
 ### Reading the green
 
 On the green, press **G** to step behind the ball. The green read shows a

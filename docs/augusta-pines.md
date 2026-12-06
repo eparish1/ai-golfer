@@ -18,15 +18,15 @@ references, not a botanical survey of Augusta.
 - **Mid-distance:** reduced geometry, with an approximately 43% triangle target.
 - **Far:** an authored 312–360 triangle solid silhouette, no needle masks.
 - **Too far or out of view:** the existing Unreal instance hierarchy can cull
-  trees as groups. Visibility ends at 650 m; the closer levels switch based on
-  screen size, not a fixed distance, so zooming the camera can bring back
+  trees as groups. The authored range is 650 m, capped at 375 m by the
+  default full-course tree budget; the closer levels switch based on screen size, not a fixed distance, so zooming the camera can bring back
   detail. These use [Unreal's instanced static meshes and
   LODs](https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-static-mesh-component-in-unreal-engine).
   No per-frame Python or manual visibility toggles are used.
 
 The near/far counts are authored counts. The reduced mid-level counts,
 actual shift points, and Mac GPU frame time need an Unreal playtest.
-The Air profiles keep their existing grass, shadows, and resolution limits.
+The default full-course tree budget also disables shadows for large woodland groups.
 
 ## Apply it to existing maps
 
@@ -44,6 +44,15 @@ at the trunk, using the same tree positions and taller art-directed heights.
 No map rebake is required. Target one map with `--front`, `--back`, or
 `--smooth`; new builds use the updated pines by default. Standalone Hole 12
 retains its existing trees.
+
+If the course still looks unchanged, close the editor, then launch the
+full course with `UNREAL_SKIP_BUILD=0 bash scripts/play-full-course.sh`.
+Look for `Augusta pines [AugustaFrontNine]` in the launch log. It counts
+the textured v2 and other managed pine instances on the actual loaded map,
+before thinning. At the turn the game reports the back-nine map separately.
+The preceding lines show the asset paths and number of available detail
+levels, not which level the camera is drawing. Broadleaf trees and ornamental
+plantings are not upgraded; distant pines use the cheaper solid silhouette.
 
 Use `bash scripts/play-full-course.sh --stats` to compare GPU frame time after
 shader compilation, using the same camera, resolution and hole. The update

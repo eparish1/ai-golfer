@@ -106,4 +106,5 @@ for dir in front-nine "$back_dir"; do
 done
 "$surface_python" course-tools/validate_full_round_inputs.py data/unreal/front-nine "data/unreal/$back_dir"
 echo "Augusta: 18 holes, starting on No. 1. The turn goes directly to No. 10."
+echo "Course maps: $(basename "$front_map") and $(basename "$back_map")"
 exec bash scripts/setup-front-nine.sh --play ${play[@]+"${play[@]}"} -- "${game_flags[@]}" ${commentary_default[@]+"${commentary_default[@]}"} "$@"

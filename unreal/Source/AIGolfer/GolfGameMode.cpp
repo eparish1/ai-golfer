@@ -4,6 +4,7 @@
 #include "GolfTreeDensity.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -15,11 +16,14 @@ AGolfGameMode::AGolfGameMode()
 
 void AGolfGameMode::StartPlay()
 {
-    if (UWorld* World = GetWorld();
-        World && FParse::Param(FCommandLine::Get(), TEXT("GolfLightTrees")))
+    const bool bLightTrees = FParse::Param(FCommandLine::Get(), TEXT("GolfLightTrees"));
+    const bool bReportPines = FParse::Param(FCommandLine::Get(), TEXT("GolfFullRound"));
+    if (UWorld* World = GetWorld(); World && (bLightTrees || bReportPines))
     {
         const bool bTreeRenderBudget = FParse::Param(FCommandLine::Get(), TEXT("GolfTreeRenderBudget"));
         int32 BudgetedClusters = 0;
+        int32 TexturedPines = 0;
+        int32 OtherManagedPines = 0;
         int32 Removed = 0;
         int32 Total = 0;
         const FName NativeTreeTag(TEXT("AIGolferNativeTree"));
@@ -35,13 +39,22 @@ void AGolfGameMode::StartPlay()
                 continue;
             }
             const FString Path = Mesh->GetPathName();
-            const bool bLegacyTree = Path.StartsWith(TEXT("/Game/AIGolfer/Vegetation/Preview/pine/"))
+            const bool bKnownPine = Path.StartsWith(TEXT("/Game/AIGolfer/Vegetation/Preview/pine/"))
+                || Path.StartsWith(TEXT("/Game/AIGolfer/Vegetation/pine/"));
+            const bool bLegacyTree = bKnownPine
                 || Path.StartsWith(TEXT("/Game/AIGolfer/Vegetation/Preview/broadleaf/"))
-                || Path.StartsWith(TEXT("/Game/AIGolfer/Vegetation/pine/"))
                 || Path.StartsWith(TEXT("/Game/AIGolfer/Vegetation/broadleaf/"));
+            const bool bTaggedTree = Actor->ActorHasTag(NativeTreeTag);
             const int32 Count = Trees->GetInstanceCount();
+            if (bReportPines && (bKnownPine || (bTaggedTree && Mesh->GetName().Contains(TEXT("pine")))))
+            {
+                const bool bTextured = Path.Contains(TEXT("/pine/augusta_pine_v2_"));
+                (bTextured ? TexturedPines : OtherManagedPines) += Count;
+                UE_LOG(LogTemp, Display, TEXT("Augusta pines: %s (%d instances, %d asset LODs)"),
+                    *Path, Count, Mesh->GetNumLODs());
+            }
             // Leave small groups and non-tree landscaping alone.
-            if (Count < 20 || (!Actor->ActorHasTag(NativeTreeTag) && !bLegacyTree))
+            if (!bLightTrees || Count < 20 || (!bTaggedTree && !bLegacyTree))
             {
                 continue;
             }
@@ -74,8 +87,16 @@ void AGolfGameMode::StartPlay()
                 Removed += Remove.Num();
             }
         }
-        UE_LOG(LogTemp, Display, TEXT("Light trees: removed %d of %d instances; render budget on %d groups"),
-            Removed, Total, BudgetedClusters);
+        if (bReportPines)
+        {
+            UE_LOG(LogTemp, Display, TEXT("Augusta pines [%s]: %d textured v2, %d other managed pine instances before thinning"),
+                *World->GetMapName(), TexturedPines, OtherManagedPines);
+        }
+        if (bLightTrees)
+        {
+            UE_LOG(LogTemp, Display, TEXT("Light trees: removed %d of %d instances; render budget on %d groups"),
+                Removed, Total, BudgetedClusters);
+        }
     }
     Super::StartPlay();
 }

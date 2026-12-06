@@ -163,6 +163,24 @@ These are original synthesized sounds, not tournament recordings. No downloads,
 additional scenery, or map rebuild are needed. Add `-- -NoGolfSFX` to a play
 command to mute only the new shot sounds while leaving ambience enabled.
 
+### On-course commentary
+
+The front and back nine have understated on-screen commentary. Routine
+shots are quiet. Look for a call when you find trouble, hit a close
+approach, hole a long putt, or finish a hole. To hear the macOS system
+voice, add `-- --commentary-voice`. To mute the commentary entirely, add
+`-- --commentary=off` (shot and ambient audio still play).
+
+For optional **AI commentary**, provide a dedicated API key in
+`AIGOLFER_OPENAI_API_KEY` through your terminal or secret manager, then launch:
+
+```bash
+bash scripts/setup-front-nine.sh --play -- --commentary=ai --commentary-voice
+# Or use scripts/setup-back-nine.sh --smooth --play with the same options.
+```
+
+See [commentary setup and limits](docs/commentary.md). No map rebuild is needed.
+
 ### Experimental V9 graphics pass
 
 Close Unreal, then run:

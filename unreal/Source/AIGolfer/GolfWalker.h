@@ -2,12 +2,15 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "GolfRound.h"
+#include "GolfBroadcast.h"
+#include "HAL/PlatformProcess.h"
 #include "GolfPutting.h"
 #include "GolfSwing.h"
 #include "GolfSeason.h"
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
+class IHttpRequest;
 class AGolfBall;
 class AStaticMeshActor;
 class ACameraActor;
@@ -79,6 +82,19 @@ private:
     bool bPuttView=false;
     bool bLastStrokeWasPutt=false;
     golf::PuttRange PuttRange=golf::PuttRange::Touch;
+    void SetupBroadcast();
+    void ClearBroadcast();
+    void CommentOnRestingShot();
+    void AddBroadcastCaption(TArray<FString>& Lines) const;
+    void ShowBroadcast(FString Line);
+    FString BroadcastCaption, BroadcastURL, BroadcastToken;
+    double LastBroadcastAt=-1000., LastRemoteBroadcastAt=-1000., BroadcastUntil=0.;
+    uint64 BroadcastSerial=0;
+    bool bBroadcastMuted=false, bBroadcastSpoken=false;
+    TSharedPtr<IHttpRequest,ESPMode::ThreadSafe> BroadcastPending;
+#if PLATFORM_MAC
+    FProcHandle BroadcastVoice;
+#endif
     bool LoadSeason();
     bool SaveSeason(const golf::Season& Card);
     void PostSeasonHole();

@@ -10,10 +10,11 @@ export PYTHON_BIN="$tmp/no-python"
 unset AIGOLFER_QUALITY_PROFILE AIGOLFER_SHOW_FRAME_STATS
 editor="$UE_ROOT/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 mkdir -p "$(dirname "$editor")" "$UE_ROOT/Engine/Build/BatchFiles/Mac" "$tmp/project/unreal/Content/Maps"
-cp -R scripts "$tmp/project/"
+cp -R scripts game-tools "$tmp/project/"
 touch "$tmp/project/unreal/Content/Maps/AugustaBackNineSmooth.umap"
 cat > "$editor" <<'STUB'
 #!/usr/bin/env bash
+[[ -z "${AIGOLFER_OPENAI_API_KEY+x}" ]] || exit 70
 printf '%s\n' "$@"
 STUB
 chmod +x "$editor"
@@ -57,4 +58,11 @@ check "$front" -Hole=6
 check "$front" -ResX=1280
 if bash scripts/setup-front-nine.sh --play -- -Season; then exit 1; fi
 if bash scripts/setup-front-nine.sh; then exit 1; fi
+quiet="$(bash scripts/setup-front-nine.sh --play -- --commentary=off)"
+check "$quiet" -NoGolfCommentary
+api="$(AIGOLFER_OPENAI_API_KEY=mock-key bash scripts/setup-front-nine.sh --play -- --commentary=ai --commentary-voice)"
+check "$api" 'at most 6 API calls'
+check "$api" -GolfCommentaryAI
+check "$api" -GolfCommentaryVoice
+if bash scripts/setup-front-nine.sh --play -- --commentary=invalid; then exit 1; fi
 echo 'Back-nine launch profiles, diagnostics, and argument handling passed'

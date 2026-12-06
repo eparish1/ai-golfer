@@ -145,6 +145,7 @@ bool AGolfWalker::SetUpCurrentHole()
     }
     if(IsValid(Ball))Ball->Destroy();
     Ball=NewBall;
+    ClearBroadcast();
     bSundayPin=bUseSunday;
     if(bSeasonMode){
         const auto& Event=golf::SeasonEvents[SeasonEvent];

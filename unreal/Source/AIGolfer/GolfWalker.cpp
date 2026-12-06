@@ -74,6 +74,7 @@ void AGolfWalker::StopSprint() { GetCharacterMovement()->MaxWalkSpeed = 420; }
 void AGolfWalker::BeginPlay()
 {
     Super::BeginPlay();
+    SetupBroadcast();
     TeeLocation = GetActorLocation();
     TeeRotation = GetActorRotation();
     if (NineFolder(GetWorld()->GetMapName()) && !LoadNine())
@@ -83,6 +84,7 @@ void AGolfWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     StopFollowCamera(false);
     if(IsValid(FollowCamera))FollowCamera->Destroy();
+    ClearBroadcast();
     Super::EndPlay(EndPlayReason);
 }
 void AGolfWalker::ToggleFly()
@@ -364,6 +366,7 @@ void AGolfWalker::PressShot(){
         HitShot(Power,Error);
         return;
     }
+    ClearBroadcast();
     GetCharacterMovement()->StopMovementImmediately();
     bSnapStage=false;
     bCharging=true;
@@ -499,6 +502,7 @@ void AGolfWalker::Tick(float DeltaSeconds){
             Axis,FVector::CrossProduct(CupNormal,Axis),false);
     }
     if(bWasMoving&&!Ball->IsMoving()){
+        CommentOnRestingShot();
         ShotStoppedAt=GetWorld()->GetTimeSeconds();
         if(!Ball->IsOnGreen()||Ball->NeedsRelief())bPuttView=false;
     }
@@ -544,6 +548,7 @@ void AGolfWalker::ResetBall(){
         if(!bRoundReady||!bHasPriorLie||Round.phase!=golf::RoundPhase::Playing
             || !IsValid(Ball)||Ball->IsMoving())return;
         if(Ball->PlaceAt(PriorLie)){
+            ClearBroadcast();
             Round.penalty();
             bHasPriorLie=false;
             bWasMoving=false;
@@ -611,6 +616,7 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
     if(bShowLeaderboard){
         Power=-1.f;
         AddSeasonLeaderboard(Lines);
+        AddBroadcastCaption(Lines);
         return;
     }
     if(bHoleSelector){
@@ -705,4 +711,5 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         else if(bSeasonUnsaved)Lines.Add(TEXT("Not saved. Enter to retry."));
         Lines.Add(TEXT("L: season leaderboard"));
     }else Lines.Add(TEXT("H: select any hole"));
+    AddBroadcastCaption(Lines);
 }

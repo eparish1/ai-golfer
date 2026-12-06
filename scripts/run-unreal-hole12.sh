@@ -15,6 +15,20 @@ esac
 profile="${AIGOLFER_QUALITY_PROFILE:-standard}"
 case "$profile" in air|air-lite|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
 stats="${AIGOLFER_SHOW_FRAME_STATS:-0}"
+commentary=local
+commentary_voice=0
+commentary_args=()
+if [[ "$mode" == play ]]; then
+  for arg in "$@"; do
+    case "$arg" in
+      --commentary=off|--commentary=local|--commentary=ai) commentary="${arg#*=}";;
+      --commentary=*) echo "Unknown commentary mode: $arg" >&2; exit 2;;
+      --commentary-voice) commentary_voice=1;;
+      *) commentary_args+=("$arg");;
+    esac
+  done
+  set -- ${commentary_args[@]+"${commentary_args[@]}"}
+fi
 if [[ "$mode" == play ]]; then
   if [[ ! -f "$map_file" ]]; then
     echo "No generated map at $map. Run its setup first." >&2
@@ -64,7 +78,7 @@ if [[ "$mode" == generate ]]; then
   fi
 fi
 if [[ "${UNREAL_SKIP_BUILD:-0}" != 1 || "$mode" == build ]]; then
-  bash "$build" AIGolferEditor Mac Development "-Project=$project" -WaitMutex
+  env -u AIGOLFER_OPENAI_API_KEY bash "$build" AIGolferEditor Mac Development "-Project=$project" -WaitMutex
 fi
 if [[ "$mode" == build ]]; then exit 0; fi
 if [[ "$mode" == generate ]]; then
@@ -107,7 +121,18 @@ elif [[ "$mode" == play ]]; then
   fi
   if [[ "$stats" == 1 ]]; then cmds="${cmds:+$cmds,}stat fps,stat unit"; fi
   if [[ -n "$cmds" ]]; then set -- "-ExecCmds=$cmds" "$@"; fi
-  exec "$editor" "$project" "$map" -game -log -windowed "${resolution[@]}" "$@"
+  if [[ "$commentary" == off ]]; then set -- -NoGolfCommentary "$@"; fi
+  if [[ "$commentary_voice" == 1 ]]; then set -- -GolfCommentaryVoice "$@"; fi
+  command=("$editor" "$project" "$map" -game -log -windowed "${resolution[@]}" "$@")
+  if [[ "$commentary" == ai ]]; then
+    broker_python="$py"
+    if ! command -v "$broker_python" >/dev/null 2>&1; then broker_python=python3; fi
+    if command -v "$broker_python" >/dev/null 2>&1; then
+      exec "$broker_python" game-tools/golf_commentary.py --calls "${AIGOLFER_COMMENTARY_CALLS:-6}"         -- "${command[@]}" -GolfCommentaryAI
+    fi
+    echo "AI commentary requires Python 3; playing with local commentary." >&2
+  fi
+  exec env -u AIGOLFER_OPENAI_API_KEY -u AIGOLFER_COMMENTARY_PORT -u AIGOLFER_COMMENTARY_TOKEN "${command[@]}"
 else
   exec "$editor" "$project" -log "$@"
 fi

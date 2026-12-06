@@ -151,6 +151,7 @@ bool AGolfWalker::SetUpCurrentHole()
     Ball=NewBall;
     AddTickPrerequisiteActor(Ball);
     ClearBroadcast();
+    BroadcastFlow={};
     bSundayPin=bUseSunday;
     if(bSeasonMode){
         const auto& Event=golf::SeasonEvents[SeasonEvent];

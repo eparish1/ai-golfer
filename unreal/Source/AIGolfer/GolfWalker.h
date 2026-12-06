@@ -9,6 +9,7 @@
 #include "GolfShortGame.h"
 #include "GolfBall.h"
 #include "GolfSeason.h"
+#include <optional>
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
@@ -106,15 +107,20 @@ private:
     void SetupBroadcast();
     void ClearBroadcast();
     void CommentOnRestingShot();
+    void TickBroadcast();
+    void BroadcastStrike();
+    void PlayBroadcastResult(golf::BroadcastResult Result);
+    golf::BroadcastFlow BroadcastFlow;
+    std::optional<golf::BroadcastResult> BroadcastRemoteResult;
     void WelcomeBroadcast();
     void ShowBroadcast(FString Line,bool FromPlan=false,bool Generated=false);
-    bool PlayRecordedBroadcast();
+    bool PlayRecordedBroadcast(const FString& Text);
     bool PlayBroadcastPCM(const TArray<uint8>& PCM);
-    void FetchBroadcastVoice(const FString& VoiceId,uint64 Serial);
+    void FetchBroadcastVoice(const FString& VoiceId,uint64 Serial,FString Fallback);
     UPROPERTY(Transient)
     TObjectPtr<UAudioComponent> BroadcastAudio;
     FString BroadcastCaption, BroadcastURL, BroadcastToken;
-    double LastBroadcastAt=-1000., LastRemoteBroadcastAt=-1000., BroadcastUntil=0.;
+    double LastRemoteBroadcastAt=-1000., BroadcastUntil=0., BroadcastSpeechUntil=0.;
     uint64 BroadcastSerial=0;
     bool bBroadcastMuted=false, bBroadcastSpoken=false, bBroadcastWelcomed=false;
     bool bBroadcastPlanSelected=false, bBroadcastCaptionFromPlan=false;

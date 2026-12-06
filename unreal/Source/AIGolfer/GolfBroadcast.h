@@ -2,6 +2,7 @@
 // Highlight selection does not depend on Unreal or a service response.
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <string_view>
 
 namespace golf {
@@ -10,12 +11,12 @@ constexpr std::uint32_t recordingKey(std::string_view line) {
     for(unsigned char c:line)h=(h^c)*16777619u;
     return h;
 }
-enum class BroadcastBeat { Quiet, Fairway, Green, Water, Out, Sand, Tight, LongPutt, Ace, Eagle, Birdie, Par, Bogey, Double };
+enum class BroadcastBeat { Quiet, Fairway, Green, Water, Out, Sand, Tight, LongPutt, Ace, Eagle, Birdie, Par, Bogey, Double, PuttClose, PuttLeft, PuttOffGreen, Rough, Woodland, Path, Settled };
 struct BroadcastShot {
     bool holed=false, putt=false, water=false, out=false, sand=false, green=false;
     double startFeet=0., leftFeet=0., carryYards=0.;
     int strokes=0, par=0;
-    bool fairway=false;
+    bool fairway=false,rough=false,woodland=false,path=false;
 };
 inline BroadcastBeat classifyBeat(const BroadcastShot& s) {
     if(s.holed && s.strokes>0 && s.par>=3 && s.par<=5) {
@@ -30,10 +31,16 @@ inline BroadcastBeat classifyBeat(const BroadcastShot& s) {
     if(s.water)return BroadcastBeat::Water;
     if(s.out)return BroadcastBeat::Out;
     if(s.sand)return BroadcastBeat::Sand;
-    if(s.green && !s.putt && s.carryYards>=15. && s.leftFeet<=5.)return BroadcastBeat::Tight;
-    if(s.green && !s.putt)return BroadcastBeat::Green;
-    if(s.fairway && !s.putt && s.strokes==1 && s.carryYards>=75.)return BroadcastBeat::Fairway;
-    return BroadcastBeat::Quiet;
+    if(s.strokes<=0)return BroadcastBeat::Quiet;
+    if(s.putt && !s.green)return BroadcastBeat::PuttOffGreen;
+    if(s.putt)return s.leftFeet<=4. ? BroadcastBeat::PuttClose : BroadcastBeat::PuttLeft;
+    if(s.green && s.carryYards>=15. && s.leftFeet<=5.)return BroadcastBeat::Tight;
+    if(s.green)return BroadcastBeat::Green;
+    if(s.fairway)return BroadcastBeat::Fairway;
+    if(s.rough)return BroadcastBeat::Rough;
+    if(s.woodland)return BroadcastBeat::Woodland;
+    if(s.path)return BroadcastBeat::Path;
+    return BroadcastBeat::Settled;
 }
 inline const char* beatKey(BroadcastBeat b) {
     switch(b){
@@ -52,7 +59,78 @@ inline const char* beatKey(BroadcastBeat b) {
     }
 }
 inline bool isAICandidate(BroadcastBeat b) {
-    return b!=BroadcastBeat::Fairway && b!=BroadcastBeat::Green && b!=BroadcastBeat::Quiet && b!=BroadcastBeat::Sand &&
-           b!=BroadcastBeat::Par && b!=BroadcastBeat::Bogey;
+    switch (b) {
+        case BroadcastBeat::Water: case BroadcastBeat::Out: case BroadcastBeat::Tight:
+        case BroadcastBeat::LongPutt: case BroadcastBeat::Ace: case BroadcastBeat::Eagle:
+        case BroadcastBeat::Birdie: case BroadcastBeat::Double: return true;
+        default: return false;
+    }
 }
+
+enum class BroadcastRead {
+    None, TeeLong, TeeParThree, FairwayApproach, FarFairway, Sand, Recovery,
+    Chip, Pitch, PuttTap, PuttLag, PuttUphill, PuttDownhill, PuttMiddle
+};
+struct BroadcastAddress {
+    bool tee=false,putt=false,sand=false,fairway=false,chip=false,pitch=false;
+    double feet=0., riseInches=0.;
+    int par=0;
+};
+inline BroadcastRead classifyRead(const BroadcastAddress& a) {
+    if(a.putt) {
+        if(a.feet<=4.)return BroadcastRead::PuttTap;
+        if(a.feet>=23.)return BroadcastRead::PuttLag;
+        if(a.riseInches>=2.5)return BroadcastRead::PuttUphill;
+        if(a.riseInches<=-2.5)return BroadcastRead::PuttDownhill;
+        return BroadcastRead::PuttMiddle;
+    }
+    if(a.sand)return BroadcastRead::Sand;
+    if(a.chip)return BroadcastRead::Chip;
+    if(a.pitch)return BroadcastRead::Pitch;
+    if(a.tee)return a.par==3?BroadcastRead::TeeParThree:BroadcastRead::TeeLong;
+    if(a.fairway)return a.feet>720.?BroadcastRead::FarFairway:BroadcastRead::FairwayApproach;
+    return BroadcastRead::Recovery;
+}
+struct BroadcastResult {
+    BroadcastBeat beat;
+    int hole,stroke;
+};
+struct BroadcastFlow {
+    bool flying=false,read=false;
+    BroadcastRead candidate=BroadcastRead::None;
+    double candidateAt=0.;
+    std::deque<BroadcastResult> results;
+
+    void strike() {
+        flying=true;
+        read=false;
+        candidate=BroadcastRead::None;
+    }
+    void settle(BroadcastResult result) {
+        if(!flying)return;
+        flying=false;
+        candidate=BroadcastRead::None;
+        if(result.beat!=BroadcastBeat::Quiet)results.push_back(result);
+    }
+    bool popResult(bool channelReady, BroadcastResult& out) {
+        if(!channelReady || results.empty())return false;
+        out=results.front();
+        results.pop_front();
+        return true;
+    }
+    bool mayRead(BroadcastRead context, double now, bool channelReady) {
+        if(flying || read || context==BroadcastRead::None) {
+            candidate=BroadcastRead::None;
+            return false;
+        }
+        if(candidate!=context) {
+            candidate=context;
+            candidateAt=now;
+            return false;
+        }
+        if(!channelReady || !results.empty() || now-candidateAt<.8)return false;
+        read=true;
+        return true;
+    }
+};
 }

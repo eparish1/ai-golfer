@@ -18,12 +18,12 @@
 #include "Serialization/JsonSerializer.h"
 
 namespace {
-const TCHAR* LocalLine(golf::BroadcastBeat Beat,int Hole)
+const TCHAR* LocalLine(golf::BroadcastBeat Beat,int Hole,int Stroke)
 {
-    const bool Alt=Hole%2==0;
+    const bool Alt=(Hole+Stroke)%2==0;
     using BeatType=golf::BroadcastBeat;
     switch(Beat){
-    case BeatType::Fairway:return Alt?TEXT("It settles in the short grass."):TEXT("The drive finds the fairway.");
+    case BeatType::Fairway:return (Alt||Stroke>1)?TEXT("It settles in the short grass."):TEXT("The drive finds the fairway.");
     case BeatType::Green:return Alt?TEXT("Safely onto the green."):TEXT("On the putting surface.");
     case BeatType::Water:return Alt?TEXT("And the ball finds the water."):TEXT("That one finishes in the water.");
     case BeatType::Out:return TEXT("That has crossed out of bounds.");
@@ -36,6 +36,48 @@ const TCHAR* LocalLine(golf::BroadcastBeat Beat,int Hole)
     case BeatType::Par:return Alt?TEXT("And that is a par."):TEXT("Par goes on the card.");
     case BeatType::Bogey:return TEXT("That will go down as a bogey.");
     case BeatType::Double:return TEXT("A costly hole on the card.");
+    case BeatType::PuttClose:return Alt?TEXT("It stays out, but only a little left."):TEXT("Just a short one left now.");
+    case BeatType::PuttLeft:return Alt?TEXT("That stays out. There is another putt left."):TEXT("And that leaves more work on the green.");
+    case BeatType::PuttOffGreen:return TEXT("Not on the putting surface this time.");
+    case BeatType::Rough:return Alt?TEXT("It will be played from the rough."):TEXT("That settles in the longer grass.");
+    case BeatType::Woodland:return TEXT("That finishes among the trees.");
+    case BeatType::Path:return TEXT("The ball comes to rest on the path.");
+    case BeatType::Settled:return TEXT("The ball comes to rest there.");
+    default:return TEXT("");
+    }
+}
+
+const TCHAR* LocalRead(golf::BroadcastRead Read)
+{
+    using T=golf::BroadcastRead;
+    switch(Read){
+    case T::TeeLong:return TEXT("From the tee, position comes first.");
+    case T::TeeParThree:return TEXT("A par three. It all starts with the tee shot.");
+    case T::FairwayApproach:return TEXT("Now an approach from the short grass.");
+    case T::FarFairway:return TEXT("A fairway lie, with some distance still to cover.");
+    case T::Sand:return TEXT("From the bunker now. A different kind of shot.");
+    case T::Recovery:return TEXT("A little more to think about from this lie.");
+    case T::Chip:return TEXT("A chip coming up. A little carry, then some run.");
+    case T::Pitch:return TEXT("A pitch here. The landing spot will matter.");
+    case T::PuttTap:return TEXT("A short putt left. Still has to finish it.");
+    case T::PuttLag:return TEXT("A good way from the cup now. This is about pace.");
+    case T::PuttUphill:return TEXT("The cup is sitting above the ball here.");
+    case T::PuttDownhill:return TEXT("The cup sits below the ball. A lighter touch here.");
+    case T::PuttMiddle:return TEXT("Taking a moment to read this putt.");
+    default:return TEXT("");
+    }
+}
+
+// Used sparingly in place of a generic tee read. These describe the real
+// holes, not a leaderboard, pin coordinate or historical shot we didn't see.
+const TCHAR* CourseColor(int Hole)
+{
+    switch (Hole) {
+    case 6:return TEXT("From the high tee at Juniper, the green is down below.");
+    case 10:return TEXT("This used to be the opening hole. Today it starts the back nine.");
+    case 12:return TEXT("Golden Bell. Rae's Creek runs just in front of the green.");
+    case 13:return TEXT("Azalea. A par five with a creek waiting at the green.");
+    case 18:return TEXT("The last at Augusta. An uphill finish at Holly.");
     default:return TEXT("");
     }
 }
@@ -86,12 +128,14 @@ void AGolfWalker::WelcomeBroadcast()
 void AGolfWalker::ClearBroadcast()
 {
     ++BroadcastSerial;
+    BroadcastRemoteResult.reset();
     if(BroadcastPending){
         BroadcastPending->OnProcessRequestComplete().Unbind();
         BroadcastPending->CancelRequest();
         BroadcastPending.Reset();
     }
     BroadcastCaption.Reset();
+    BroadcastSpeechUntil=0.;
     if(IsValid(BroadcastAudio))BroadcastAudio->Stop();
     BroadcastAudio=nullptr;
 #if PLATFORM_MAC
@@ -103,9 +147,9 @@ void AGolfWalker::ClearBroadcast()
 #endif
 }
 
-bool AGolfWalker::PlayRecordedBroadcast()
+bool AGolfWalker::PlayRecordedBroadcast(const FString& Text)
 {
-    const uint32 Key=golf::recordingKey(TCHAR_TO_UTF8(*BroadcastCaption));
+    const uint32 Key=golf::recordingKey(TCHAR_TO_UTF8(*Text));
     const FString Path=FPaths::ProjectContentDir()/TEXT("GolfAnnouncer")/FString::Printf(TEXT("%08x.pcm"),Key);
     constexpr int32 MaxBytes=176000;
     const int64 Size=IFileManager::Get().FileSize(*Path);
@@ -129,7 +173,9 @@ bool AGolfWalker::PlayBroadcastPCM(const TArray<uint8>& PCM)
     BroadcastAudio=UGameplayStatics::SpawnSound2D(this,Wave,.68f);
     if(!IsValid(BroadcastAudio))return false;
     BroadcastAudio->StopDelayed(Wave->Duration+.15f);
-    BroadcastUntil=FPlatformTime::Seconds()+FMath::Max(5.f,Wave->Duration+.25f);
+    const double Now=FPlatformTime::Seconds();
+    BroadcastSpeechUntil=Now+Wave->Duration+.32;
+    BroadcastUntil=Now+FMath::Max(5.f,Wave->Duration+.25f);
     return true;
 }
 
@@ -138,9 +184,11 @@ void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated)
     if(!SafeLine(Line))return;
     BroadcastCaption=MoveTemp(Line);
     bBroadcastCaptionFromPlan=FromPlan;
-    BroadcastUntil=FPlatformTime::Seconds()+5.;
+    const double Now=FPlatformTime::Seconds();
+    BroadcastUntil=Now+5.;
+    BroadcastSpeechUntil=Now+1.65;
     if(!bBroadcastSpoken)return;
-    if(!Generated && PlayRecordedBroadcast())return;
+    if(!Generated && PlayRecordedBroadcast(BroadcastCaption))return;
 #if PLATFORM_MAC
     if(Generated && !BroadcastVoicePath.IsEmpty()){
         const FString Args=TEXT("speak \"")+BroadcastCaption+TEXT("\"");
@@ -150,10 +198,16 @@ void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated)
 #endif
 }
 
-void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial)
+void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial,FString Fallback)
 {
-    if(!bBroadcastSpoken || BroadcastURL.IsEmpty() || VoiceId.Len()!=32)return;
-    for(TCHAR C:VoiceId)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f')))return;
+    if(VoiceId.Len()!=32){
+        PlayRecordedBroadcast(Fallback);
+        return;
+    }
+    for(TCHAR C:VoiceId)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f'))){
+        PlayRecordedBroadcast(Fallback);
+        return;
+    }
     auto Request=FHttpModule::Get().CreateRequest();
     BroadcastPending=Request;
     Request->SetURL(BroadcastURL+TEXT("/voice/")+VoiceId);
@@ -162,17 +216,18 @@ void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial)
     Request->SetTimeout(3.2f);
     const TWeakObjectPtr<AGolfWalker> Weak(this);
     Request->OnProcessRequestComplete().BindLambda(
-        [Weak,Serial](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
+        [Weak,Serial,Fallback](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
             auto* Self=Weak.Get();
             if(!Self || Self->BroadcastSerial!=Serial)return;
             Self->BroadcastPending.Reset();
-            if(Success && Response.IsValid() && Response->GetResponseCode()==200 &&
-               FPlatformTime::Seconds()<Self->BroadcastUntil)
-                Self->PlayBroadcastPCM(Response->GetContent());
+            if(!Success || !Response.IsValid() || Response->GetResponseCode()!=200 ||
+               !Self->PlayBroadcastPCM(Response->GetContent()))
+                Self->PlayRecordedBroadcast(Fallback);
         });
     if(!Request->ProcessRequest() && BroadcastPending){
         Request->OnProcessRequestComplete().Unbind();
         BroadcastPending.Reset();
+        PlayRecordedBroadcast(Fallback);
     }
 }
 
@@ -193,10 +248,21 @@ void AGolfWalker::AddBroadcastCaption(TArray<FString>& Lines) const
     if(!Row.IsEmpty())Lines.Add(MoveTemp(Row));
 }
 
+void AGolfWalker::BroadcastStrike()
+{
+    if(bBroadcastMuted)return;
+    // A reply for the last shot should not arrive halfway through the next.
+    // Keep its factual, local call at the front of the result queue instead.
+    if(BroadcastPending && BroadcastRemoteResult){
+        BroadcastFlow.results.push_front(*BroadcastRemoteResult);
+        ClearBroadcast();
+    }
+    BroadcastFlow.strike();
+}
+
 void AGolfWalker::CommentOnRestingShot()
 {
     if(bBroadcastMuted||!bRoundReady||!IsValid(Ball))return;
-    const double Now=FPlatformTime::Seconds();
     double Carry=0.,Total=0.;
     Ball->GetDistances(Carry,Total);
     const auto Lie=Ball->LieSurface();
@@ -205,17 +271,61 @@ void AGolfWalker::CommentOnRestingShot()
         Lie==golf::Surface::Bunker,Lie==golf::Surface::Green,
         FVector::Dist2D(PriorLie,CupPoint)/30.48,
         FVector::Dist2D(Ball->GetActorLocation(),CupPoint)/30.48,Carry,
-        Round.strokes,Round.pars[Round.index],Lie==golf::Surface::Fairway};
-    const auto Beat=golf::classifyBeat(Shot);
-    if(Beat==golf::BroadcastBeat::Quiet || (!Shot.holed && Now-LastBroadcastAt<7.))return;
+        Round.strokes,Round.pars[Round.index],Lie==golf::Surface::Fairway,
+        Lie==golf::Surface::Rough,Lie==golf::Surface::Woodland,Lie==golf::Surface::Path};
+    BroadcastFlow.settle({golf::classifyBeat(Shot),Round.hole(),Round.strokes});
+}
+
+void AGolfWalker::TickBroadcast()
+{
+    if(bBroadcastMuted || !bRoundReady || !IsValid(Ball))return;
+    const double Now=FPlatformTime::Seconds();
+    bool ChannelReady=!BroadcastPending && !bCharging && Now>=BroadcastSpeechUntil;
+#if PLATFORM_MAC
+    ChannelReady=ChannelReady && (!BroadcastVoice.IsValid() || !FPlatformProcess::IsProcRunning(BroadcastVoice));
+#endif
+    golf::BroadcastResult Next{};
+    if(BroadcastFlow.popResult(ChannelReady,Next)){
+        PlayBroadcastResult(Next);
+        return;
+    }
+    using Read=golf::BroadcastRead;
+    Read Context=Read::None;
+    if(Round.phase==golf::RoundPhase::Playing && !bCharging && !bFlying && !bFollowing &&
+       !bHoleSelector && !bShowLeaderboard && !bShowScorecard && ReferenceView<0 && Controller &&
+       !Ball->IsMoving() && !Ball->IsHoled() && !Ball->NeedsRelief() && IsAtBall() &&
+       GetVelocity().SizeSquared2D()<=45.*45.){
+        const auto Style=ActiveShortStyle();
+        const auto Lie=Ball->LieSurface();
+        const FVector BallPoint=Ball->GetActorLocation();
+        Context=golf::classifyRead({
+            Round.strokes==0 && !bHasPriorLie,ClubIndex==PutterIndex,Lie==golf::Surface::Bunker,
+            Lie==golf::Surface::Fairway,Style==golf::ShortStyle::Chip,Style==golf::ShortStyle::Pitch,
+            FVector::Dist2D(BallPoint,CupPoint)/30.48,
+            // Compare the surface under the ball to the cup, not its center.
+            (CupPoint.Z-BallPoint.Z+100.*golf::Radius)/2.54,Round.pars[Round.index]});
+    }
+    if(BroadcastFlow.mayRead(Context,Now,ChannelReady)){
+        const TCHAR* Color=Round.strokes==0?CourseColor(Round.hole()):TEXT("");
+        ClearBroadcast();
+        ShowBroadcast(*Color?Color:LocalRead(Context));
+    }
+}
+
+void AGolfWalker::PlayBroadcastResult(golf::BroadcastResult Result)
+{
+    const double Now=FPlatformTime::Seconds();
     ClearBroadcast();
-    LastBroadcastAt=Now;
-    const FString Fallback=LocalLine(Beat,Round.hole());
-    if(BroadcastURL.IsEmpty() || !golf::isAICandidate(Beat) || Now-LastRemoteBroadcastAt<45.){
+    const FString Fallback=LocalLine(Result.beat,Result.hole,Result.stroke);
+    // Don't hold the queue for network generation when the player is already
+    // on another shot, or when a subsequent result is ready to play.
+    if(BroadcastURL.IsEmpty() || !golf::isAICandidate(Result.beat) || Now-LastRemoteBroadcastAt<45. ||
+       Round.strokes!=Result.stroke || !BroadcastFlow.results.empty()){
         ShowBroadcast(Fallback);
         return;
     }
     LastRemoteBroadcastAt=Now;
+    BroadcastRemoteResult=Result;
     auto Request=FHttpModule::Get().CreateRequest();
     BroadcastPending=Request;
     Request->SetURL(BroadcastURL+TEXT("/comment"));
@@ -224,7 +334,7 @@ void AGolfWalker::CommentOnRestingShot()
     Request->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+BroadcastToken);
     Request->SetTimeout(3.5f);
     Request->SetContentAsString(FString::Printf(TEXT("{\"hole\":%d,\"event\":\"%s\"}"),
-        Round.hole(),UTF8_TO_TCHAR(golf::beatKey(Beat))));
+        Result.hole,UTF8_TO_TCHAR(golf::beatKey(Result.beat))));
     const TWeakObjectPtr<AGolfWalker> Weak(this);
     const uint64 Serial=BroadcastSerial;
     Request->OnProcessRequestComplete().BindLambda(
@@ -238,10 +348,17 @@ void AGolfWalker::CommentOnRestingShot()
                Response->GetContent().Num()<=512 &&
                FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Payload) &&
                Payload.IsValid() && Payload->TryGetStringField(TEXT("line"),Line) && SafeLine(Line)){
+                // A valid generated caption appears immediately, whether or
+                // not optional live speech is installed or ready in time.
                 Self->ShowBroadcast(MoveTemp(Line),Self->bBroadcastPlanSelected,true);
+                if(!Self->bBroadcastSpoken)return;
+#if PLATFORM_MAC
+                if(Self->BroadcastVoice.IsValid())return;
+#endif
                 FString VoiceId;
                 if(Payload->TryGetStringField(TEXT("voice_id"),VoiceId))
-                    Self->FetchBroadcastVoice(VoiceId,Serial);
+                    Self->FetchBroadcastVoice(VoiceId,Serial,Fallback);
+                else Self->PlayRecordedBroadcast(Fallback);
             }else Self->ShowBroadcast(Fallback);
         });
     if(!Request->ProcessRequest() && BroadcastPending){

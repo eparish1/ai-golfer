@@ -31,6 +31,7 @@ def cue_file(line):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--check", action="store_true")
+    p.add_argument("--missing-only", action="store_true", help="Keep the already recorded lines.")
     p.add_argument("--model", type=Path)
     p.add_argument("--voices", type=Path)
     a = p.parse_args()
@@ -58,6 +59,8 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         wav = Path(d) / "source.wav"
         for line in all_lines:
+            if a.missing_only and (CLIPS / cue_file(line)).is_file():
+                continue
             pcm, fs = tts.create(line, voice=mix, speed=.93, lang="en-us")
             active = np.flatnonzero(abs(pcm) > .004)
             if len(active):

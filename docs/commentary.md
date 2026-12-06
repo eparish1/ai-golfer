@@ -1,7 +1,9 @@
 # On-course commentary
 
 - **Local** (default): bottom-center captions and an original, prerecorded
-  neural announcer from the first tee. All 23 calls play offline. Nothing is
+  neural announcer from the first tee. All 51 calls play offline. The
+  announcer reads the next shot when you pause at address, calls the result
+  once the ball stops, and sometimes sets the scene at the tee. Nothing is
   downloaded, inferred, or sent to an API during play. The audio is rendered
   with [Kokoro v1.0](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX)
   by blending its two stock US English male voices; no announcer was cloned.
@@ -10,9 +12,10 @@
 - **Spoken generated lines** (optional one-time setup): run
   `bash scripts/setup-golf-live-voice.sh` to install the compact local Kokoro
   runtime. When AI is enabled, the same voice now speaks the fresh lines once
-  the model has warmed up. The caption appears first and still works if
-  speech is not ready. Only the text generation uses ChatGPT; the voice
-  makes no network requests. To use the previous macOS voice instead, pass
+  the model has warmed up. Valid fresh captions appear immediately. For a
+  missed or slow voice response, the game keeps the fresh caption and speaks
+  the matching stock result instead. Only the text generation uses ChatGPT;
+  the voice makes no network requests. To use the previous macOS voice instead, pass
   `--commentary-system-voice`.
 - **AI** (optional): a local Python broker requests short rewrites for selected
   highlights. Ordinary outcomes are local. Start with an API project key
@@ -21,6 +24,23 @@
   strips the key before starting Unreal and binds to loopback with a random
   per-launch token. This is a local-development integration; a distributed
   game should use a service-side broker and never ship keys.
+
+## Pacing
+
+One pre-shot read is allowed after you settle near the ball; it does not
+repeat when you change clubs, switch cameras, or cancel your swing. Fairway,
+rough, bunker, hazards, and both good and missed putts receive result calls.
+The result queue takes priority over the next read, and clips do not play on
+top of one another. You can swing before a read or leave a hole without
+waiting: the announcer skips unstarted reads and doesn't trail you with old
+lines at the next tee.
+
+Selected tee reads reference enduring course features described by the
+Masters: [Juniper's elevated tee](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI088),
+[Camellia's original place in the routing](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI092),
+[Golden Bell and Rae's Creek](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI094),
+[Azalea's creek at the green](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI096),
+and [Holly's uphill finish](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI101).
 
 ## Speak fresh lines with the offline announcer
 
@@ -35,9 +55,10 @@ The model and voice pack are about 115 MiB, plus the Python dependencies.
 They download only during setup and are checked against pinned hashes.
 The game warms up one CPU voice model in the background only when a
 remote commentary source is active. The stock clips remain available
-during warm-up. Each generated line gets at most one audio fetch; slow or
-unavailable speech falls back to the caption, and earlier lines are
-discarded when you start another shot. `bash scripts/setup-golf-live-voice.sh
+during warm-up. Each generated line gets at most one audio fetch. A new
+stroke cancels a pending network call and substitutes the prerecorded result;
+it never waits for the announcer. Fresh text does not require the local
+Kokoro runtime. `bash scripts/setup-golf-live-voice.sh
 status` checks the local voice without launching Unreal.
 
 ## Try the optional macOS voice for live lines
@@ -108,9 +129,9 @@ with `store: false` and no tools. API-key mode has a 48-output-token cap and use
 [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) with
 reasoning off.
 
-Unavailable, malformed, slow, or over-budget responses fall back to local
-captions. Nothing retries. Responses completed after a new stroke or tee
-load are discarded to avoid calling the last shot during the next one.
+Unavailable, malformed, slow, or over-budget text responses fall back to
+the local caption and recording. Nothing retries. A new stroke switches a
+pending request to its local result; a tee change clears the old hole.
 Generated phrases may still be less accurate than local calls, so the score
 and result on the HUD remain authoritative.
 
@@ -126,10 +147,12 @@ python3 game-tools/render_announcer.py --check
 
 The broker tests exercise the loopback protocol with a fake API and confirm
 the game subprocess never receives the key. They make no billable calls.
-For a native smoke test, check the first-tee caption and a fairway drive
-with default settings. Then check a water shot, a long putt, and a birdie. Check the same with voice and with AI at
+For a native smoke test, stand by the tee until the upcoming-shot call, aim
+again without hearing a duplicate, then hit a fairway drive. Check a missed
+putt and a quick tap-in to make sure both result lines are heard in order.
+Then check a water shot, a long putt, and a birdie. Check the same with voice and with AI at
 `AIGOLFER_COMMENTARY_CALLS=1`. After the allowed call, the other highlights
-should still have local captions.
+should still have local calls.
 
 ## Rebuilding the offline voice bank
 

@@ -460,7 +460,6 @@ void AGolfWalker::PressShot(){
         HitShot(Power,Error);
         return;
     }
-    ClearBroadcast();
     GetCharacterMovement()->StopMovementImmediately();
     bSnapStage=false;
     bCharging=true;
@@ -508,6 +507,7 @@ void AGolfWalker::HitShot(float Power,double Error){
         ShotStoppedAt=-1.;
         bLastStrokeWasPutt=bPutt;
         Round.strike();
+        BroadcastStrike();
         PriorLie=Lie;
         bHasPriorLie=true;
         bWasMoving=true;
@@ -632,6 +632,7 @@ void AGolfWalker::Tick(float DeltaSeconds){
         PuttRange=golf::defaultPuttRange(FVector::Dist2D(CupPoint,Ball->GetActorLocation())/30.48);
     }
     bWasMoving=Ball->IsMoving();
+    TickBroadcast();
 }
 void AGolfWalker::NextClub(){
     if(bHoleSelector)return;
@@ -654,7 +655,7 @@ void AGolfWalker::ResetBall(){
         if(!bRoundReady||!bHasPriorLie||Round.phase!=golf::RoundPhase::Playing
             || !IsValid(Ball)||Ball->IsMoving())return;
         if(Ball->PlaceAt(PriorLie)){
-            ClearBroadcast();
+            BroadcastFlow.candidate=golf::BroadcastRead::None;
             Round.penalty();
             bHasPriorLie=false;
             bWasMoving=false;

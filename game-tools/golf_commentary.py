@@ -116,7 +116,7 @@ class Budget:
             self.in_flight=False
 
 
-def broker(key, token, budget, generate=complete):
+def broker(key, token, budget, generate=complete, voice=None):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -125,21 +125,41 @@ def broker(key, token, budget, generate=complete):
         def log_message(self,*args):
             pass
 
-        def reply(self,code,line=None):
-            data=json.dumps({"line":line}).encode()
+        def reply_bytes(self,code,data,content_type):
             self.send_response(code)
-            self.send_header("Content-Type","application/json")
+            self.send_header("Content-Type",content_type)
             self.send_header("Content-Length",str(len(data)))
             self.send_header("Connection","close")
             self.end_headers()
             try:
                 self.wfile.write(data)
             except OSError:
-                pass  # the game already displayed its local fallback
+                pass  # the game may have moved on to the next stroke
+
+        def reply(self,code,line=None,voice_id=None):
+            data={"line":line}
+            if voice_id:
+                data["voice_id"]=voice_id
+            self.reply_bytes(code,json.dumps(data).encode(),"application/json")
+
+        def authorized(self):
+            return hmac.compare_digest(self.headers.get("Authorization","").encode(),
+                                       ("Bearer "+token).encode())
+
+        def do_GET(self):
+            if not self.authorized():
+                self.reply(403)
+                return
+            ident=self.path.removeprefix("/voice/")
+            if (voice is None or not self.path.startswith("/voice/") or len(ident)!=32
+                    or any(c not in "0123456789abcdef" for c in ident)):
+                self.reply(404)
+                return
+            data=voice.take(ident)
+            self.reply_bytes(200 if data else 204,data or b"","application/octet-stream")
 
         def do_POST(self):
-            if self.path!="/comment" or not hmac.compare_digest(
-                    self.headers.get("Authorization","").encode(),("Bearer "+token).encode()):
+            if self.path!="/comment" or not self.authorized():
                 self.reply(403)
                 return
             try:
@@ -159,12 +179,12 @@ def broker(key, token, budget, generate=complete):
                 self.reply(200)
                 return
             try:
-                line=generate(key,hole,event)
+                line=clean_line(generate(key,hole,event))
             except (OSError,ValueError,TypeError):
                 line=None
             finally:
                 budget.done()
-            self.reply(200,line)
+            self.reply(200,line,voice.submit(line) if line and voice is not None else None)
 
     return ThreadingHTTPServer(("127.0.0.1",0),Handler)
 
@@ -215,7 +235,7 @@ class PlanCommentary:
         return clean_line(info.get("line"))
 
 
-def launch(command,calls,source="api"):
+def launch(command,calls,source="api",voice_assets=None):
     env=os.environ.copy()
     key=env.pop("AIGOLFER_OPENAI_API_KEY","").strip()
     env.pop("AIGOLFER_COMMENTARY_PORT",None)
@@ -238,7 +258,12 @@ def launch(command,calls,source="api"):
         generator=complete
     if key and calls:
         token=secrets.token_hex(24)
-        server=broker(key,token,Budget(calls),generator)
+        voice=None
+        if voice_assets is not None:
+            from golf_live_voice import LiveVoice, load_voice
+            voice=LiveVoice(lambda:load_voice(voice_assets))
+            print("Fresh commentary will use the local neural announcer when ready.",flush=True)
+        server=broker(key,token,Budget(calls),generator,voice)
         env.update(AIGOLFER_COMMENTARY_PORT=str(server.server_port),AIGOLFER_COMMENTARY_TOKEN=token,
                    AIGOLFER_COMMENTARY_SOURCE=source)
         thread=threading.Thread(target=server.serve_forever,daemon=True)
@@ -272,9 +297,10 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--source",choices=("api","chatgpt"),default="api")
     p.add_argument("--calls",type=int,choices=range(MAX_CALLS+1),default=DEFAULT_CALLS)
+    p.add_argument("--voice-assets",type=Path)
     p.add_argument("command",nargs=argparse.REMAINDER)
     a=p.parse_args()
     command=a.command[1:] if a.command[:1]==["--"] else a.command
     if not command:
         p.error("missing game command")
-    sys.exit(launch(command,a.calls,a.source))
+    sys.exit(launch(command,a.calls,a.source,a.voice_assets))

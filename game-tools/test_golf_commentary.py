@@ -9,6 +9,7 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
+from golf_live_voice import LiveVoice, MIN_BYTES
 from golf_commentary import Budget, MAX_OUTPUT, MIN_INTERVAL, broker, model_line, request_body, PlanCommentary, launch
 
 class CommentaryTest(unittest.TestCase):
@@ -82,6 +83,57 @@ class CommentaryTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
+
+    def test_fresh_text_arrives_before_local_audio_without_extra_plan_calls(self):
+        release=threading.Event()
+        calls=[]
+        pcm=b"\x00\x05"*MIN_BYTES
+        def synth(line):
+            self.assertEqual(line,"The putt takes one last turn.")
+            self.assertTrue(release.wait(2.))
+            return pcm
+        def generate(key,hole,event):
+            calls.append((hole,event))
+            return "The putt takes one last turn."
+        voice=LiveVoice(lambda:synth)
+        self.assertTrue(voice.loaded.wait(1.))
+        budget=Budget(1)
+        server=broker("unused","test-secret",budget,generate,voice)
+        worker=threading.Thread(target=server.serve_forever,daemon=True)
+        worker.start()
+        def url(path, data=None, token="test-secret"):
+            r=urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}",
+                  data=data,headers={"Authorization":"Bearer "+token})
+            return urllib.request.urlopen(r,timeout=4.)
+        try:
+            with url("/comment",b'{"hole":12,"event":"long_putt"}') as response:
+                text=json.load(response)
+            self.assertEqual(text["line"],"The putt takes one last turn.")
+            route="/voice/"+text["voice_id"]
+            with self.assertRaises(urllib.error.HTTPError) as deny:
+                url(route,token="wrong")
+            self.assertEqual(deny.exception.code,403)
+            release.set()
+            with url(route) as response:
+                self.assertEqual(response.status,200)
+                self.assertEqual(response.read(),pcm)
+            with url(route) as response:
+                self.assertEqual(response.status,204)
+            self.assertEqual(calls,[(12,"long_putt")])
+            self.assertEqual(budget.left,0)
+        finally:
+            release.set()
+            server.shutdown()
+            server.server_close()
+            worker.join()
+
+    def test_slow_or_invalid_speech_keeps_text(self):
+        voice=LiveVoice(lambda:lambda _line:b"too short")
+        self.assertTrue(voice.loaded.wait(1.))
+        key=voice.submit("Some valid text.")
+        self.assertIsNotNone(key)
+        self.assertIsNone(voice.take(key))
+        self.assertIsNone(voice.take(key))
 
     def test_plan_uses_only_small_models_and_stops_after_usage_limit(self):
         observed=[]

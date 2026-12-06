@@ -94,6 +94,8 @@ private:
     void WelcomeBroadcast();
     void ShowBroadcast(FString Line,bool FromPlan=false,bool Generated=false);
     bool PlayRecordedBroadcast();
+    bool PlayBroadcastPCM(const TArray<uint8>& PCM);
+    void FetchBroadcastVoice(const FString& VoiceId,uint64 Serial);
     UPROPERTY(Transient)
     TObjectPtr<UAudioComponent> BroadcastAudio;
     FString BroadcastCaption, BroadcastURL, BroadcastToken;

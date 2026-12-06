@@ -218,9 +218,11 @@ Prefer to use your ChatGPT plan without an API key? On your Mac, run
 `bash scripts/setup-chatgpt-commentary.sh login`. Launch with
 `-- --commentary=chatgpt --commentary-voice` instead of API-key mode.
 
-With either AI mode, leave off `--commentary-voice` if you want fresh
-lines as captions only. The prerecorded calls still speak. See
-[commentary setup and limits](docs/commentary.md). No map rebuild is needed.
+To speak fresh lines in the same voice, install the local speech model once
+with `bash scripts/setup-golf-live-voice.sh`, then launch with
+`-- --commentary=chatgpt`. Without that install, fresh lines use captions and
+the prerecorded calls still speak. See [commentary setup and limits](docs/commentary.md).
+No map rebuild is needed.
 
 ### Experimental V9 graphics pass
 

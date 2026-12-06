@@ -68,7 +68,7 @@ void AGolfWalker::SetupBroadcast()
        FCString::Atoi(*Port)<=65535 && Token.Len()==48){
         for(TCHAR C:Port)if(C<'0'||C>'9')return;
         for(TCHAR C:Token)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f')))return;
-        BroadcastURL=TEXT("http://127.0.0.1:")+Port+TEXT("/comment");
+        BroadcastURL=TEXT("http://127.0.0.1:")+Port;
         BroadcastToken=MoveTemp(Token);
         bBroadcastPlanSelected=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_COMMENTARY_SOURCE"))==TEXT("chatgpt");
     }
@@ -107,11 +107,19 @@ bool AGolfWalker::PlayRecordedBroadcast()
 {
     const uint32 Key=golf::recordingKey(TCHAR_TO_UTF8(*BroadcastCaption));
     const FString Path=FPaths::ProjectContentDir()/TEXT("GolfAnnouncer")/FString::Printf(TEXT("%08x.pcm"),Key);
-    constexpr int32 Rate=16000, MaxBytes=176000;
+    constexpr int32 MaxBytes=176000;
     const int64 Size=IFileManager::Get().FileSize(*Path);
     TArray<uint8> PCM;
     if(Size<8000 || Size>MaxBytes || Size%2!=0 ||
        !FFileHelper::LoadFileToArray(PCM,*Path) || PCM.Num()!=Size)return false;
+    return PlayBroadcastPCM(PCM);
+}
+
+bool AGolfWalker::PlayBroadcastPCM(const TArray<uint8>& PCM)
+{
+    constexpr int32 Rate=16000, MaxBytes=176000;
+    const int32 Size=PCM.Num();
+    if(!bBroadcastSpoken || Size<8000 || Size>MaxBytes || Size%2!=0)return false;
     auto* Wave=NewObject<USoundWaveProcedural>(this);
     Wave->SetSampleRate(Rate);
     Wave->NumChannels=1;
@@ -140,6 +148,32 @@ void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated)
             false,true,true,nullptr,0,nullptr,nullptr);
     }
 #endif
+}
+
+void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial)
+{
+    if(!bBroadcastSpoken || BroadcastURL.IsEmpty() || VoiceId.Len()!=32)return;
+    for(TCHAR C:VoiceId)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f')))return;
+    auto Request=FHttpModule::Get().CreateRequest();
+    BroadcastPending=Request;
+    Request->SetURL(BroadcastURL+TEXT("/voice/")+VoiceId);
+    Request->SetVerb(TEXT("GET"));
+    Request->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+BroadcastToken);
+    Request->SetTimeout(3.2f);
+    const TWeakObjectPtr<AGolfWalker> Weak(this);
+    Request->OnProcessRequestComplete().BindLambda(
+        [Weak,Serial](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
+            auto* Self=Weak.Get();
+            if(!Self || Self->BroadcastSerial!=Serial)return;
+            Self->BroadcastPending.Reset();
+            if(Success && Response.IsValid() && Response->GetResponseCode()==200 &&
+               FPlatformTime::Seconds()<Self->BroadcastUntil)
+                Self->PlayBroadcastPCM(Response->GetContent());
+        });
+    if(!Request->ProcessRequest() && BroadcastPending){
+        Request->OnProcessRequestComplete().Unbind();
+        BroadcastPending.Reset();
+    }
 }
 
 void AGolfWalker::AddBroadcastCaption(TArray<FString>& Lines) const
@@ -184,7 +218,7 @@ void AGolfWalker::CommentOnRestingShot()
     LastRemoteBroadcastAt=Now;
     auto Request=FHttpModule::Get().CreateRequest();
     BroadcastPending=Request;
-    Request->SetURL(BroadcastURL);
+    Request->SetURL(BroadcastURL+TEXT("/comment"));
     Request->SetVerb(TEXT("POST"));
     Request->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
     Request->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+BroadcastToken);
@@ -205,6 +239,9 @@ void AGolfWalker::CommentOnRestingShot()
                FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Payload) &&
                Payload.IsValid() && Payload->TryGetStringField(TEXT("line"),Line) && SafeLine(Line)){
                 Self->ShowBroadcast(MoveTemp(Line),Self->bBroadcastPlanSelected,true);
+                FString VoiceId;
+                if(Payload->TryGetStringField(TEXT("voice_id"),VoiceId))
+                    Self->FetchBroadcastVoice(VoiceId,Serial);
             }else Self->ShowBroadcast(Fallback);
         });
     if(!Request->ProcessRequest() && BroadcastPending){

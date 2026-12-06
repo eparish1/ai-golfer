@@ -17,6 +17,7 @@ case "$profile" in air|air-lite|standard) ;; *) echo "Unknown quality profile: $
 stats="${AIGOLFER_SHOW_FRAME_STATS:-0}"
 commentary=local
 commentary_voice=0
+commentary_system_voice=0
 commentary_captions_only=0
 commentary_args=()
 if [[ "$mode" == play ]]; then
@@ -25,6 +26,7 @@ if [[ "$mode" == play ]]; then
       --commentary=off|--commentary=local|--commentary=ai|--commentary=chatgpt) commentary="${arg#*=}";;
       --commentary=*) echo "Unknown commentary mode: $arg" >&2; exit 2;;
       --commentary-voice) commentary_voice=1;;
+      --commentary-system-voice) commentary_system_voice=1;;
       --commentary-captions-only) commentary_captions_only=1;;
       *) commentary_args+=("$arg");;
     esac
@@ -126,19 +128,17 @@ elif [[ "$mode" == play ]]; then
   if [[ "$commentary" == off ]]; then set -- -NoGolfCommentary "$@"; fi
   if [[ "$commentary_captions_only" == 1 ]]; then set -- -NoGolfCommentaryAudio "$@"; fi
   unset AIGOLFER_NARRATOR_PATH AIGOLFER_NARRATOR_VOICE
-  if [[ "$commentary_voice" == 1 && "$commentary" != off ]]; then
-    set -- -GolfCommentaryVoice "$@"
-    audio=1
-    for arg in "$@"; do
-      case "$arg" in -[Nn][Oo][Ss][Oo][Uu][Nn][Dd]) audio=0;; esac
-    done
-    if [[ "$audio" == 1 && "$commentary_captions_only" != 1 && "$commentary" != local ]]; then
-      if narrator="$(bash scripts/golf-voice.sh binary)" &&
-         voice="$("$narrator" select)" && [[ -n "$voice" ]]; then
-        export AIGOLFER_NARRATOR_PATH="$narrator" AIGOLFER_NARRATOR_VOICE="$voice"
-      else
-        echo "Live voice unavailable; generated lines will be captions. Prerecorded calls still play." >&2
-      fi
+  audio=1
+  for arg in "$@"; do
+    case "$arg" in -[Nn][Oo][Ss][Oo][Uu][Nn][Dd]|-NoGolfCommentaryAudio) audio=0;; esac
+  done
+  if [[ "$commentary_voice" == 1 && "$commentary" != off ]]; then set -- -GolfCommentaryVoice "$@"; fi
+  if [[ "$audio" == 1 && "$commentary_system_voice" == 1 && ( "$commentary" == ai || "$commentary" == chatgpt ) ]]; then
+    if narrator="$(bash scripts/golf-voice.sh binary)" &&
+       voice="$("$narrator" select)" && [[ -n "$voice" ]]; then
+      export AIGOLFER_NARRATOR_PATH="$narrator" AIGOLFER_NARRATOR_VOICE="$voice"
+    else
+      echo "macOS speech unavailable; fresh lines will be captions." >&2
     fi
   fi
   command=("$editor" "$project" "$map" -game -log -windowed "${resolution[@]}" "$@")
@@ -147,8 +147,18 @@ elif [[ "$mode" == play ]]; then
     if [[ "$commentary" == chatgpt ]]; then source=chatgpt; fi
     broker_python="$py"
     if ! command -v "$broker_python" >/dev/null 2>&1; then broker_python=python3; fi
+    voice_options=()
+    if [[ "$audio" == 1 && "$commentary_system_voice" == 0 && "${AIGOLFER_COMMENTARY_CALLS:-6}" != 0 ]]; then
+      cache="$root/unreal/Saved/GolfLiveVoice"
+      if [[ -x "$cache/venv/bin/python" && -s "$cache/kokoro-v1.0.int8.onnx" && -s "$cache/voices-v1.0.bin" ]]; then
+        broker_python="$cache/venv/bin/python"
+        voice_options=(--voice-assets "$cache")
+      else
+        echo "For spoken fresh lines: bash scripts/setup-golf-live-voice.sh (one-time local install)." >&2
+      fi
+    fi
     if command -v "$broker_python" >/dev/null 2>&1; then
-      exec "$broker_python" game-tools/golf_commentary.py --source "$source" --calls "${AIGOLFER_COMMENTARY_CALLS:-6}"         -- "${command[@]}" -GolfCommentaryAI
+      exec "$broker_python" game-tools/golf_commentary.py --source "$source" --calls "${AIGOLFER_COMMENTARY_CALLS:-6}" ${voice_options[@]+"${voice_options[@]}"} -- "${command[@]}" -GolfCommentaryAI
     fi
     echo "AI commentary requires Python 3; playing with local commentary." >&2
   fi

@@ -80,10 +80,10 @@ STUB
 voice="$(bash scripts/setup-front-nine.sh --play -- --commentary-voice)"
 check "$voice" -GolfCommentaryVoice
 if check "$voice" "Narrator path:"; then exit 1; fi
-silent="$(TEST_VOICE_AVAILABLE=0 bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-voice 2>&1)"
-check "$silent" "Prerecorded calls still play"
+silent="$(TEST_VOICE_AVAILABLE=0 bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-system-voice 2>&1)"
+check "$silent" "fresh lines will be captions"
 if check "$silent" "Narrator path:"; then exit 1; fi
-nosound="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-voice -nosound)"
+nosound="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-system-voice -nosound)"
 if check "$nosound" "Narrator path:"; then exit 1; fi
 captions="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-voice --commentary-captions-only)"
 check "$captions" -NoGolfCommentaryAudio
@@ -91,7 +91,7 @@ if check "$captions" "Narrator path:"; then exit 1; fi
 quiet="$(bash scripts/setup-front-nine.sh --play -- --commentary=off --commentary-voice)"
 check "$quiet" -NoGolfCommentary
 if check "$quiet" -GolfCommentaryVoice || check "$quiet" "Narrator path:"; then exit 1; fi
-api="$(AIGOLFER_OPENAI_API_KEY=mock-key bash scripts/setup-front-nine.sh --play -- --commentary=ai --commentary-voice)"
+api="$(AIGOLFER_OPENAI_API_KEY=mock-key bash scripts/setup-front-nine.sh --play -- --commentary=ai --commentary-voice --commentary-system-voice)"
 check "$api" 'at most 6 API calls'
 check "$api" -GolfCommentaryAI
 check "$api" -GolfCommentaryVoice
@@ -100,4 +100,17 @@ if bash scripts/setup-front-nine.sh --play -- --commentary=invalid; then exit 1;
 plan="$(AIGOLFER_COMMENTARY_CALLS=0 AIGOLFER_OPENAI_API_KEY=mock-key bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt)"
 check "$plan" 'ChatGPT plan commentary budget is zero'
 check "$plan" -GolfCommentaryAI
+mkdir -p unreal/Saved/GolfLiveVoice/venv/bin
+printf data > unreal/Saved/GolfLiveVoice/kokoro-v1.0.int8.onnx
+printf data > unreal/Saved/GolfLiveVoice/voices-v1.0.bin
+cat > unreal/Saved/GolfLiveVoice/venv/bin/python <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@"
+STUB
+chmod +x unreal/Saved/GolfLiveVoice/venv/bin/python
+neural="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt)"
+check "$neural" --voice-assets
+check "$neural" "chatgpt"
+neural_muted="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-captions-only)"
+if check "$neural_muted" --voice-assets; then exit 1; fi
 echo 'Back-nine launch profiles, diagnostics, and argument handling passed'

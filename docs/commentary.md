@@ -7,10 +7,13 @@
   by blending its two stock US English male voices; no announcer was cloned.
 - **Captions only**: add `-- --commentary-captions-only`. Use
   `-- --commentary=off` to turn off both captions and the voice.
-- **Spoken generated lines** (optional): with AI enabled, also pass
-  `--commentary-voice` to have your Mac speak the newly written lines using
-  an installed Premium or Enhanced male voice. Without it, new AI lines are
-  captioned while the prerecorded calls still play.
+- **Spoken generated lines** (optional one-time setup): run
+  `bash scripts/setup-golf-live-voice.sh` to install the compact local Kokoro
+  runtime. When AI is enabled, the same voice now speaks the fresh lines once
+  the model has warmed up. The caption appears first and still works if
+  speech is not ready. Only the text generation uses ChatGPT; the voice
+  makes no network requests. To use the previous macOS voice instead, pass
+  `--commentary-system-voice`.
 - **AI** (optional): a local Python broker requests short rewrites for selected
   highlights. Ordinary outcomes are local. Start with an API project key
   supplied via the environment as `AIGOLFER_OPENAI_API_KEY`; do not add a key
@@ -18,6 +21,24 @@
   strips the key before starting Unreal and binds to loopback with a random
   per-launch token. This is a local-development integration; a distributed
   game should use a service-side broker and never ship keys.
+
+## Speak fresh lines with the offline announcer
+
+```bash
+# One-time: checks and installs the model, voices, and isolated Python runtime
+bash scripts/setup-golf-live-voice.sh
+# Enable fresh lines; setup-chatgpt-commentary.sh login is still required once
+bash scripts/play-full-course.sh -- --commentary=chatgpt
+```
+
+The model and voice pack are about 115 MiB, plus the Python dependencies.
+They download only during setup and are checked against pinned hashes.
+The game warms up one CPU voice model in the background only when a
+remote commentary source is active. The stock clips remain available
+during warm-up. Each generated line gets at most one audio fetch; slow or
+unavailable speech falls back to the caption, and earlier lines are
+discarded when you start another shot. `bash scripts/setup-golf-live-voice.sh
+status` checks the local voice without launching Unreal.
 
 ## Try the optional macOS voice for live lines
 
@@ -32,7 +53,7 @@ English (US) voice. You do not have to select it as the system default.
 Run the demo again, then start a full course with AI commentary enabled:
 
 ```bash
-bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-voice
+bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-system-voice
 ```
 
 ## Sign in with ChatGPT instead of an API key
@@ -48,7 +69,7 @@ default offline/API-key launch path.
 bash scripts/setup-chatgpt-commentary.sh install
 bash scripts/setup-chatgpt-commentary.sh login
 # Later launches, for all 18 holes
-bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-voice
+bash scripts/play-full-course.sh -- --commentary=chatgpt
 ```
 
 The browser shows the requested permissions, including optional plan usage.

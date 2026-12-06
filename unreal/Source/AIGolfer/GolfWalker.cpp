@@ -244,15 +244,31 @@ bool AGolfWalker::PuttTargetCharge(double& Charge) const {
 }
 void AGolfWalker::DrawPuttingRead(){
     if(!bPuttView||!CanReadGreen()||!IsAtBall()||!Controller){
+        GreenReadAt=-1.;
         PuttPreview.Reset();NextPuttPreview=0.;return;
     }
     const FVector Lie=Ball->GetActorLocation();
-    const FVector Forward=FRotator(0,Controller->GetControlRotation().Yaw,0).Vector();
-    const FVector Right(-Forward.Y,Forward.X,0.);
-    // Local one-metre samples; arrows point downhill and scale with grade.
-    for(int I=0;I<6;++I)for(int J=-2;J<=2;++J){
-        FVector Point,Up;
-        if(!Ball->SampleGreen(Lie+Forward*(I*100.)+Right*(J*100.),Point,Up))continue;
+    const double Yaw=Controller->GetControlRotation().Yaw;
+    const double Now=GetWorld()->GetTimeSeconds();
+    // This reads static terrain. Reuse the local grid until the ball moves
+    // or aim changes perceptibly; a fast pan samples at most 12 times/sec.
+    if(GreenReadAt<0. || Lie!=GreenReadLie ||
+       (Now-GreenReadAt>=1./12. && FMath::Abs(FMath::FindDeltaAngleDegrees(GreenReadYaw,Yaw))>=2.)){
+        GreenReadAt=Now;
+        GreenReadLie=Lie;
+        GreenReadYaw=Yaw;
+        GreenReadSamples.Reset(30);
+        const FVector Forward=FRotator(0,Yaw,0).Vector();
+        const FVector Right(-Forward.Y,Forward.X,0.);
+        for(int I=0;I<6;++I)for(int J=-2;J<=2;++J){
+            FGreenReadSample Sample;
+            if(Ball->SampleGreen(Lie+Forward*(I*100.)+Right*(J*100.),Sample.Point,Sample.Up))
+                GreenReadSamples.Add(Sample);
+        }
+    }
+    for(const auto& Sample:GreenReadSamples){
+        const FVector& Point=Sample.Point;
+        const FVector& Up=Sample.Up;
         const double Grade=Up.Size2D()/Up.Z;
         const FVector Dir=FVector(Up.X,Up.Y,0.).GetSafeNormal();
         const FVector Tangent=FVector(Dir.X,Dir.Y,-FVector::DotProduct(Dir,Up)/Up.Z);
@@ -262,7 +278,6 @@ void AGolfWalker::DrawPuttingRead(){
         if(Grade>.002)DrawDebugDirectionalArrow(GetWorld(),A,A+Tangent*FMath::Clamp(Grade*650.,8.,35.),7.,Color,false,0.,0,1.2f);
     }
     if(bCharging){
-        const double Now=GetWorld()->GetTimeSeconds();
         if(Now>=NextPuttPreview){
             Ball->PreviewPutt(golf::puttSpeed(ShotPower(),PuttRange),Controller->GetControlRotation().Yaw,PuttPreview);
             NextPuttPreview=Now+.20;
@@ -471,12 +486,13 @@ void AGolfWalker::Tick(float DeltaSeconds){
     }
     if(!bRoundReady||!IsValid(Ball))return;
     DrawPuttingRead();
-    if(Round.phase==golf::RoundPhase::Playing && !Ball->IsHoled()){
-        FVector Point,Up;
-        if(Ball->SampleGreen(CupPoint,Point,Up)){
-            const FVector Axis=FVector::CrossProduct(Up,FVector::ForwardVector).GetSafeNormal();
-            DrawDebugCircle(GetWorld(),Point+Up*1.5,5.4,32,FColor::Black,false,0.,0,2.f,Axis,FVector::CrossProduct(Up,Axis),false);
-        }
+    // The cup's ground hit was already validated when this tee was loaded.
+    // The flag remains visible at distance; only draw the lip close to play.
+    if(Round.phase==golf::RoundPhase::Playing && !Ball->IsHoled()
+       && FVector::DistSquared(GetActorLocation(),CupPoint)<=2500.*2500.){
+        const FVector Axis=FVector::CrossProduct(CupNormal,FVector::ForwardVector).GetSafeNormal();
+        DrawDebugCircle(GetWorld(),CupPoint+CupNormal*1.5,5.4,32,FColor::Black,false,0.,0,2.f,
+            Axis,FVector::CrossProduct(CupNormal,Axis),false);
     }
     if(bWasMoving&&!Ball->IsMoving()){
         ShotStoppedAt=GetWorld()->GetTimeSeconds();

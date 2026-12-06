@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Test the actual launcher without needing Unreal, Xcode, or course assets.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+export UE_ROOT="$tmp/Engine folder"
+export UNREAL_SKIP_BUILD=1
+export PYTHON_BIN="$tmp/no-python"
+unset AIGOLFER_QUALITY_PROFILE AIGOLFER_SHOW_FRAME_STATS
+editor="$UE_ROOT/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+mkdir -p "$(dirname "$editor")" "$UE_ROOT/Engine/Build/BatchFiles/Mac" "$tmp/project/unreal/Content/Maps"
+cp -R scripts "$tmp/project/"
+touch "$tmp/project/unreal/Content/Maps/AugustaBackNineSmooth.umap"
+cat > "$editor" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@"
+STUB
+chmod +x "$editor"
+cat > "$UE_ROOT/Engine/Build/BatchFiles/Mac/Build.sh" <<'STUB'
+exit 42
+STUB
+cd "$tmp/project"
+launch() { bash scripts/setup-back-nine.sh --smooth "$@"; }
+check() { grep -Fq -- "$2" <<<"$1"; }
+
+air="$(launch --play -- -Hole=16)"
+check "$air" /Game/Maps/AugustaBackNineSmooth
+check "$air" -Hole=16
+check "$air" -ResX=1280
+check "$air" 'r.ScreenPercentage 75'
+check "$air" 't.MaxFPS 30'
+if check "$air" 'stat unit'; then echo 'Default play should hide stats' >&2; exit 1; fi
+
+lite="$(launch --play --profile air-lite --stats)"
+check "$lite" -ResX=960
+check "$lite" 'r.ScreenPercentage 70'
+check "$lite" 'sg.ShadowQuality 0'
+check "$lite" 'stat fps,stat unit'
+standard="$(launch --play --profile standard --stats)"
+check "$standard" -ResX=1600
+check "$standard" '-ExecCmds=stat fps,stat unit'
+if check "$standard" 'grass.Enable'; then echo 'Standard profile changed graphics' >&2; exit 1; fi
+custom="$(launch --play --profile standard -- '-ExecCmds=stat gpu')"
+check "$custom" '-ExecCmds=stat gpu'
+if launch --play -- '-EXECcmds=stat gpu'; then exit 1; fi
+if launch --stats; then exit 1; fi
+if launch --play --profile typo; then exit 1; fi
+if bash scripts/setup-back-nine.sh --play; then exit 1; fi
+echo 'Back-nine launch profiles, diagnostics, and argument handling passed'

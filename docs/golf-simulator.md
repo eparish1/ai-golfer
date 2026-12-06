@@ -231,3 +231,11 @@ not changed.
 Pull the back-nine branch and launch with the native build enabled.
 The putting changes work on an existing original or smooth map; no
 scenery update or terrain bake is needed.
+
+## Green-reading costs
+
+The low putting view caches its 30 slope samples while the lie and aim are
+steady. Slow aim changes refresh after two degrees; a fast pan refreshes at
+most 12 times per second. A different ball lie or tee invalidates the cache.
+The cup reuses its validated ground normal and its lip is drawn only nearby.
+Actual shots and the optional break preview still query the terrain as before.

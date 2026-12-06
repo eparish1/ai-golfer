@@ -86,21 +86,26 @@ bash scripts/setup-back-nine.sh --smooth --play
 
 ### MacBook Air runtime profile
 
-For an existing map, use:
+Play the existing smooth back-nine map with the lightweight Air settings:
 
 ```bash
-bash scripts/setup-back-nine.sh --smooth --play --profile air -- -Hole=12
+bash scripts/setup-back-nine.sh --smooth --play
 ```
 
-This disables landscape grass instances and Lumen diffuse GI/reflections, reduces
-shadow quality/distance and foliage LOD distance, and uses a 1280x720 window with
-75% internal render resolution, temporal AA and a 30 FPS cap. It preserves the
-V9 material textures and vector edge masks; there are no map or asset changes.
-FPS and CPU/GPU frame timings are shown by default (`stat fps`, `stat unit`).
-Use `--profile standard` (the default) to restore the original launch settings.
-Actual frame rate and visual quality depend on the hardware and have not yet
-been benchmarked. The Air profile may have darker shadows and simpler water
-reflections. For direct runner launches, set `AIGOLFER_QUALITY_PROFILE=air`.
+Omit `--smooth` if you built the original back-nine map. No rebake is needed.
+The default **Air** profile uses a 1280×720 window at 75% internal resolution,
+temporal AA, shorter shadows, reduced foliage LOD distance, and a 30 FPS cap.
+It turns off landscape grass instances and Lumen; it keeps the course routing,
+pins, turf textures, and ball physics. If it still stutters, add
+`--profile air-lite` for a 960×540 window at 70%, simpler effects, and no dynamic
+shadows. Use `--profile standard` to restore the original graphics settings.
+A 30 FPS cap is a target, not a measured frame rate on MacBook Air.
+
+Use `--stats` to show FPS and game/render/GPU frame timings. For a comparison,
+keep the hole and camera location the same (e.g. add `-- -Hole=12` to the end of
+the command) and compare after shaders finish compiling. At 30 FPS the frame
+budget is 33.3 ms. Set `UNREAL_SKIP_BUILD=1` for subsequent launches only after
+building these changes at least once.
 
 ### Experimental V9 graphics pass
 

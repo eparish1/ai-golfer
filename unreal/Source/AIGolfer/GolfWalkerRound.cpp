@@ -142,6 +142,8 @@ bool AGolfWalker::SetUpCurrentHole()
     Ball->SetWind(CourseWind);
     ShotStoppedAt=-1.;
     CupPoint=Best.ImpactPoint;
+    CupNormal=Best.ImpactNormal;
+    GreenReadAt=-1.;
     Ball->SetCup(CupPoint);
     TeeLocation=H.Tee;
     TeeRotation=Aim;

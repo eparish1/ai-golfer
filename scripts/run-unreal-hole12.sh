@@ -13,14 +13,21 @@ case "$mode" in
   *) echo "Usage: bash scripts/run-unreal-hole12.sh [editor|generate|play|build] [Unreal arguments...]" >&2; exit 2 ;;
 esac
 profile="${AIGOLFER_QUALITY_PROFILE:-standard}"
-case "$profile" in air|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
-if [[ "$mode" == play && "$profile" == air ]]; then
-  for arg in "$@"; do
-    case "$arg" in -ExecCmds=*|-execcmds=*|-ExecCmds|-execcmds)
-      echo "The air profile supplies -ExecCmds; use --profile standard for custom console commands." >&2
-      exit 2;;
-    esac
-  done
+case "$profile" in air|air-lite|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
+stats="${AIGOLFER_SHOW_FRAME_STATS:-0}"
+if [[ "$mode" == play ]]; then
+  if [[ ! -f "$map_file" ]]; then
+    echo "No generated map at $map. Run its setup first." >&2
+    exit 1
+  fi
+  if [[ "$profile" != standard || "$stats" == 1 ]]; then
+    for arg in "$@"; do
+      case "$arg" in -[Ee][Xx][Ee][Cc][Cc][Mm][Dd][Ss]=*|-[Ee][Xx][Ee][Cc][Cc][Mm][Dd][Ss])
+        echo "This launch supplies -ExecCmds; use --profile standard without --stats for custom console commands." >&2
+        exit 2;;
+      esac
+    done
+  fi
 fi
 engine="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.7}"
 editor="$engine/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
@@ -29,9 +36,11 @@ if [[ ! -x "$editor" || ! -f "$build" ]]; then
   echo "Unreal Engine not found at $engine. Set UE_ROOT to the installed UE_5.7 directory." >&2
   exit 1
 fi
-if ! xcodebuild -version >/dev/null 2>&1 || ! xcrun --find clang >/dev/null 2>&1; then
-  echo "Full Xcode must be installed and selected: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer" >&2
-  exit 1
+if [[ "${UNREAL_SKIP_BUILD:-0}" != 1 || "$mode" == build ]]; then
+  if ! xcodebuild -version >/dev/null 2>&1 || ! xcrun --find clang >/dev/null 2>&1; then
+    echo "Full Xcode must be installed and selected: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer" >&2
+    exit 1
+  fi
 fi
 if [[ "$mode" == generate ]]; then
   if [[ "$map" == /Game/Maps/AugustaBackNine* ]]; then
@@ -59,10 +68,6 @@ if [[ "$mode" == generate ]]; then
   # A new map is explicitly requested. The Python script refuses to overwrite it.
   exec "$editor" "$project" "-ExecutePythonScript=$root/unreal/Content/Python/generate_hole12_map.py" -log "$@"
 elif [[ "$mode" == play ]]; then
-  if [[ ! -f "$map_file" ]]; then
-    echo "No generated map at $map. Run its setup first." >&2
-    exit 1
-  fi
   surface_dir=hole12
   if [[ "$map" == /Game/Maps/Hole12_Lidar* ]]; then surface_dir=hole12-lidar; fi
   if [[ "$map" == /Game/Maps/AugustaBackNine ]]; then surface_dir=back-nine; fi
@@ -74,17 +79,31 @@ elif [[ "$mode" == play ]]; then
   else
     echo "Warning: local surface export missing; golf physics will use fairway defaults if no cache exists." >&2
   fi
-  if [[ "$profile" == air ]]; then
-    # Set scalability first, then explicit overrides. No changes to assets,
-    # the project's renderer defaults or the saved map.
-    cmds="sg.GlobalIlluminationQuality 0,sg.ReflectionQuality 0,sg.ShadowQuality 1,sg.PostProcessQuality 1,sg.EffectsQuality 1"
-    cmds="$cmds,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.SSR.Quality 1,r.Shadow.DistanceScale 0.6,r.Shadow.MaxResolution 1024"
-    cmds="$cmds,grass.Enable 0,grass.FlushCache,foliage.LODDistanceScale 0.65"
-    cmds="$cmds,r.ScreenPercentage 75,r.AntiAliasingMethod 2,t.MaxFPS 30,stat fps,stat unit"
-    echo "Air graphics: no landscape grass, no Lumen, reduced shadows/LOD, 75% screen percentage, 30 FPS cap."
-    exec "$editor" "$project" "$map" -game -log -windowed -ResX=1280 -ResY=720 "-ExecCmds=$cmds" "$@"
+  resolution=(-ResX=1600 -ResY=900)
+  cmds=""
+  if [[ "$profile" != standard ]]; then
+    # Apply scalability groups first, then session-only overrides.
+    resolution=(-ResX=1280 -ResY=720)
+    percent=75
+    shadow=1
+    effects=1
+    lod=0.65
+    if [[ "$profile" == air-lite ]]; then
+      resolution=(-ResX=960 -ResY=540)
+      percent=70
+      shadow=0
+      effects=0
+      lod=0.50
+    fi
+    cmds="sg.GlobalIlluminationQuality 0,sg.ReflectionQuality 0,sg.ShadowQuality $shadow,sg.PostProcessQuality 1,sg.EffectsQuality $effects"
+    cmds="$cmds,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.SSR.Quality $effects,r.Shadow.DistanceScale 0.6,r.Shadow.MaxResolution 1024"
+    cmds="$cmds,grass.Enable 0,grass.FlushCache,foliage.LODDistanceScale $lod"
+    cmds="$cmds,r.ScreenPercentage $percent,r.AntiAliasingMethod 2,t.MaxFPS 30"
+    echo "Graphics: $profile (no landscape grass or Lumen, $percent% render scale, 30 FPS cap)."
   fi
-  exec "$editor" "$project" "$map" -game -log -windowed -ResX=1600 -ResY=900 "$@"
+  if [[ "$stats" == 1 ]]; then cmds="${cmds:+$cmds,}stat fps,stat unit"; fi
+  if [[ -n "$cmds" ]]; then set -- "-ExecCmds=$cmds" "$@"; fi
+  exec "$editor" "$project" "$map" -game -log -windowed "${resolution[@]}" "$@"
 else
   exec "$editor" "$project" -log "$@"
 fi

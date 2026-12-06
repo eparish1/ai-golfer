@@ -69,6 +69,10 @@ private:
     void TogglePuttRange();
     bool CanReadGreen() const;
     void DrawPuttingRead();
+    struct FGreenReadSample { FVector Point, Up; };
+    TArray<FGreenReadSample> GreenReadSamples;
+    FVector GreenReadLie=FVector::ZeroVector;
+    double GreenReadYaw=0., GreenReadAt=-1.;
     TArray<FVector> PuttPreview;
     double NextPuttPreview=0.;
     bool bPuttView=false;
@@ -95,6 +99,7 @@ private:
     TArray<FHole> Holes;
     golf::Round Round;
     FVector CupPoint=FVector::ZeroVector, PriorLie=FVector::ZeroVector;
+    FVector CupNormal=FVector::UpVector;
     bool bSundayPin=false;
     bool bHasPriorLie=false, bRoundReady=false, bShowScorecard=false, bCharging=false;
     bool bWasMoving=false;

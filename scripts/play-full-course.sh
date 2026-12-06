@@ -11,6 +11,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
       echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--trees light|full] [--stats] [--no-build-missing] [-- play flags]"
+      echo "Defaults to ChatGPT commentary throughout the round; use -- --commentary=local to play offline."
       exit 0;;
     --back)
       [[ $# -ge 2 ]] || { echo "Missing --back value." >&2; exit 2; }
@@ -30,8 +31,12 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown full-round option: $1" >&2; exit 2;;
   esac
 done
+# Default only the full-course entry point. An explicit mode retains its
+# normal settings, including highlights-only if ChatGPT is explicitly selected.
+commentary_default=(--commentary=chatgpt --commentary-every-line)
 for option in "$@"; do
   case "$option" in
+    --commentary=*) commentary_default=();;
     -[Hh][Oo][Ll][Ee]=*|-[Ss][Ee][Aa][Ss][Oo][Nn]*|-[Gg][Oo][Ll][Ff][Bb][Aa][Cc][Kk]*|-[Gg][Oo][Ll][Ff][Ff][Uu][Ll][Ll]*)
       echo "Full rounds start at No. 1. Use the standalone maps for hole selection or season mode." >&2; exit 2;;
   esac
@@ -98,4 +103,4 @@ for dir in front-nine "$back_dir"; do
 done
 "$surface_python" course-tools/validate_full_round_inputs.py data/unreal/front-nine "data/unreal/$back_dir"
 echo "Augusta: 18 holes, starting on No. 1. The turn goes directly to No. 10."
-exec bash scripts/setup-front-nine.sh --play ${play[@]+"${play[@]}"} -- "${game_flags[@]}" "$@"
+exec bash scripts/setup-front-nine.sh --play ${play[@]+"${play[@]}"} -- "${game_flags[@]}" ${commentary_default[@]+"${commentary_default[@]}"} "$@"

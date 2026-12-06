@@ -157,8 +157,9 @@ Air graphics remain the default. The full-course launcher also keeps about
 60% of the trees in large, generated woodland groups by default. This works
 with already-built maps and leaves terrain and ornamental plantings alone.
 Use `--trees full` to restore the original density on both nines.
-To use ChatGPT commentary, add
-`-- --commentary=chatgpt` after the launcher options.
+Full-course play requests ChatGPT commentary for every line when you're
+signed in, with local commentary as a fallback. Add `-- --commentary=local`
+for offline play or `-- --commentary=chatgpt` for highlights only.
 Standalone nine-hole practice and the separate back-nine season are unchanged.
 The full-round card lasts for your game session; quitting the game ends it.
 
@@ -223,7 +224,8 @@ command to mute only the new shot sounds while leaving ambience enabled.
 ### On-course commentary
 
 The front and back nine have a prerecorded neural announcer and bottom-center
-captions from the first tee. They work offline and are enabled by default.
+captions from the first tee. They work offline, are the default for standalone
+practice, and back up ChatGPT in full-course play.
 Use `-- --commentary-captions-only` for captions without voice, or
 `-- --commentary=off` to mute both (shot and ambient audio still play).
 
@@ -244,10 +246,9 @@ To speak fresh lines in the same voice, install the local speech model once
 with `bash scripts/setup-golf-live-voice.sh`, then launch with
 `-- --commentary=chatgpt`. Without that install, fresh lines use captions and
 the prerecorded calls still speak. See [commentary setup and limits](docs/commentary.md).
-No map rebuild is needed. To request fresh ChatGPT writing for routine shots,
-upcoming shots, and color as well as highlights, use
-`bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-every-line`.
-Without the ChatGPT flag, the game remains offline.
+No map rebuild is needed. `bash scripts/play-full-course.sh` requests fresh
+ChatGPT writing for routine shots, upcoming shots, and color as well as
+highlights. Use `-- --commentary=local` to skip ChatGPT entirely.
 
 ### Experimental V9 graphics pass
 

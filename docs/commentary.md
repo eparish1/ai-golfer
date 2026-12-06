@@ -1,6 +1,6 @@
 # On-course commentary
 
-- **Local** (default): bottom-center captions and an original, prerecorded
+- **Local** (standalone practice default and full-course fallback): bottom-center captions and an original, prerecorded
   neural announcer from the first tee. All 51 calls play offline. The
   announcer reads the next shot when you pause at address, calls the result
   once the ball stops, and sometimes sets the scene at the tee. Nothing is
@@ -118,10 +118,11 @@ client-side limit, not a guarantee of how many tokens the service used.
 
 ## Fresh lines throughout the round
 
-After signing in, opt in to the more talkative online mode:
+After signing in, the normal full-course command uses the more talkative
+online mode:
 
 ```bash
-bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-every-line
+bash scripts/play-full-course.sh
 ```
 
 This requests fresh writing for first-tee and turn intros, reads, hole color,
@@ -134,8 +135,10 @@ or a response is slow, the game uses the appropriate local line instead.
 A generic throttle pauses upstream requests briefly, then tries an eligible later cue.
 An explicit plan-limit or permission error
 uses stock commentary for the rest of the session and logs the reason.
-There is no automatic switch to API billing. This option does not change the
-default offline launch or the existing budget of the highlights-only mode.
+There is no automatic switch to API billing. To play offline, add
+`-- --commentary=local`; to use the original highlights-only budget, add
+`-- --commentary=chatgpt` without `--commentary-every-line`. Standalone
+practice launchers still default to local commentary.
 
 ## Low-cost settings
 

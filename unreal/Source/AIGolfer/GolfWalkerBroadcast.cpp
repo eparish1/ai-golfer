@@ -1,6 +1,12 @@
 #include "GolfWalker.h"
 #include "GolfBall.h"
 #include "Dom/JsonObject.h"
+#include "Components/AudioComponent.h"
+#include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "HttpModule.h"
@@ -48,8 +54,9 @@ bool SafeLine(const FString& Line)
 void AGolfWalker::SetupBroadcast()
 {
     bBroadcastMuted=FParse::Param(FCommandLine::Get(),TEXT("NoGolfCommentary"));
-    bBroadcastSpoken=!FParse::Param(FCommandLine::Get(),TEXT("nosound")) &&
-                     FParse::Param(FCommandLine::Get(),TEXT("GolfCommentaryVoice"));
+    bBroadcastSpoken=!bBroadcastMuted && !IsRunningDedicatedServer() &&
+                     !FParse::Param(FCommandLine::Get(),TEXT("nosound")) &&
+                     !FParse::Param(FCommandLine::Get(),TEXT("NoGolfCommentaryAudio"));
 #if PLATFORM_MAC
     BroadcastVoicePath=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_NARRATOR_PATH"));
 #endif
@@ -85,6 +92,8 @@ void AGolfWalker::ClearBroadcast()
         BroadcastPending.Reset();
     }
     BroadcastCaption.Reset();
+    if(IsValid(BroadcastAudio))BroadcastAudio->Stop();
+    BroadcastAudio=nullptr;
 #if PLATFORM_MAC
     if(BroadcastVoice.IsValid()){
         if(FPlatformProcess::IsProcRunning(BroadcastVoice))FPlatformProcess::TerminateProc(BroadcastVoice);
@@ -94,14 +103,38 @@ void AGolfWalker::ClearBroadcast()
 #endif
 }
 
-void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan)
+bool AGolfWalker::PlayRecordedBroadcast()
+{
+    const uint32 Key=golf::recordingKey(TCHAR_TO_UTF8(*BroadcastCaption));
+    const FString Path=FPaths::ProjectContentDir()/TEXT("GolfAnnouncer")/FString::Printf(TEXT("%08x.pcm"),Key);
+    constexpr int32 Rate=16000, MaxBytes=176000;
+    const int64 Size=IFileManager::Get().FileSize(*Path);
+    TArray<uint8> PCM;
+    if(Size<8000 || Size>MaxBytes || Size%2!=0 ||
+       !FFileHelper::LoadFileToArray(PCM,*Path) || PCM.Num()!=Size)return false;
+    auto* Wave=NewObject<USoundWaveProcedural>(this);
+    Wave->SetSampleRate(Rate);
+    Wave->NumChannels=1;
+    Wave->Duration=float(Size)/(Rate*2);
+    Wave->bLooping=false;
+    Wave->QueueAudio(PCM.GetData(),PCM.Num());
+    BroadcastAudio=UGameplayStatics::SpawnSound2D(this,Wave,.68f);
+    if(!IsValid(BroadcastAudio))return false;
+    BroadcastAudio->StopDelayed(Wave->Duration+.15f);
+    BroadcastUntil=FPlatformTime::Seconds()+FMath::Max(5.f,Wave->Duration+.25f);
+    return true;
+}
+
+void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated)
 {
     if(!SafeLine(Line))return;
     BroadcastCaption=MoveTemp(Line);
     bBroadcastCaptionFromPlan=FromPlan;
     BroadcastUntil=FPlatformTime::Seconds()+5.;
+    if(!bBroadcastSpoken)return;
+    if(!Generated && PlayRecordedBroadcast())return;
 #if PLATFORM_MAC
-    if(bBroadcastSpoken && !BroadcastVoicePath.IsEmpty()){
+    if(Generated && !BroadcastVoicePath.IsEmpty()){
         const FString Args=TEXT("speak \"")+BroadcastCaption+TEXT("\"");
         BroadcastVoice=FPlatformProcess::CreateProc(*BroadcastVoicePath,*Args,
             false,true,true,nullptr,0,nullptr,nullptr);
@@ -171,7 +204,7 @@ void AGolfWalker::CommentOnRestingShot()
                Response->GetContent().Num()<=512 &&
                FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Payload) &&
                Payload.IsValid() && Payload->TryGetStringField(TEXT("line"),Line) && SafeLine(Line)){
-                Self->ShowBroadcast(MoveTemp(Line),Self->bBroadcastPlanSelected);
+                Self->ShowBroadcast(MoveTemp(Line),Self->bBroadcastPlanSelected,true);
             }else Self->ShowBroadcast(Fallback);
         });
     if(!Request->ProcessRequest() && BroadcastPending){

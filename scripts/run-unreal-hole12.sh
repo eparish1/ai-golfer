@@ -17,6 +17,7 @@ case "$profile" in air|air-lite|standard) ;; *) echo "Unknown quality profile: $
 stats="${AIGOLFER_SHOW_FRAME_STATS:-0}"
 commentary=local
 commentary_voice=0
+commentary_captions_only=0
 commentary_args=()
 if [[ "$mode" == play ]]; then
   for arg in "$@"; do
@@ -24,6 +25,7 @@ if [[ "$mode" == play ]]; then
       --commentary=off|--commentary=local|--commentary=ai|--commentary=chatgpt) commentary="${arg#*=}";;
       --commentary=*) echo "Unknown commentary mode: $arg" >&2; exit 2;;
       --commentary-voice) commentary_voice=1;;
+      --commentary-captions-only) commentary_captions_only=1;;
       *) commentary_args+=("$arg");;
     esac
   done
@@ -122,6 +124,7 @@ elif [[ "$mode" == play ]]; then
   if [[ "$stats" == 1 ]]; then cmds="${cmds:+$cmds,}stat fps,stat unit"; fi
   if [[ -n "$cmds" ]]; then set -- "-ExecCmds=$cmds" "$@"; fi
   if [[ "$commentary" == off ]]; then set -- -NoGolfCommentary "$@"; fi
+  if [[ "$commentary_captions_only" == 1 ]]; then set -- -NoGolfCommentaryAudio "$@"; fi
   unset AIGOLFER_NARRATOR_PATH AIGOLFER_NARRATOR_VOICE
   if [[ "$commentary_voice" == 1 && "$commentary" != off ]]; then
     set -- -GolfCommentaryVoice "$@"
@@ -129,12 +132,12 @@ elif [[ "$mode" == play ]]; then
     for arg in "$@"; do
       case "$arg" in -[Nn][Oo][Ss][Oo][Uu][Nn][Dd]) audio=0;; esac
     done
-    if [[ "$audio" == 1 ]]; then
+    if [[ "$audio" == 1 && "$commentary_captions_only" != 1 && "$commentary" != local ]]; then
       if narrator="$(bash scripts/golf-voice.sh binary)" &&
          voice="$("$narrator" select)" && [[ -n "$voice" ]]; then
         export AIGOLFER_NARRATOR_PATH="$narrator" AIGOLFER_NARRATOR_VOICE="$voice"
       else
-        echo "Golf announcer unavailable; continuing with commentary captions." >&2
+        echo "Live voice unavailable; generated lines will be captions. Prerecorded calls still play." >&2
       fi
     fi
   fi

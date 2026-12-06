@@ -59,6 +59,7 @@ front="$(bash scripts/setup-front-nine.sh --play -- -Hole=6)"
 check "$front" /Game/Maps/AugustaFrontNine
 check "$front" -Hole=6
 check "$front" -ResX=1280
+if check "$front" -GolfCommentaryAI || check "$front" -NoGolfCommentaryAudio; then exit 1; fi
 if bash scripts/setup-front-nine.sh --play -- -Season; then exit 1; fi
 if bash scripts/setup-front-nine.sh; then exit 1; fi
 # Pretend an enhanced voice is installed, then remove it. The play entry
@@ -78,13 +79,15 @@ printf '%s\n' "$TEST_NARRATOR_BIN"
 STUB
 voice="$(bash scripts/setup-front-nine.sh --play -- --commentary-voice)"
 check "$voice" -GolfCommentaryVoice
-check "$voice" "Narrator path: $fake"
-check "$voice" "Narrator voice: test.en-US.male.premium"
-silent="$(TEST_VOICE_AVAILABLE=0 bash scripts/setup-front-nine.sh --play -- --commentary-voice 2>&1)"
-check "$silent" "continuing with commentary captions"
+if check "$voice" "Narrator path:"; then exit 1; fi
+silent="$(TEST_VOICE_AVAILABLE=0 bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-voice 2>&1)"
+check "$silent" "Prerecorded calls still play"
 if check "$silent" "Narrator path:"; then exit 1; fi
-nosound="$(bash scripts/setup-front-nine.sh --play -- --commentary-voice -nosound)"
+nosound="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-voice -nosound)"
 if check "$nosound" "Narrator path:"; then exit 1; fi
+captions="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-voice --commentary-captions-only)"
+check "$captions" -NoGolfCommentaryAudio
+if check "$captions" "Narrator path:"; then exit 1; fi
 quiet="$(bash scripts/setup-front-nine.sh --play -- --commentary=off --commentary-voice)"
 check "$quiet" -NoGolfCommentary
 if check "$quiet" -GolfCommentaryVoice || check "$quiet" "Narrator path:"; then exit 1; fi

@@ -1,13 +1,16 @@
 # On-course commentary
 
-- **Local** (default): bottom-center captions from the first tee, with offline
-  calls on fairway drives, approaches onto the green, and highlights.
-- **Voice** (optional): speaks with an installed US English male voice in
-  Apple's Premium or Enhanced tier. Premium is preferred. This uses local
-  AVFoundation synthesis, not a clone of any broadcaster, and leaves the
-  system voice setting unchanged. Without a matching voice, the game keeps
-  captions and prints setup instructions rather than silently using the old
-  voice. `-nosound` suppresses speech.
+- **Local** (default): bottom-center captions and an original, prerecorded
+  neural announcer from the first tee. All 23 calls play offline. Nothing is
+  downloaded, inferred, or sent to an API during play. The audio is rendered
+  with [Kokoro v1.0](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX)
+  by blending its two stock US English male voices; no announcer was cloned.
+- **Captions only**: add `-- --commentary-captions-only`. Use
+  `-- --commentary=off` to turn off both captions and the voice.
+- **Spoken generated lines** (optional): with AI enabled, also pass
+  `--commentary-voice` to have your Mac speak the newly written lines using
+  an installed Premium or Enhanced male voice. Without it, new AI lines are
+  captioned while the prerecorded calls still play.
 - **AI** (optional): a local Python broker requests short rewrites for selected
   highlights. Ordinary outcomes are local. Start with an API project key
   supplied via the environment as `AIGOLFER_OPENAI_API_KEY`; do not add a key
@@ -16,7 +19,7 @@
   per-launch token. This is a local-development integration; a distributed
   game should use a service-side broker and never ship keys.
 
-## Try the announcer without launching Unreal
+## Try the optional macOS voice for live lines
 
 ```bash
 bash scripts/golf-voice.sh demo
@@ -26,10 +29,10 @@ If no compatible voice is installed, open **System Settings → Accessibility �
 Read & Speak** (called **Spoken Content** in older macOS releases), then
 **System Voice → Manage Voices**. Download an Enhanced or Premium male
 English (US) voice. You do not have to select it as the system default.
-Run the demo again, then start the full course:
+Run the demo again, then start a full course with AI commentary enabled:
 
 ```bash
-bash scripts/play-full-course.sh -- --commentary-voice
+bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-voice
 ```
 
 ## Sign in with ChatGPT instead of an API key
@@ -95,6 +98,7 @@ python3 -m unittest discover -s game-tools
 node --test game-tools/test_golf_chatgpt.mjs
 bash scripts/test-golf-physics.sh
 bash scripts/test-back-nine-launch.sh
+python3 game-tools/render_announcer.py --check
 ```
 
 The broker tests exercise the loopback protocol with a fake API and confirm
@@ -103,3 +107,13 @@ For a native smoke test, check the first-tee caption and a fairway drive
 with default settings. Then check a water shot, a long putt, and a birdie. Check the same with voice and with AI at
 `AIGOLFER_COMMENTARY_CALLS=1`. After the allowed call, the other highlights
 should still have local captions.
+
+## Rebuilding the offline voice bank
+
+The launcher does not require these tools. To change the spoken script,
+install `kokoro-onnx`, `soundfile`, and FFmpeg in a separate rendering
+environment. Obtain the Kokoro v1.0 model and voice pack from the
+[Kokoro ONNX v1.0 release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0).
+Run `python3 game-tools/render_announcer.py --model <kokoro-v1.0.onnx> --voices <voices-v1.0.bin>`.
+Verify the resulting assets with `--check`. The repo contains only the
+finished audio clips, not the model or voice weights.

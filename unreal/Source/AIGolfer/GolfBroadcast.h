@@ -1,8 +1,15 @@
 #pragma once
 // Highlight selection does not depend on Unreal or a service response.
 #include <cmath>
+#include <cstdint>
+#include <string_view>
 
 namespace golf {
+constexpr std::uint32_t recordingKey(std::string_view line) {
+    std::uint32_t h=2166136261u;
+    for(unsigned char c:line)h=(h^c)*16777619u;
+    return h;
+}
 enum class BroadcastBeat { Quiet, Fairway, Green, Water, Out, Sand, Tight, LongPutt, Ace, Eagle, Birdie, Par, Bogey, Double };
 struct BroadcastShot {
     bool holed=false, putt=false, water=false, out=false, sand=false, green=false;

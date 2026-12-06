@@ -10,6 +10,7 @@
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
+class UAudioComponent;
 class IHttpRequest;
 class AGolfBall;
 class AStaticMeshActor;
@@ -91,7 +92,10 @@ private:
     void ClearBroadcast();
     void CommentOnRestingShot();
     void WelcomeBroadcast();
-    void ShowBroadcast(FString Line,bool FromPlan=false);
+    void ShowBroadcast(FString Line,bool FromPlan=false,bool Generated=false);
+    bool PlayRecordedBroadcast();
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> BroadcastAudio;
     FString BroadcastCaption, BroadcastURL, BroadcastToken;
     double LastBroadcastAt=-1000., LastRemoteBroadcastAt=-1000., BroadcastUntil=0.;
     uint64 BroadcastSerial=0;

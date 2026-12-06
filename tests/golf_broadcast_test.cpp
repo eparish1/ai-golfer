@@ -5,6 +5,7 @@
 int main(){
     using namespace golf;
     using B=BroadcastBeat;
+    static_assert(recordingKey("hello")==0x4f9f2cabu);
     BroadcastShot s;
     assert(classifyBeat(s)==B::Quiet);
     s.sand=true;

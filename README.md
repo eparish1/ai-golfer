@@ -200,11 +200,10 @@ command to mute only the new shot sounds while leaving ambience enabled.
 
 ### On-course commentary
 
-The front and back nine have bottom-center captions, starting at the first
-tee. Look for calls on fairway drives, approaches onto the green, trouble,
-and hole-outs. Routine calls do not use AI. To hear the local announcer, add `-- --commentary-voice` (requires an
-installed Premium or Enhanced US English male macOS voice). To mute the commentary entirely, add
-`-- --commentary=off` (shot and ambient audio still play).
+The front and back nine have a prerecorded neural announcer and bottom-center
+captions from the first tee. They work offline and are enabled by default.
+Use `-- --commentary-captions-only` for captions without voice, or
+`-- --commentary=off` to mute both (shot and ambient audio still play).
 
 For optional **AI commentary**, provide a dedicated API key in
 `AIGOLFER_OPENAI_API_KEY` through your terminal or secret manager, then launch:
@@ -219,7 +218,9 @@ Prefer to use your ChatGPT plan without an API key? On your Mac, run
 `bash scripts/setup-chatgpt-commentary.sh login`. Launch with
 `-- --commentary=chatgpt --commentary-voice` instead of API-key mode.
 
-See [commentary setup and limits](docs/commentary.md). No map rebuild is needed.
+With either AI mode, leave off `--commentary-voice` if you want fresh
+lines as captions only. The prerecorded calls still speak. See
+[commentary setup and limits](docs/commentary.md). No map rebuild is needed.
 
 ### Experimental V9 graphics pass
 

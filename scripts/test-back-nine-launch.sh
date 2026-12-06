@@ -113,4 +113,9 @@ check "$neural" --voice-assets
 check "$neural" "chatgpt"
 neural_muted="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-captions-only)"
 if check "$neural_muted" --voice-assets; then exit 1; fi
+full="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-every-line)"
+check "$full" --density
+check "$full" all
+check "$full" 180
+! grep -Fxq -- --commentary-every-line <<<"$full"
 echo 'Back-nine launch profiles, diagnostics, and argument handling passed'

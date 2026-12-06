@@ -113,6 +113,7 @@ void AGolfWalker::SetupBroadcast()
         BroadcastURL=TEXT("http://127.0.0.1:")+Port;
         BroadcastToken=MoveTemp(Token);
         bBroadcastPlanSelected=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_COMMENTARY_SOURCE"))==TEXT("chatgpt");
+        bBroadcastAll=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_COMMENTARY_DENSITY"))==TEXT("all");
     }
 }
 
@@ -120,9 +121,10 @@ void AGolfWalker::WelcomeBroadcast()
 {
     if(bBroadcastMuted || bBroadcastWelcomed)return;
     bBroadcastWelcomed=true;
-    ShowBroadcast(bFullRound && Round.hole()==10
+    const bool Turn=bFullRound && Round.hole()==10;
+    PlayBroadcastCue(Turn?"turn":"welcome",Round.hole(),Turn
         ? TEXT("The front nine is in the books. On to the tenth.")
-        : TEXT("Welcome to Augusta. We are just about ready on the tee."));
+        : TEXT("Welcome to Augusta. We are just about ready on the tee."),bBroadcastAll);
 }
 
 void AGolfWalker::ClearBroadcast()
@@ -253,8 +255,8 @@ void AGolfWalker::BroadcastStrike()
     if(bBroadcastMuted)return;
     // A reply for the last shot should not arrive halfway through the next.
     // Keep its factual, local call at the front of the result queue instead.
-    if(BroadcastPending && BroadcastRemoteResult){
-        BroadcastFlow.results.push_front(*BroadcastRemoteResult);
+    if(BroadcastPending){
+        if(BroadcastRemoteResult)BroadcastFlow.results.push_front(*BroadcastRemoteResult);
         ClearBroadcast();
     }
     BroadcastFlow.strike();
@@ -299,7 +301,7 @@ void AGolfWalker::TickBroadcast()
         const auto Lie=Ball->LieSurface();
         const FVector BallPoint=Ball->GetActorLocation();
         Context=golf::classifyRead({
-            Round.strokes==0 && !bHasPriorLie,ClubIndex==PutterIndex,Lie==golf::Surface::Bunker,
+            Round.strokes==0 && !bHasPriorLie,IsPutterSelected(),Lie==golf::Surface::Bunker,
             Lie==golf::Surface::Fairway,Style==golf::ShortStyle::Chip,Style==golf::ShortStyle::Pitch,
             FVector::Dist2D(BallPoint,CupPoint)/30.48,
             // Compare the surface under the ball to the cup, not its center.
@@ -307,21 +309,29 @@ void AGolfWalker::TickBroadcast()
     }
     if(BroadcastFlow.mayRead(Context,Now,ChannelReady)){
         const TCHAR* Color=Round.strokes==0?CourseColor(Round.hole()):TEXT("");
-        ClearBroadcast();
-        ShowBroadcast(*Color?Color:LocalRead(Context));
+        PlayBroadcastCue(*Color?"color":golf::readKey(Context),Round.hole(),
+                         *Color?Color:LocalRead(Context),bBroadcastAll);
     }
 }
 
 void AGolfWalker::PlayBroadcastResult(golf::BroadcastResult Result)
 {
+    // Results from rapid consecutive swings remain local if the player is
+    // already onto a later shot. Never let a request hold up shot input.
+    const bool Eligible=(bBroadcastAll || golf::isAICandidate(Result.beat))
+        && Round.strokes==Result.stroke && BroadcastFlow.results.empty();
+    PlayBroadcastCue(golf::beatKey(Result.beat),Result.hole,
+                     LocalLine(Result.beat,Result.hole,Result.stroke),Eligible,Result);
+}
+
+void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,bool RemoteAllowed,
+                                  std::optional<golf::BroadcastResult> Result)
+{
     const double Now=FPlatformTime::Seconds();
     ClearBroadcast();
-    const FString Fallback=LocalLine(Result.beat,Result.hole,Result.stroke);
-    // Don't hold the queue for network generation when the player is already
-    // on another shot, or when a subsequent result is ready to play.
-    if(BroadcastURL.IsEmpty() || !golf::isAICandidate(Result.beat) || Now-LastRemoteBroadcastAt<45. ||
-       Round.strokes!=Result.stroke || !BroadcastFlow.results.empty()){
-        ShowBroadcast(Fallback);
+    const double Cooldown=bBroadcastAll?1.5:45.;
+    if(!RemoteAllowed || !Event || !*Event || BroadcastURL.IsEmpty() || Now-LastRemoteBroadcastAt<Cooldown){
+        ShowBroadcast(MoveTemp(Fallback));
         return;
     }
     LastRemoteBroadcastAt=Now;
@@ -332,9 +342,9 @@ void AGolfWalker::PlayBroadcastResult(golf::BroadcastResult Result)
     Request->SetVerb(TEXT("POST"));
     Request->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
     Request->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+BroadcastToken);
-    Request->SetTimeout(3.5f);
+    Request->SetTimeout(5.f);
     Request->SetContentAsString(FString::Printf(TEXT("{\"hole\":%d,\"event\":\"%s\"}"),
-        Result.hole,UTF8_TO_TCHAR(golf::beatKey(Result.beat))));
+        Hole,UTF8_TO_TCHAR(Event)));
     const TWeakObjectPtr<AGolfWalker> Weak(this);
     const uint64 Serial=BroadcastSerial;
     Request->OnProcessRequestComplete().BindLambda(

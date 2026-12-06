@@ -16,6 +16,7 @@ profile="${AIGOLFER_QUALITY_PROFILE:-standard}"
 case "$profile" in air|air-lite|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
 stats="${AIGOLFER_SHOW_FRAME_STATS:-0}"
 commentary=local
+commentary_density=highlights
 commentary_voice=0
 commentary_system_voice=0
 commentary_captions_only=0
@@ -25,6 +26,7 @@ if [[ "$mode" == play ]]; then
     case "$arg" in
       --commentary=off|--commentary=local|--commentary=ai|--commentary=chatgpt) commentary="${arg#*=}";;
       --commentary=*) echo "Unknown commentary mode: $arg" >&2; exit 2;;
+      --commentary-every-line) commentary_density=all;;
       --commentary-voice) commentary_voice=1;;
       --commentary-system-voice) commentary_system_voice=1;;
       --commentary-captions-only) commentary_captions_only=1;;
@@ -144,11 +146,14 @@ elif [[ "$mode" == play ]]; then
   command=("$editor" "$project" "$map" -game -log -windowed "${resolution[@]}" "$@")
   if [[ "$commentary" == ai || "$commentary" == chatgpt ]]; then
     source=api
+    default_calls=6
+    if [[ "$commentary_density" == all ]]; then default_calls=180; fi
+    calls="${AIGOLFER_COMMENTARY_CALLS:-$default_calls}"
     if [[ "$commentary" == chatgpt ]]; then source=chatgpt; fi
     broker_python="$py"
     if ! command -v "$broker_python" >/dev/null 2>&1; then broker_python=python3; fi
     voice_options=()
-    if [[ "$audio" == 1 && "$commentary_system_voice" == 0 && "${AIGOLFER_COMMENTARY_CALLS:-6}" != 0 ]]; then
+    if [[ "$audio" == 1 && "$commentary_system_voice" == 0 && "$calls" != 0 ]]; then
       cache="$root/unreal/Saved/GolfLiveVoice"
       if [[ -x "$cache/venv/bin/python" && -s "$cache/kokoro-v1.0.int8.onnx" && -s "$cache/voices-v1.0.bin" ]]; then
         broker_python="$cache/venv/bin/python"
@@ -158,11 +163,11 @@ elif [[ "$mode" == play ]]; then
       fi
     fi
     if command -v "$broker_python" >/dev/null 2>&1; then
-      exec "$broker_python" game-tools/golf_commentary.py --source "$source" --calls "${AIGOLFER_COMMENTARY_CALLS:-6}" ${voice_options[@]+"${voice_options[@]}"} -- "${command[@]}" -GolfCommentaryAI
+      exec "$broker_python" game-tools/golf_commentary.py --source "$source" --calls "$calls" --density "$commentary_density" ${voice_options[@]+"${voice_options[@]}"} -- "${command[@]}" -GolfCommentaryAI
     fi
     echo "AI commentary requires Python 3; playing with local commentary." >&2
   fi
-  exec env -u AIGOLFER_OPENAI_API_KEY -u AIGOLFER_COMMENTARY_PORT -u AIGOLFER_COMMENTARY_TOKEN -u AIGOLFER_COMMENTARY_SOURCE "${command[@]}"
+  exec env -u AIGOLFER_OPENAI_API_KEY -u AIGOLFER_COMMENTARY_PORT -u AIGOLFER_COMMENTARY_TOKEN -u AIGOLFER_COMMENTARY_SOURCE -u AIGOLFER_COMMENTARY_DENSITY "${command[@]}"
 else
   exec "$editor" "$project" -log "$@"
 fi

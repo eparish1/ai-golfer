@@ -110,6 +110,8 @@ private:
     void TickBroadcast();
     void BroadcastStrike();
     void PlayBroadcastResult(golf::BroadcastResult Result);
+    void PlayBroadcastCue(const char* Event,int Hole,FString Fallback,bool RemoteAllowed,
+                          std::optional<golf::BroadcastResult> Result=std::nullopt);
     golf::BroadcastFlow BroadcastFlow;
     std::optional<golf::BroadcastResult> BroadcastRemoteResult;
     void WelcomeBroadcast();
@@ -123,7 +125,7 @@ private:
     double LastRemoteBroadcastAt=-1000., BroadcastUntil=0., BroadcastSpeechUntil=0.;
     uint64 BroadcastSerial=0;
     bool bBroadcastMuted=false, bBroadcastSpoken=false, bBroadcastWelcomed=false;
-    bool bBroadcastPlanSelected=false, bBroadcastCaptionFromPlan=false;
+    bool bBroadcastPlanSelected=false, bBroadcastCaptionFromPlan=false, bBroadcastAll=false;
     TSharedPtr<IHttpRequest,ESPMode::ThreadSafe> BroadcastPending;
 #if PLATFORM_MAC
     FProcHandle BroadcastVoice;
@@ -158,6 +160,7 @@ private:
     bool SetUpCurrentHole();
     float ShotPower() const;
     bool IsAtBall() const;
+    bool IsPutterSelected() const;
     FVector CourseWind=FVector(2.8,-1.5,0);
     double ShotStoppedAt=-1.;
     struct FHole {

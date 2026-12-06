@@ -111,15 +111,36 @@ a plan limit is reached, it uses local commentary. It never silently
 switches to metered API-key billing, even if a key is set in your shell.
 
 The [account preview API](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
-requires streaming and does not accept `max_output_tokens`. The game retains
-the six-attempt default and 45-second cooldown, asks for one short sentence,
+requires streaming and does not accept `max_output_tokens`. The highlights-only mode retains
+the six-attempt default and 45-second cooldown. The game asks for one short sentence,
 rejects overlong lines, and cancels the stream when possible. That is a
 client-side limit, not a guarantee of how many tokens the service used.
 
+## Fresh lines throughout the round
+
+After signing in, opt in to the more talkative online mode:
+
+```bash
+bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-every-line
+```
+
+This requests fresh writing for first-tee and turn intros, reads, hole color,
+and ordinary shot results as well as highlights. It keeps each request
+stateless and sends only the hole and a predefined event category. The
+broker allows one request at a time with a short 1.5-second pacing guard.
+The default budget is 180 attempts for the round (set
+`AIGOLFER_COMMENTARY_CALLS` to 0–220 to override). When the player moves on
+or a response is slow, the game uses the appropriate local line instead.
+A generic throttle pauses upstream requests briefly, then tries an eligible later cue.
+An explicit plan-limit or permission error
+uses stock commentary for the rest of the session and logs the reason.
+There is no automatic switch to API billing. This option does not change the
+default offline launch or the existing budget of the highlights-only mode.
+
 ## Low-cost settings
 
-`AIGOLFER_COMMENTARY_CALLS` defaults to **6** per launch and accepts **0–12**.
-There is a hard 45-second gap between attempts and at most one request in
+In highlights-only mode, `AIGOLFER_COMMENTARY_CALLS` defaults to **6** per
+launch and accepts **0–12**. There is a 45-second gap between attempts in that mode and at most one request in
 flight. Every upstream attempt counts, even if it fails. Nothing is sent
 during normal offline play. The game sends only the hole number and event
 type (for example, No. 12 and water): no player names, scorecard, microphone,

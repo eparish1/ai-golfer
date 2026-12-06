@@ -396,6 +396,8 @@ bool AGolfWalker::PuttAimGuide(FVector& From,FVector& To) const {
     To=From+Aim-FVector(0,0,FVector::DotProduct(Aim,Normal)/Normal.Z);
     return true;
 }
+bool AGolfWalker::IsPutterSelected() const { return ClubIndex==PutterIndex; }
+
 bool AGolfWalker::IsAtBall() const {
     return IsValid(Ball) && FVector::DistSquared2D(GetActorLocation(),Ball->GetActorLocation())<=450.*450.
         && FMath::Abs(GetActorLocation().Z-Ball->GetActorLocation().Z)<280.;

@@ -7,6 +7,11 @@ int main(){
     using B=BroadcastBeat;
     using R=BroadcastRead;
     static_assert(recordingKey("hello")==0x4f9f2cabu);
+    assert(std::string_view(readKey(BroadcastRead::Chip))=="read_chip");
+    assert(std::string_view(beatKey(BroadcastBeat::PuttLeft))=="putt_left");
+    assert(std::string_view(beatKey(BroadcastBeat::Fairway))=="fairway");
+    assert(!isAICandidate(BroadcastBeat::Fairway));  // still local in Highlights
+
     BroadcastShot s;
     assert(classifyBeat(s)==B::Quiet);
     s.sand=true; s.strokes=2; s.par=4;

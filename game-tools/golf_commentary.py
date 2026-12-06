@@ -17,6 +17,9 @@ MAX_OUTPUT=48
 MAX_CALLS=12
 DEFAULT_CALLS=6
 MIN_INTERVAL=45.
+MAX_FULL_CALLS=220
+DEFAULT_FULL_CALLS=180
+FULL_INTERVAL=1.5
 API="https://api.openai.com/v1/responses"
 INSTRUCTIONS=("Write one short golf play-by-play sentence (at most 15 words). "
               "Use only the given result. Aim for the calm, unhurried delivery of an original Sunday golf broadcast, without imitating any real person. "
@@ -39,10 +42,48 @@ FACTS={
 # Ordinary scores and sand are always local; don't burn calls on routine play.
 UPSTREAM=frozenset(("water","out","tight","long_putt","ace","eagle","birdie","double"))
 
+FACTS.update({
+    "fairway":"The ball finished on the fairway.",
+    "green":"The ball finished on the green.",
+    "putt_close":"The putt stayed out and finished within four feet.",
+    "putt_left":"The putt stayed out and left more than four feet.",
+    "putt_off_green":"The putt finished off the green.",
+    "rough":"The ball finished in the rough.",
+    "woodland":"The ball finished among the trees.",
+    "path":"The ball finished on the path.",
+    "settled":"The ball came to rest. No particular lie was identified.",
+    "read_tee":"A tee shot on a par four or par five is coming up.",
+    "read_par_three":"A par three tee shot is coming up.",
+    "read_approach":"An approach from the fairway is coming up.",
+    "read_far_fairway":"The ball is on the fairway with a long way to the green.",
+    "read_sand":"The next shot is from a bunker.",
+    "read_recovery":"The ball is not on the fairway or green. The next shot is coming up.",
+    "read_chip":"The next shot is a chip.",
+    "read_pitch":"The next shot is a pitch.",
+    "read_tap":"A putt of four feet or less is coming up.",
+    "read_lag":"A long putt is coming up.",
+    "read_uphill":"The cup is above the ball. An uphill putt is coming up.",
+    "read_downhill":"The cup is below the ball. A downhill putt is coming up.",
+    "read_putt":"A putt is coming up.",
+    "welcome":"Welcome the audience to the tee at Augusta, before play starts.",
+    "turn":"The front nine is complete. Welcome the audience to the tenth tee at Augusta.",
+})
+COLOR={
+    6:"Juniper is a par three played from an elevated tee to the green below.",
+    10:"Camellia used to be the opening hole. Today it starts the back nine.",
+    12:"Golden Bell has Rae's Creek in front of the green.",
+    13:"Azalea is a par five with a creek by the green.",
+    18:"Holly is Augusta's uphill finishing hole.",
+}
+
+def cue_input(hole,event):
+    fact=COLOR[hole] if event=="color" else FACTS[event]
+    return f"Hole {hole}. {fact}"
+
 
 def request_body(hole,event):
     return dict(model=MODEL,instructions=INSTRUCTIONS,
-                input=f"Hole {hole}. {FACTS[event]}",max_output_tokens=MAX_OUTPUT,
+                input=cue_input(hole,event),max_output_tokens=MAX_OUTPUT,
                 reasoning={"effort":"none"},store=False)
 
 
@@ -92,19 +133,20 @@ def complete(key,hole,event):
 
 
 class Budget:
-    def __init__(self,max_calls,now=time.monotonic):
-        if type(max_calls) is not int or not 0<=max_calls<=MAX_CALLS:
+    def __init__(self,max_calls,now=time.monotonic,*,full=False):
+        if type(max_calls) is not int or not 0<=max_calls<=(MAX_FULL_CALLS if full else MAX_CALLS):
             raise ValueError("Invalid commentary budget")
         self.left=max_calls
         self.now=now
         self.last=float("-inf")
+        self.interval=FULL_INTERVAL if full else MIN_INTERVAL
         self.in_flight=False
         self.lock=threading.Lock()
 
     def reserve(self):
         with self.lock:
             now=self.now()
-            if not self.left or self.in_flight or now-self.last<MIN_INTERVAL:
+            if not self.left or self.in_flight or now-self.last<self.interval:
                 return False
             self.left-=1  # failures and timeouts still count
             self.last=now
@@ -116,7 +158,7 @@ class Budget:
             self.in_flight=False
 
 
-def broker(key, token, budget, generate=complete, voice=None):
+def broker(key, token, budget, generate=complete, voice=None, *, full=False):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -170,12 +212,14 @@ def broker(key, token, budget, generate=complete, voice=None):
                 if not isinstance(d,dict) or set(d)!={"hole","event"}:
                     raise ValueError()
                 hole,event=d["hole"],d["event"]
-                if type(hole) is not int or not 1<=hole<=18 or not isinstance(event,str) or event not in UPSTREAM:
+                if type(hole) is not int or not 1<=hole<=18 or not isinstance(event,str):
+                    raise ValueError()
+                if not (event in UPSTREAM or (full and (event in FACTS or event=="color" and hole in COLOR))):
                     raise ValueError()
             except (ValueError,TypeError,OSError):
                 self.reply(400)
                 return
-            if not budget.reserve():
+            if not getattr(generate,"ready",lambda:True)() or not budget.reserve():
                 self.reply(200)
                 return
             try:
@@ -208,23 +252,31 @@ def plan_helper(verb, payload=None, timeout=75):
             data=json.loads(result.stdout)
             if isinstance(data,dict):
                 return data
-    except (OSError,subprocess.TimeoutExpired,ValueError):
+    except subprocess.TimeoutExpired:
+        return {"reason":"deadline"}
+    except (OSError,ValueError):
         pass
-    return {}
+    return {"reason":"helper_error"}
 
 
 class PlanCommentary:
-    def __init__(self,helper=plan_helper):
+    def __init__(self,helper=plan_helper,now=time.monotonic):
         self.model=None
         self.disabled=False
         self.helper=helper
+        self.now=now
+        self.backoff=0.
+        self.retry_at=float("-inf")
+
+    def ready(self):
+        return not self.disabled and self.now()>=self.retry_at
 
     def __call__(self,unused_key,hole,event):
-        if self.disabled:
+        if not self.ready():
             return None
         info=self.helper("comment",{
             "model":self.model,"instructions":INSTRUCTIONS,
-            "input":f"Hole {hole}. {FACTS[event]}",
+            "input":cue_input(hole,event),
         })
         if isinstance(info.get("model"),str) and info["model"] in PLAN_MODELS:
             self.model=info["model"]
@@ -235,15 +287,33 @@ class PlanCommentary:
                     "no_model":"no eligible Luna model available"}[state]
             print(f"ChatGPT commentary: {reason}. Local commentary for this session. Manage usage: {USAGE_URL}",
                   file=sys.stderr,flush=True)
-        return clean_line(info.get("line"))
+        line=clean_line(info.get("line"))
+        reason_code=info.get("reason")
+        if line:
+            self.backoff=0.
+        elif not self.disabled:
+            if reason_code=="rate_limit":
+                self.backoff=min(60.,2.*self.backoff) if self.backoff else 20.
+                self.retry_at=self.now()+self.backoff
+                print(f"ChatGPT commentary, hole {hole} ({event}): temporary rate limit. "
+                      f"Using local calls for {self.backoff:.0f} seconds before trying again.",
+                      file=sys.stderr,flush=True)
+            else:
+                reason={"deadline":"response timed out","too_long":"response too long",
+                        "helper_error":"local sign-in helper unavailable","request_error":"request failed"}.get(
+                            reason_code if isinstance(reason_code,str) else "", "no usable line returned")
+                print(f"ChatGPT commentary, hole {hole} ({event}): {reason}; used local call. "
+                      "The next eligible cue can still use ChatGPT.",file=sys.stderr,flush=True)
+        return line
 
 
-def launch(command,calls,source="api",voice_assets=None):
+def launch(command,calls,source="api",voice_assets=None,*,full=False):
     env=os.environ.copy()
     key=env.pop("AIGOLFER_OPENAI_API_KEY","").strip()
     env.pop("AIGOLFER_COMMENTARY_PORT",None)
     env.pop("AIGOLFER_COMMENTARY_TOKEN",None)
     env.pop("AIGOLFER_COMMENTARY_SOURCE",None)
+    env.pop("AIGOLFER_COMMENTARY_DENSITY",None)
     env.pop("OPENAI_API_KEY",None)
     server=None
     if source=="chatgpt":
@@ -266,13 +336,14 @@ def launch(command,calls,source="api",voice_assets=None):
             from golf_live_voice import LiveVoice, load_voice
             voice=LiveVoice(lambda:load_voice(voice_assets))
             print("Fresh commentary will use the local neural announcer when ready.",flush=True)
-        server=broker(key,token,Budget(calls),generator,voice)
+        server=broker(key,token,Budget(calls,full=full),generator,voice,full=full)
         env.update(AIGOLFER_COMMENTARY_PORT=str(server.server_port),AIGOLFER_COMMENTARY_TOKEN=token,
-                   AIGOLFER_COMMENTARY_SOURCE=source)
+                   AIGOLFER_COMMENTARY_SOURCE=source,AIGOLFER_COMMENTARY_DENSITY="all" if full else "highlights")
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         if source=="chatgpt":
-            print(f"Using your ChatGPT plan for up to {calls} commentary attempts this launch. Manage usage: {USAGE_URL}",
+            mode="every cue" if full else "highlights only, 45-second cooldown"
+            print(f"Using your ChatGPT plan for up to {calls} commentary attempts this launch ({mode}). Manage usage: {USAGE_URL}",
                   flush=True)
         else:
             print(f"AI commentary: at most {calls} API calls this session, with local fallback.",flush=True)
@@ -299,11 +370,18 @@ def launch(command,calls,source="api",voice_assets=None):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--source",choices=("api","chatgpt"),default="api")
-    p.add_argument("--calls",type=int,choices=range(MAX_CALLS+1),default=DEFAULT_CALLS)
+    p.add_argument("--density",choices=("highlights","all"),default="highlights")
+    p.add_argument("--calls",type=int)
     p.add_argument("--voice-assets",type=Path)
     p.add_argument("command",nargs=argparse.REMAINDER)
     a=p.parse_args()
     command=a.command[1:] if a.command[:1]==["--"] else a.command
     if not command:
         p.error("missing game command")
-    sys.exit(launch(command,a.calls,a.source,a.voice_assets))
+    full=a.density=="all"
+    default=DEFAULT_FULL_CALLS if full else DEFAULT_CALLS
+    maximum=MAX_FULL_CALLS if full else MAX_CALLS
+    calls=default if a.calls is None else a.calls
+    if not 0<=calls<=maximum:
+        p.error(f"call budget must be between 0 and {maximum} in {a.density} mode")
+    sys.exit(launch(command,calls,a.source,a.voice_assets,full=full))

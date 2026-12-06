@@ -44,6 +44,15 @@ inline BroadcastBeat classifyBeat(const BroadcastShot& s) {
 }
 inline const char* beatKey(BroadcastBeat b) {
     switch(b){
+    case BroadcastBeat::Fairway:return "fairway";
+    case BroadcastBeat::Green:return "green";
+    case BroadcastBeat::PuttClose:return "putt_close";
+    case BroadcastBeat::PuttLeft:return "putt_left";
+    case BroadcastBeat::PuttOffGreen:return "putt_off_green";
+    case BroadcastBeat::Rough:return "rough";
+    case BroadcastBeat::Woodland:return "woodland";
+    case BroadcastBeat::Path:return "path";
+    case BroadcastBeat::Settled:return "settled";
     case BroadcastBeat::Water:return "water";
     case BroadcastBeat::Out:return "out";
     case BroadcastBeat::Sand:return "sand";
@@ -71,6 +80,24 @@ enum class BroadcastRead {
     None, TeeLong, TeeParThree, FairwayApproach, FarFairway, Sand, Recovery,
     Chip, Pitch, PuttTap, PuttLag, PuttUphill, PuttDownhill, PuttMiddle
 };
+inline const char* readKey(BroadcastRead context) {
+    switch(context) {
+        case BroadcastRead::TeeLong:return "read_tee";
+        case BroadcastRead::TeeParThree:return "read_par_three";
+        case BroadcastRead::FairwayApproach:return "read_approach";
+        case BroadcastRead::FarFairway:return "read_far_fairway";
+        case BroadcastRead::Sand:return "read_sand";
+        case BroadcastRead::Recovery:return "read_recovery";
+        case BroadcastRead::Chip:return "read_chip";
+        case BroadcastRead::Pitch:return "read_pitch";
+        case BroadcastRead::PuttTap:return "read_tap";
+        case BroadcastRead::PuttLag:return "read_lag";
+        case BroadcastRead::PuttUphill:return "read_uphill";
+        case BroadcastRead::PuttDownhill:return "read_downhill";
+        case BroadcastRead::PuttMiddle:return "read_putt";
+        default:return "";
+    }
+}
 struct BroadcastAddress {
     bool tee=false,putt=false,sand=false,fairway=false,chip=false,pitch=false;
     double feet=0., riseInches=0.;

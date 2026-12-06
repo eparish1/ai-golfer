@@ -42,3 +42,18 @@ test("overlong stream is cancelled; plan usage limit clearly disables remote cal
     client.streamResponse=async()=>{throw {code:"subscription_sharing_usage_limit_exceeded"};};
     assert.equal((await boundedComment(client,payload)).disabled,"usage_limit");
 });
+
+test("a generic throttle does not disable later ChatGPT calls",async()=>{
+    let requests=0;
+    const client={getSession:async()=>({sharing:true}),listModels:async()=>[{slug:"gpt-6-luna"}],
+        async streamResponse(){
+            if(++requests===1)throw {status:429};
+            return {text:"It finds the water."};
+        }};
+    const first=await boundedComment(client,payload);
+    assert.equal(first.reason,"rate_limit");
+    assert.equal(first.disabled,undefined);
+    const later=await boundedComment(client,{...payload,model:first.model});
+    assert.equal(later.line,"It finds the water.");
+    assert.equal(requests,2);
+});

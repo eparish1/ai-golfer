@@ -240,7 +240,10 @@ To speak fresh lines in the same voice, install the local speech model once
 with `bash scripts/setup-golf-live-voice.sh`, then launch with
 `-- --commentary=chatgpt`. Without that install, fresh lines use captions and
 the prerecorded calls still speak. See [commentary setup and limits](docs/commentary.md).
-No map rebuild is needed.
+No map rebuild is needed. To request fresh ChatGPT writing for routine shots,
+upcoming shots, and color as well as highlights, use
+`bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-every-line`.
+Without the ChatGPT flag, the game remains offline.
 
 ### Experimental V9 graphics pass
 

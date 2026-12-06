@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from golf_live_voice import LiveVoice, MIN_BYTES
-from golf_commentary import Budget, MAX_OUTPUT, MIN_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper
+from golf_commentary import Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper
 
 class CommentaryTest(unittest.TestCase):
     def test_prompt_small_and_stateless(self):
@@ -83,6 +83,59 @@ class CommentaryTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
+
+    def test_full_mode_can_request_pre_post_and_color_without_waiting_forty_five_seconds(self):
+        seen=[]
+        now=[0.]
+        def fake(_key,hole,event):
+            seen.append((hole,event,request_body(hole,event)["input"]))
+            return "A fresh line for the round."
+        server=broker("unused","test-secret",Budget(5,lambda:now[0],full=True),fake,full=True)
+        worker=threading.Thread(target=server.serve_forever,daemon=True)
+        worker.start()
+        def request(event,hole=12):
+            data=json.dumps({"hole":hole,"event":event}).encode()
+            req=urllib.request.Request(f"http://127.0.0.1:{server.server_port}/comment",
+                data=data,headers={"Authorization":"Bearer test-secret"})
+            with urllib.request.urlopen(req,timeout=2) as response:
+                return json.load(response)["line"]
+        try:
+            self.assertIsNotNone(request("welcome",1))
+            self.assertIsNone(request("read_chip")) # one brief pacing guard
+            now[0]+=FULL_INTERVAL
+            self.assertIsNotNone(request("read_chip"))
+            now[0]+=FULL_INTERVAL
+            self.assertIsNotNone(request("fairway"))
+            now[0]+=FULL_INTERVAL
+            self.assertIsNotNone(request("putt_left"))
+            now[0]+=FULL_INTERVAL
+            with self.assertRaises(urllib.error.HTTPError) as bad:
+                request("color",2)
+            self.assertEqual(bad.exception.code,400)
+            self.assertIsNotNone(request("color"))
+            self.assertIn("Rae's Creek",seen[-1][2])
+            now[0]+=FULL_INTERVAL
+            self.assertIsNone(request("bogey"))
+            self.assertEqual([x[1] for x in seen],["welcome","read_chip","fairway","putt_left","color"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join()
+        self.assertTrue(Budget(MAX_FULL_CALLS,full=True).reserve())
+        with self.assertRaises(ValueError):
+            Budget(MAX_FULL_CALLS+1,full=True)
+
+    def test_transient_plan_throttle_does_not_disable_the_round(self):
+        replies=iter([{"model":"gpt-6-luna","reason":"rate_limit"},
+                      {"model":"gpt-6-luna","line":"It settles in the rough."}])
+        now=[0.]
+        plan=PlanCommentary(lambda *args:next(replies),lambda:now[0])
+        self.assertIsNone(plan("unused",4,"rough"))
+        self.assertFalse(plan.disabled)
+        self.assertFalse(plan.ready())
+        self.assertIsNone(plan("unused",5,"rough"))
+        now[0]+=20.
+        self.assertEqual(plan("unused",5,"rough"),"It settles in the rough.")
 
     def test_fresh_text_arrives_before_local_audio_without_extra_plan_calls(self):
         release=threading.Event()

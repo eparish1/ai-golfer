@@ -51,7 +51,7 @@ export async function boundedComment(client,config) {
     if(!(await client.getSession()).sharing)return {line:null,disabled:"not_authorized"};
     let model=config.model;
     const controller=new AbortController();
-    const signal=AbortSignal.any([AbortSignal.timeout(2350),controller.signal]);
+    const signal=AbortSignal.any([AbortSignal.timeout(3800),controller.signal]);
     let length=0;
     try {
         if(model===null)model=pickModel(await client.listModels({signal}));
@@ -68,12 +68,13 @@ export async function boundedComment(client,config) {
         });
         return {line:result.text.length<=125?result.text:null,model};
     }catch(error) {
-        if(error?.code==="subscription_sharing_usage_limit_exceeded" || error?.status===429)
+        if(error?.code==="subscription_sharing_usage_limit_exceeded")
             return {line:null,model,disabled:"usage_limit"};
         if(error?.code==="sign_in_required" || error?.code==="sharing_not_enabled" ||
            error?.status===401 || error?.status===403)
             return {line:null,model,disabled:"not_authorized"};
-        return {line:null,model};
+        if(error?.status===429)return {line:null,model,reason:"rate_limit"};
+        return {line:null,model,reason:length>125?"too_long":signal.aborted?"deadline":"request_error"};
     }
 }
 

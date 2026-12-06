@@ -12,6 +12,13 @@ target=os.environ["AIGOLFER_MAP_TARGET"]
 marker=Path(os.environ["AIGOLFER_SETUP_MARKER"])
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+def stage(note):
+    path=os.environ.get("AIGOLFER_PINE_UPDATE_STAGE")
+    if path:
+        Path(path).write_text(note+"\n")
+    unreal.log(note)
+
+stage("Load map: "+target)
 if not levels.load_level(target):
     raise RuntimeError("Cannot load "+target)
 scene=actors.get_all_level_actors()
@@ -48,6 +55,7 @@ else:
     material=meshes[0].get_material(0)
     if not material or not unreal.EditorAssetLibrary.save_loaded_asset(material,only_if_is_dirty=True):
         raise RuntimeError("Cannot save the Augusta pine material")
+    stage("Place replacement pine groups: "+target)
     added=native["place"](landscapes[0],manifest,{"pine":meshes},label_prefix=pine["STAGED"])
     for actor in added:
         for tag in actor.get_editor_property("tags"):
@@ -58,6 +66,7 @@ else:
             raise RuntimeError("Pine replacement did not complete; do not save this map.")
     for actor in added:
         actor.set_actor_label(native["PREFIX"]+actor.get_actor_label().removeprefix(pine["STAGED"]))
+    stage("Save updated map: "+target)
     if not levels.save_current_level():
         raise RuntimeError("Cannot save updated Augusta map "+target)
     marker.write_text(target+"\n")

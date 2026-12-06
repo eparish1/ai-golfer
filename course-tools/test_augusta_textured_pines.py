@@ -57,48 +57,37 @@ class PineGeometryTest(unittest.TestCase):
                 self.assertTrue(json.loads((out/f"far_{form}.json").read_text())["assets"][0]["augusta_pine_far"])
         self.assertLess(sum((TEXTURES/n).stat().st_size for n in ("bark.jpg","pine.png")),250000)
 
-    def test_importer_selects_screen_lods_and_reuses_opaque_asset(self):
+    def test_importer_uses_only_normal_per_mesh_reduction(self):
         path=Path(__file__).resolve().parents[1]/"unreal/Content/Python/augusta_pines.py"
-        seen=[];meshes={};sizes={}
+        seen=[];meshes={}
         class Mesh:
             def __init__(self,name):
                 self.name=name
-                self.lods=(350,) if "far" in name else (3400,1460,650)
-                self.tags={}
+                self.lods=(3400,1460,540)
             def get_path_name(self): return self.name
-            def get_material(self,idx): return "opaque"
-        def copy(near,index,far,source,reuse):
-            self.assertEqual((index,source,reuse),(2,0,True))
-            self.assertIn("_far_",far.name)
-            near.lods=near.lods[:2]+(far.lods[0],)
-            seen.append((near.name,far.name))
-            return index
-        def screen(mesh,values):
-            sizes[mesh.name]=values
-            return True
         def importer(*args,**kw):
             key=Path(os.environ["AIGOLFER_VEGETATION_MANIFEST"]).stem
-            exact=("augusta_pine_far_v2_"+key[4:] if key.startswith("far_") else "augusta_pine_v2_"+key)
-            asset=f"/Game/AIGolfer/Vegetation/pine/{exact}/tree"
+            self.assertIn(key,("column","ridge","fan"))
+            seen.append(key)
+            asset=f"/Game/AIGolfer/Vegetation/pine/augusta_pine_v2_{key}/tree"
             os.environ["AIGOLFER_TREE_MESH"]=asset
-            if asset not in meshes: meshes[asset]=Mesh(asset)
-        lib=SimpleNamespace(load_asset=meshes.get,
-            save_loaded_asset=lambda mesh,only_if_is_dirty:True,
-            get_metadata_tag=lambda mesh,k:mesh.tags.get(k,""),
-            set_metadata_tag=lambda mesh,k,v:mesh.tags.__setitem__(k,v))
-        editor=SimpleNamespace(set_lod_from_static_mesh=copy,set_lod_screen_sizes=screen)
+            meshes.setdefault(asset,Mesh(asset))
+        lib=SimpleNamespace(load_asset=meshes.get,save_loaded_asset=lambda mesh,only_if_is_dirty:True)
         fake=SimpleNamespace(StaticMesh=Mesh,Paths=SimpleNamespace(project_dir=lambda:"/work/unreal"),
-            EditorAssetLibrary=lib,StaticMeshEditorSubsystem=object(),
-            GolfLandscapeLibrary=SimpleNamespace(count_mesh_triangles=lambda mesh,i:mesh.lods[i]),
-            get_editor_subsystem=lambda cls:editor,log=lambda note:None)
+            EditorAssetLibrary=lib,GolfLandscapeLibrary=SimpleNamespace(count_mesh_triangles=lambda mesh,i:mesh.lods[i]),
+            log=lambda note:None)
+        # No StaticMeshEditorSubsystem is exposed here: this path cannot splice or
+        # edit LODs across meshes. The established importer already generated them.
         with patch.dict("sys.modules",{"unreal":fake}):
             funcs=runpy.run_path(str(path))
             with patch("runpy.run_path",side_effect=importer):
                 result=funcs["import_meshes"]()
                 self.assertEqual(len(result),3)
+                self.assertEqual(seen,["column","ridge","fan"])
                 self.assertEqual(result,funcs["import_meshes"]())
-        self.assertEqual(len(seen),3)
-        self.assertTrue(all(setting==[1.,.22,.085] for setting in sizes.values()))
+                result[0].lods=(3400,1460,0)
+                with self.assertRaisesRegex(RuntimeError,"Pine reduction failed for column"):
+                    funcs["import_meshes"]()
 
 if __name__=="__main__":
     unittest.main()

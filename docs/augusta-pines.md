@@ -16,7 +16,9 @@ references, not a botanical survey of Augusta.
 
 - **Close:** textured trunk and layered needle branches, 2,940–3,414 triangles.
 - **Mid-distance:** reduced geometry, with an approximately 43% triangle target.
-- **Far:** an authored 312–360 triangle solid silhouette, no needle masks.
+- **Far:** generated reduction, targeting 16% of close geometry. It retains
+  the needle material. The installer no longer copies a separate opaque mesh
+  into the far LOD because Unreal's mesh-editing path crashed on macOS.
 - **Too far or out of view:** the existing Unreal instance hierarchy can cull
   trees as groups. The authored range is 650 m, capped at 375 m by the
   default full-course tree budget; the closer levels switch based on screen size, not a fixed distance, so zooming the camera can bring back
@@ -24,7 +26,7 @@ references, not a botanical survey of Augusta.
   LODs](https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-static-mesh-component-in-unreal-engine).
   No per-frame Python or manual visibility toggles are used.
 
-The near/far counts are authored counts. The reduced mid-level counts,
+The close counts are authored. The reduced counts,
 actual shift points, and Mac GPU frame time need an Unreal playtest.
 The default full-course tree budget also disables shadows for large woodland groups.
 
@@ -52,7 +54,7 @@ the textured v2 and other managed pine instances on the actual loaded map,
 before thinning. At the turn the game reports the back-nine map separately.
 The preceding lines show the asset paths and number of available detail
 levels, not which level the camera is drawing. Broadleaf trees and ornamental
-plantings are not upgraded; distant pines use the cheaper solid silhouette.
+plantings are not upgraded; distant pines use cheaper reduced geometry.
 
 Use `bash scripts/play-full-course.sh --stats` to compare GPU frame time after
 shader compilation, using the same camera, resolution and hole. The update

@@ -49,5 +49,6 @@ grep -q "AugustaFrontNine build=0" <<<"$result"
 result="$(bash scripts/setup-back-nine.sh --smooth --trees)"
 grep -q "AugustaBackNineSmooth build=0" <<<"$result"
 if FAIL_FOR=/Game/Maps/AugustaBackNineSmooth bash scripts/update-augusta-pines.sh >failed.log 2>&1; then exit 1; fi
+grep -q "Last pine update stage: Start Unreal Editor" failed.log
 grep -q "did not confirm pine update for /Game/Maps/AugustaBackNineSmooth" failed.log
 echo 'Pine upgrade backups, early manifest guards, target selection and editor confirmation passed.'

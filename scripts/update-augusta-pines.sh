@@ -54,7 +54,7 @@ done
 mkdir -p "$root/failed_maps"
 backup="$(mktemp -d "$root/failed_maps/AugustaPines-backup.XXXXXX")"
 setup="$(mktemp -d "${TMPDIR:-/tmp}/aigolfer-pines.XXXXXX")"
-trap 'rm -f "$setup/saved"; rmdir "$setup"' EXIT
+trap 'rm -f "$setup/saved" "$setup/stage"; rmdir "$setup"' EXIT
 for name in "${maps[@]}"; do cp -p "unreal/Content/Maps/$name.umap" "$backup/$name.umap"; done
 echo "Map backups: $backup"
 need_build="${UNREAL_SKIP_BUILD:-0}"
@@ -62,10 +62,13 @@ for index in "${!maps[@]}"; do
   export AIGOLFER_MAP_TARGET="/Game/Maps/${maps[index]}"
   export AIGOLFER_LANDSCAPE_MANIFEST="$root/data/unreal/${folders[index]}/landscape.json"
   export AIGOLFER_SETUP_MARKER="$setup/saved"
+  export AIGOLFER_PINE_UPDATE_STAGE="$setup/stage"
+  printf '%s\n' "Start Unreal Editor" > "$AIGOLFER_PINE_UPDATE_STAGE"
   rm -f "$AIGOLFER_SETUP_MARKER"
   if ! UNREAL_SKIP_BUILD="$need_build" bash scripts/run-unreal-hole12.sh editor -unattended -nosound \
       "-ExecutePythonScript=$root/unreal/Content/Python/install_augusta_pines.py" ||
       [[ ! -f "$AIGOLFER_SETUP_MARKER" || "$(cat "$AIGOLFER_SETUP_MARKER")" != "$AIGOLFER_MAP_TARGET" ]]; then
+    echo "Last pine update stage: $(cat "$AIGOLFER_PINE_UPDATE_STAGE")" >&2
     echo "Editor did not confirm pine update for $AIGOLFER_MAP_TARGET. Map backups: $backup" >&2
     exit 1
   fi

@@ -3,11 +3,12 @@
 #include <cmath>
 
 namespace golf {
-enum class BroadcastBeat { Quiet, Water, Out, Sand, Tight, LongPutt, Ace, Eagle, Birdie, Par, Bogey, Double };
+enum class BroadcastBeat { Quiet, Fairway, Green, Water, Out, Sand, Tight, LongPutt, Ace, Eagle, Birdie, Par, Bogey, Double };
 struct BroadcastShot {
     bool holed=false, putt=false, water=false, out=false, sand=false, green=false;
     double startFeet=0., leftFeet=0., carryYards=0.;
     int strokes=0, par=0;
+    bool fairway=false;
 };
 inline BroadcastBeat classifyBeat(const BroadcastShot& s) {
     if(s.holed && s.strokes>0 && s.par>=3 && s.par<=5) {
@@ -23,6 +24,8 @@ inline BroadcastBeat classifyBeat(const BroadcastShot& s) {
     if(s.out)return BroadcastBeat::Out;
     if(s.sand)return BroadcastBeat::Sand;
     if(s.green && !s.putt && s.carryYards>=15. && s.leftFeet<=5.)return BroadcastBeat::Tight;
+    if(s.green && !s.putt)return BroadcastBeat::Green;
+    if(s.fairway && !s.putt && s.strokes==1 && s.carryYards>=75.)return BroadcastBeat::Fairway;
     return BroadcastBeat::Quiet;
 }
 inline const char* beatKey(BroadcastBeat b) {
@@ -42,7 +45,7 @@ inline const char* beatKey(BroadcastBeat b) {
     }
 }
 inline bool isAICandidate(BroadcastBeat b) {
-    return b!=BroadcastBeat::Quiet && b!=BroadcastBeat::Sand &&
+    return b!=BroadcastBeat::Fairway && b!=BroadcastBeat::Green && b!=BroadcastBeat::Quiet && b!=BroadcastBeat::Sand &&
            b!=BroadcastBeat::Par && b!=BroadcastBeat::Bogey;
 }
 }

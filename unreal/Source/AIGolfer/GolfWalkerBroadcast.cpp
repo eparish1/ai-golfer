@@ -17,6 +17,8 @@ const TCHAR* LocalLine(golf::BroadcastBeat Beat,int Hole)
     const bool Alt=Hole%2==0;
     using BeatType=golf::BroadcastBeat;
     switch(Beat){
+    case BeatType::Fairway:return Alt?TEXT("A good drive. It settles in the fairway."):TEXT("That drive finds the fairway.");
+    case BeatType::Green:return Alt?TEXT("Safely aboard the green."):TEXT("That finds the putting surface.");
     case BeatType::Water:return Alt?TEXT("That one finds the water."):TEXT("The water takes it.");
     case BeatType::Out:return TEXT("That has gone out of bounds.");
     case BeatType::Sand:return Alt?TEXT("It settles in the sand."):TEXT("That finishes in the bunker.");
@@ -62,6 +64,15 @@ void AGolfWalker::SetupBroadcast()
     }
 }
 
+void AGolfWalker::WelcomeBroadcast()
+{
+    if(bBroadcastMuted || bBroadcastWelcomed)return;
+    bBroadcastWelcomed=true;
+    ShowBroadcast(bFullRound && Round.hole()==10
+        ? TEXT("We head to the back nine at Augusta.")
+        : TEXT("Welcome to Augusta. Let's head to the tee."));
+}
+
 void AGolfWalker::ClearBroadcast()
 {
     ++BroadcastSerial;
@@ -101,12 +112,14 @@ void AGolfWalker::AddBroadcastCaption(TArray<FString>& Lines) const
     if(BroadcastCaption.IsEmpty() || FPlatformTime::Seconds()>=BroadcastUntil)return;
     TArray<FString> Words;
     BroadcastCaption.ParseIntoArrayWS(Words);
-    FString Row=bBroadcastCaptionFromPlan?TEXT("On the course (ChatGPT plan):"):TEXT("On the course:");
+    Lines.Add(bBroadcastCaptionFromPlan?TEXT("ON THE COURSE  |  CHATGPT"):TEXT("ON THE COURSE"));
+    FString Row;
     for(const auto& Word:Words){
         if(Row.Len()+1+Word.Len()>58){
             Lines.Add(MoveTemp(Row));
             Row=Word;
-        }else Row+=TEXT(" ")+Word;
+        }else if(Row.IsEmpty()) Row=Word;
+        else Row+=TEXT(" ")+Word;
     }
     if(!Row.IsEmpty())Lines.Add(MoveTemp(Row));
 }
@@ -123,9 +136,9 @@ void AGolfWalker::CommentOnRestingShot()
         Lie==golf::Surface::Bunker,Lie==golf::Surface::Green,
         FVector::Dist2D(PriorLie,CupPoint)/30.48,
         FVector::Dist2D(Ball->GetActorLocation(),CupPoint)/30.48,Carry,
-        Round.strokes,Round.pars[Round.index]};
+        Round.strokes,Round.pars[Round.index],Lie==golf::Surface::Fairway};
     const auto Beat=golf::classifyBeat(Shot);
-    if(Beat==golf::BroadcastBeat::Quiet || Now-LastBroadcastAt<7.)return;
+    if(Beat==golf::BroadcastBeat::Quiet || (!Shot.holed && Now-LastBroadcastAt<7.))return;
     ClearBroadcast();
     LastBroadcastAt=Now;
     const FString Fallback=LocalLine(Beat,Round.hole());

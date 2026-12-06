@@ -24,6 +24,7 @@ public:
     AGolfWalker();
     virtual void Tick(float DeltaSeconds) override;
     void RoundHUD(TArray<FString>& Lines, float& Power) const;
+    void AddBroadcastCaption(TArray<FString>& Lines) const;
     bool RoundTarget(FVector& Target) const;
     const TArray<FVector>* RoundFlightTrail() const;
     double RoundTrailOpacity() const;
@@ -86,12 +87,12 @@ private:
     void SetupBroadcast();
     void ClearBroadcast();
     void CommentOnRestingShot();
-    void AddBroadcastCaption(TArray<FString>& Lines) const;
+    void WelcomeBroadcast();
     void ShowBroadcast(FString Line,bool FromPlan=false);
     FString BroadcastCaption, BroadcastURL, BroadcastToken;
     double LastBroadcastAt=-1000., LastRemoteBroadcastAt=-1000., BroadcastUntil=0.;
     uint64 BroadcastSerial=0;
-    bool bBroadcastMuted=false, bBroadcastSpoken=false;
+    bool bBroadcastMuted=false, bBroadcastSpoken=false, bBroadcastWelcomed=false;
     bool bBroadcastPlanSelected=false, bBroadcastCaptionFromPlan=false;
     TSharedPtr<IHttpRequest,ESPMode::ThreadSafe> BroadcastPending;
 #if PLATFORM_MAC

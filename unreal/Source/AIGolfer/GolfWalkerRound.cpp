@@ -165,6 +165,7 @@ bool AGolfWalker::SetUpCurrentHole()
     PuttRange=golf::PuttRange::Touch;
     ClubIndex=H.Par==3?2:0;
     PlaceFlag();
+    WelcomeBroadcast();
     return true;
 }
 

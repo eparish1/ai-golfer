@@ -618,7 +618,6 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
     if(bShowLeaderboard){
         Power=-1.f;
         AddSeasonLeaderboard(Lines);
-        AddBroadcastCaption(Lines);
         return;
     }
     if(bHoleSelector){
@@ -717,5 +716,4 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         else if(bSeasonUnsaved)Lines.Add(TEXT("Not saved. Enter to retry."));
         Lines.Add(TEXT("L: season leaderboard"));
     }else if(!bFullRound)Lines.Add(TEXT("H: select any hole"));
-    AddBroadcastCaption(Lines);
 }

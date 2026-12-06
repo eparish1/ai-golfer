@@ -187,9 +187,9 @@ command to mute only the new shot sounds while leaving ambience enabled.
 
 ### On-course commentary
 
-The front and back nine have understated on-screen commentary. Routine
-shots are quiet. Look for a call when you find trouble, hit a close
-approach, hole a long putt, or finish a hole. To hear the macOS system
+The front and back nine have bottom-center captions, starting at the first
+tee. Look for calls on fairway drives, approaches onto the green, trouble,
+and hole-outs. Routine calls do not use AI. To hear the macOS system
 voice, add `-- --commentary-voice`. To mute the commentary entirely, add
 `-- --commentary=off` (shot and ambient audio still play).
 

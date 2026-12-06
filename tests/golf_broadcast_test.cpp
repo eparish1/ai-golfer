@@ -15,6 +15,13 @@ int main(){
     s.green=true; s.leftFeet=4.; s.carryYards=45.;
     assert(classifyBeat(s)==B::Tight);
     s.carryYards=2.;
+    assert(classifyBeat(s)==B::Green && !isAICandidate(B::Green));
+    s.putt=true;
+    assert(classifyBeat(s)==B::Quiet);
+    s={};
+    s.fairway=true; s.carryYards=150.; s.strokes=1;
+    assert(classifyBeat(s)==B::Fairway && !isAICandidate(B::Fairway));
+    s.strokes=2;
     assert(classifyBeat(s)==B::Quiet);
     s={};
     s.holed=true; s.putt=true; s.startFeet=18.; s.par=4; s.strokes=4;

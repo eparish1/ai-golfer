@@ -177,4 +177,24 @@ void AGolfRoundHUD::DrawHUD()
         DrawLine(Screen.X+5,Screen.Y,Screen.X,Screen.Y+5,FLinearColor::Yellow,1.5f);
         DrawText(TEXT("PIN"),FLinearColor::Yellow,Screen.X-9,Screen.Y-15,nullptr,.8f*Scale);
     }
+    TArray<FString> Captions;
+    Walker->AddBroadcastCaption(Captions);
+    if(!Captions.IsEmpty()){
+        // The scorecard can extend off screen on a MacBook Air. Keep captions
+        // in their own bottom-center panel rather than beneath its last row.
+        const float CaptionRow=20.f*Scale, Pad=10.f*Scale;
+        float Width=0.f;
+        for(const FString& Line:Captions){
+            float TW=0.f,TH=0.f;
+            GetTextSize(Line,TW,TH,nullptr,Scale);
+            Width=FMath::Max(Width,TW);
+        }
+        Width+=2.f*Pad;
+        const float Height=CaptionRow*Captions.Num()+Pad;
+        const float Left=(ScreenW-Width)*.5f, Top=ScreenH-Height-20.f*Scale;
+        DrawRect(FLinearColor(.017f,.034f,.022f,.94f),Left,Top,Width,Height);
+        for(int32 I=0; I<Captions.Num(); ++I)
+            DrawText(Captions[I],I==0?FLinearColor(.93f,.86f,.55f):FLinearColor::White,
+                Left+Pad,Top+Pad*.5f+I*CaptionRow,nullptr,Scale);
+    }
 }

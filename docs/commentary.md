@@ -1,6 +1,7 @@
 # On-course commentary
 
-- **Local** (default): original, offline calls, selected by observed game events.
+- **Local** (default): bottom-center captions from the first tee, with offline
+  calls on fairway drives, approaches onto the green, and highlights.
 - **Voice** (optional): reads the caption with the configured macOS system
   voice using `/usr/bin/say`. Text is the default. Adds no cloud speech cost,
   and doesn't use or imitate a named broadcaster's voice. Voice can overlap
@@ -25,8 +26,8 @@ default offline/API-key launch path.
 # One-time setup
 bash scripts/setup-chatgpt-commentary.sh install
 bash scripts/setup-chatgpt-commentary.sh login
-# Later launches, on either nine
-bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-voice
+# Later launches, for all 18 holes
+bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-voice
 ```
 
 The browser shows the requested permissions, including optional plan usage.
@@ -80,7 +81,7 @@ bash scripts/test-back-nine-launch.sh
 
 The broker tests exercise the loopback protocol with a fake API and confirm
 the game subprocess never receives the key. They make no billable calls.
-For a native smoke test, play a deliberate water shot, a long putt, and a
-birdie with default settings. Check the same with voice and with AI at
+For a native smoke test, check the first-tee caption and a fairway drive
+with default settings. Then check a water shot, a long putt, and a birdie. Check the same with voice and with AI at
 `AIGOLFER_COMMENTARY_CALLS=1`. After the allowed call, the other highlights
 should still have local captions.

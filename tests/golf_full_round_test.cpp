@@ -1,0 +1,48 @@
+#include "GolfFullRound.h"
+#include <cassert>
+#include <iostream>
+
+int main() {
+    using namespace golf;
+    constexpr std::array<int,Round::Count> frontPar{4,5,4,3,4,3,4,5,4};
+    constexpr std::array<int,Round::Count> backPar{4,4,3,5,4,5,3,4,4};
+    FullRound card;
+    Round player;
+    assert(!card.enterNine(player,backPar,10));
+    assert(card.enterNine(player,frontPar,1) && player.hole()==1);
+    assert(!card.post(player));
+    for(int hole=1;hole<=9;++hole){
+        assert(player.hole()==hole);
+        for(int stroke=0;stroke<frontPar[hole-1];++stroke)assert(player.strike());
+        if(hole==2)assert(player.penalty());
+        assert(player.holeOut() && card.post(player) && !card.post(player));
+        if(hole<9)assert(player.next());
+    }
+    assert(card.atTurn() && card.strokes()==37 && card.completedPar()==36);
+    auto copy=card; // equivalent to GameInstance state kept across OpenLevel
+    Round back;
+    assert(!copy.enterNine(back,frontPar,1));
+    assert(copy.enterNine(back,backPar,10) && back.hole()==10);
+    assert(copy.scores[1]==6 && copy.strokes(1,9)==37);
+    for(int hole=10;hole<=18;++hole){
+        assert(back.hole()==hole);
+        for(int stroke=0;stroke<backPar[hole-10];++stroke)assert(back.strike());
+        assert(back.holeOut() && copy.post(back));
+        if(hole<18)assert(back.next());
+    }
+    assert(copy.complete() && copy.strokes()==73 && copy.completedPar()==72 && copy.strokes(10,18)==36);
+    assert(!copy.enterNine(back,backPar,10) && !copy.enterNine(back,frontPar,1));
+    assert(card.posted==9 && card.strokes()==37);
+    copy={}; // confirmed replay when the new front map opens
+    assert(copy.enterNine(player,frontPar,1) && copy.strokes()==0);
+
+    // Recovery within a nine can rehydrate the published holes in a fresh pawn.
+    assert(player.strike() && player.holeOut() && copy.post(player));
+    Round reload;
+    assert(copy.enterNine(reload,frontPar,1) && reload.hole()==2 && reload.scores[0]==1);
+    auto changedPar=frontPar;
+    changedPar[0]=5;
+    assert(!copy.enterNine(reload,changedPar,1));
+    assert(copy.posted==1 && copy.pars[0]==4);
+    std::cout<<"Eighteen-hole scoring, front-to-back handoff, penalty retention and fresh-round reset passed\n";
+}

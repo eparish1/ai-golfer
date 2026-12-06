@@ -492,6 +492,7 @@ void AGolfWalker::Tick(float DeltaSeconds){
         }else bRoundReady=true;
     }
     if(!bRoundReady||!IsValid(Ball))return;
+    TickFullRoundTurn();
     DrawPuttingRead();
     // The cup's ground hit was already validated when this tee was loaded.
     // The flag remains visible at distance; only draw the lip close to play.
@@ -515,6 +516,7 @@ void AGolfWalker::Tick(float DeltaSeconds){
                 Delta==-2?TEXT("Eagle"):Delta==-1?TEXT("Birdie"):Delta==0?TEXT("Par"):
                 Delta==1?TEXT("Bogey"):Delta==2?TEXT("Double bogey"):TEXT("Holed");
             GolfMessage(FString::Printf(TEXT("%s  |  %d strokes"),Result,Round.strokes));
+            PostFullRoundScore();
             PostSeasonHole();
             if(bSeasonMode && Round.phase==golf::RoundPhase::Finished){
                 bShowLeaderboard=true;
@@ -693,12 +695,16 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         Lines.Add(TEXT("Enter: next tee"));
         break;
     case golf::RoundPhase::Finished:
-        Lines.Add(FString::Printf(TEXT("%s NINE COMPLETE  |  %d strokes  |  %+d to par"),Round.firstHole==1?TEXT("FRONT"):TEXT("BACK"),Round.total(),Round.total()-Round.totalPar()));
-        Lines.Add(!bSeasonMode?TEXT("Enter: new round"):
+        if(bFullRound && Round.firstHole==10)Lines.Add(TEXT("18 HOLES COMPLETE"));
+        else Lines.Add(FString::Printf(TEXT("%s NINE COMPLETE  |  %d strokes  |  %+d to par"),Round.firstHole==1?TEXT("FRONT"):TEXT("BACK"),Round.total(),Round.total()-Round.totalPar()));
+        if(bFullRound)Lines.Add(FullRoundFinishPrompt());
+        else Lines.Add(!bSeasonMode?TEXT("Enter: new round"):
             Season.complete()?TEXT("Enter: start a new season"):TEXT("Enter: next event"));
         break;
     }
-    if(bShowScorecard||Round.phase!=golf::RoundPhase::Playing){
+    if((bShowScorecard||Round.phase!=golf::RoundPhase::Playing) && bFullRound){
+        AddFullRoundCard(Lines);
+    }else if(bShowScorecard||Round.phase!=golf::RoundPhase::Playing){
         Lines.Add(TEXT("Hole     Par     Strokes"));
         for(std::size_t idx=0;idx<golf::Round::Count;++idx){
             const FString Value=Round.scores[idx]?FString::FromInt(Round.scores[idx]):TEXT("–");
@@ -710,6 +716,6 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         if(bSeasonScoreError)Lines.Add(TEXT("Could not post score. Relaunch to resume."));
         else if(bSeasonUnsaved)Lines.Add(TEXT("Not saved. Enter to retry."));
         Lines.Add(TEXT("L: season leaderboard"));
-    }else Lines.Add(TEXT("H: select any hole"));
+    }else if(!bFullRound)Lines.Add(TEXT("H: select any hole"));
     AddBroadcastCaption(Lines);
 }

@@ -14,6 +14,7 @@ class IHttpRequest;
 class AGolfBall;
 class AStaticMeshActor;
 class ACameraActor;
+class UGolfRoundSession;
 
 UCLASS()
 class AIGOLFER_API AGolfWalker : public ACharacter
@@ -105,6 +106,16 @@ private:
     std::size_t SeasonEvent=0;
     bool bSeasonEventBoard=false;
     bool bSeasonMode=false, bShowLeaderboard=false, bSeasonUnsaved=false, bSeasonScoreError=false;
+    UPROPERTY(Transient)
+    TObjectPtr<UGolfRoundSession> FullSession;
+    bool bFullRound=false, bFullRoundScoreError=false;
+    double AutoTurnAt=-1.,TravelStartedAt=-1.;
+    bool LoadFullRoundNine(const std::array<int,golf::Round::Count>& Pars,int First);
+    void PostFullRoundScore();
+    void TickFullRoundTurn();
+    void TravelFullRound();
+    void AddFullRoundCard(TArray<FString>& Lines) const;
+    FString FullRoundFinishPrompt() const;
     void AdvanceRound();
     void ToggleHoleSelector();
     void PreviousHoleChoice();

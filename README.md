@@ -107,6 +107,28 @@ the command) and compare after shaders finish compiling. At 30 FPS the frame
 budget is 33.3 ms. Set `UNREAL_SKIP_BUILD=1` for subsequent launches only after
 building these changes at least once.
 
+### Play all 18 holes
+
+With Unreal closed, run:
+
+```bash
+bash scripts/play-full-course.sh
+```
+
+The launcher builds a missing nine once and reuses maps you already built.
+Start at No. 1 and press **Enter** after each hole. After No. 9, the game
+shows your score and loads the 10th tee in the same session. Press **Enter**
+to go straight there instead of waiting six seconds. **Tab** shows one
+18-hole card, and the final total includes both nines. Only one landscape
+is loaded at a time.
+
+By default the launcher uses your existing smooth back nine if available,
+or your original map. Use `--back original` or `--back smooth` to choose.
+Air graphics remain the default. To use ChatGPT commentary, add
+`-- --commentary=chatgpt --commentary-voice` after the launcher options.
+Standalone nine-hole practice and the separate back-nine season are unchanged.
+The full-round card lasts for your game session; quitting the game ends it.
+
 ### Augusta front nine
 
 Build holes 1–9 as a separate map, using the existing non-polygon Hole 12

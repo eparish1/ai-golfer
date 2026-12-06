@@ -84,11 +84,12 @@ bool AGolfWalker::LoadNine()
         Pars[N]=H.Par;
         Parsed.Add(MoveTemp(H));
     }
-    if(!Round.start(Pars,First))return false;
+    bFullRound=FParse::Param(FCommandLine::Get(),TEXT("GolfFullRound"));
+    if(bFullRound ? !LoadFullRoundNine(Pars,First) : !Round.start(Pars,First))return false;
     int32 StartHole=First;
-    bSeasonMode=!bFront && FParse::Param(FCommandLine::Get(),TEXT("Season")) && LoadSeason();
+    bSeasonMode=!bFullRound && !bFront && FParse::Param(FCommandLine::Get(),TEXT("Season")) && LoadSeason();
     bShowLeaderboard=bSeasonMode && Season.complete();
-    if(!bSeasonMode && FParse::Value(FCommandLine::Get(),TEXT("Hole="),StartHole)&&!Round.selectHole(StartHole))
+    if(!bSeasonMode && !bFullRound && FParse::Value(FCommandLine::Get(),TEXT("Hole="),StartHole)&&!Round.selectHole(StartHole))
         UE_LOG(LogTemp,Warning,TEXT("Invalid -Hole=%d; starting on hole %d."),StartHole,First);
     Holes=MoveTemp(Parsed);
     return true;
@@ -169,7 +170,7 @@ bool AGolfWalker::SetUpCurrentHole()
 
 void AGolfWalker::ToggleHoleSelector()
 {
-    if(!bRoundReady || bSeasonMode)return;
+    if(!bRoundReady || bSeasonMode || bFullRound)return;
     if(bHoleSelector){bHoleSelector=false;return;}
     if(!IsValid(Ball)||Ball->IsMoving()||bCharging)return;
     bHoleSelector=true;
@@ -199,7 +200,11 @@ void AGolfWalker::AdvanceRound()
         }
         return;
     }
-    if(Round.phase==golf::RoundPhase::Playing)return;
+    if(Round.phase==golf::RoundPhase::Playing || bFullRoundScoreError)return;
+    if(bFullRound && Round.phase==golf::RoundPhase::Finished){
+        TravelFullRound();
+        return;
+    }
     if(bSeasonScoreError)return;
     if(bSeasonUnsaved){
         bSeasonUnsaved=!SaveSeason(Season);

@@ -10,7 +10,7 @@ play=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
-      echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--trees light|full] [--stats] [--no-build-missing] [-- play flags]"
+      echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--trees light|thinned|full] [--stats] [--no-build-missing] [-- play flags]"
       echo "Defaults to ChatGPT commentary throughout the round; use -- --commentary=local to play offline."
       exit 0;;
     --back)
@@ -23,7 +23,7 @@ while [[ $# -gt 0 ]]; do
       shift 2;;
     --trees)
       [[ $# -ge 2 ]] || { echo "Missing --trees value." >&2; exit 2; }
-      case "$2" in light|full) trees="$2";; *) echo "Unknown tree density: $2" >&2; exit 2;; esac
+      case "$2" in light|thinned|full) trees="$2";; *) echo "Unknown tree density: $2" >&2; exit 2;; esac
       shift 2;;
     --stats) play+=("$1"); shift;;
     --no-build-missing) build_missing=0; shift;;
@@ -56,7 +56,10 @@ fi
 front_map="$maps/AugustaFrontNine.umap"
 build_back=()
 game_flags=(-GolfFullRound)
-if [[ "$trees" == light ]]; then game_flags+=(-GolfLightTrees); fi
+case "$trees" in
+  light) game_flags+=(-GolfLightTrees -GolfTreeRenderBudget);;
+  thinned) game_flags+=(-GolfLightTrees);;
+esac
 if [[ "$back" == smooth ]]; then
   back_map="$maps/AugustaBackNineSmooth.umap"
   back_dir=back-nine-smooth

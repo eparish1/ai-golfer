@@ -67,6 +67,12 @@ again="$(bash scripts/play-full-course.sh --no-build-missing)"
 grep -Fxq PLAY <<<"$again"
 ! grep -Fq _SETUP <<<"$again"
 grep -Fxq -- -GolfLightTrees <<<"$again"
+grep -Fxq -- -GolfTreeRenderBudget <<<"$again"
+thin="$(bash scripts/play-full-course.sh --no-build-missing --trees thinned --stats -- --commentary=local)"
+grep -Fxq -- -GolfLightTrees <<<"$thin"
+grep -Fxq -- --stats <<<"$thin"
+grep -Fxq -- --commentary=local <<<"$thin"
+! grep -Fxq -- -GolfTreeRenderBudget <<<"$thin"
 grep -Fxq -- --commentary=chatgpt <<<"$again"
 grep -Fxq -- --commentary-every-line <<<"$again"
 for mode in local off ai; do
@@ -81,6 +87,7 @@ grep -Fxq -- --commentary-every-line <<<"$captions"
 full="$(bash scripts/play-full-course.sh --no-build-missing --trees full)"
 grep -Fxq -- -GolfFullRound <<<"$full"
 ! grep -Fxq -- -GolfLightTrees <<<"$full"
+! grep -Fxq -- -GolfTreeRenderBudget <<<"$full"
 if bash scripts/play-full-course.sh --trees invalid; then exit 1; fi
 if bash scripts/play-full-course.sh --trees; then exit 1; fi
 printf bad > data/unreal/back-nine-smooth/play_surface.bin

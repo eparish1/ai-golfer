@@ -18,6 +18,8 @@ void AGolfGameMode::StartPlay()
     if (UWorld* World = GetWorld();
         World && FParse::Param(FCommandLine::Get(), TEXT("GolfLightTrees")))
     {
+        const bool bTreeRenderBudget = FParse::Param(FCommandLine::Get(), TEXT("GolfTreeRenderBudget"));
+        int32 BudgetedClusters = 0;
         int32 Removed = 0;
         int32 Total = 0;
         const FName NativeTreeTag(TEXT("AIGolferNativeTree"));
@@ -43,6 +45,21 @@ void AGolfGameMode::StartPlay()
             {
                 continue;
             }
+            if (bTreeRenderBudget)
+            {
+                constexpr int32 MaxEndCm = 37500;
+                constexpr int32 FadeStartCm = 32500;
+                const int32 AuthoredEnd = Trees->InstanceEndCullDistance;
+                if (AuthoredEnd <= 0 || AuthoredEnd > MaxEndCm)
+                {
+                    const int32 AuthoredStart = Trees->InstanceStartCullDistance;
+                    Trees->SetCullDistances(AuthoredStart > 0 ? FMath::Min(AuthoredStart, FadeStartCm)
+                        : FadeStartCm, MaxEndCm);
+                }
+                // Keep lighting and shadows on the rest of the course.
+                Trees->SetCastShadow(false);
+                ++BudgetedClusters;
+            }
             Total += Count;
             TArray<int32> Remove;
             for (int32 Index = Count - 1; Index >= 0; --Index)
@@ -57,7 +74,8 @@ void AGolfGameMode::StartPlay()
                 Removed += Remove.Num();
             }
         }
-        UE_LOG(LogTemp, Display, TEXT("Light trees: removed %d of %d eligible instances"), Removed, Total);
+        UE_LOG(LogTemp, Display, TEXT("Light trees: removed %d of %d instances; render budget on %d groups"),
+            Removed, Total, BudgetedClusters);
     }
     Super::StartPlay();
 }

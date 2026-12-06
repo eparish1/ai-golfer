@@ -154,9 +154,15 @@ is loaded at a time.
 By default the launcher uses your existing smooth back nine if available,
 or your original map. Use `--back original` or `--back smooth` to choose.
 Air graphics remain the default. The full-course launcher also keeps about
-60% of the trees in large, generated woodland groups by default. This works
-with already-built maps and leaves terrain and ornamental plantings alone.
-Use `--trees full` to restore the original density on both nines.
+60% of the trees in large, generated woodland groups by default, caps those
+groups' draw distance at 375 m, and turns off their dynamic tree shadows.
+This works with existing maps and doesn't change terrain, water, or ornamental
+plantings. Use `--trees thinned` for the same density with the original draw
+distance and shadows, or `--trees full` to restore the original woodland.
+To compare rendering on the same tee with frame timings, use
+`--stats -- --commentary=local`, then repeat with
+`--trees thinned --stats -- --commentary=local`. To isolate commentary,
+repeat the first run without the local override and compare during speech.
 Full-course play requests ChatGPT commentary for every line when you're
 signed in, with local commentary as a fallback. Add `-- --commentary=local`
 for offline play or `-- --commentary=chatgpt` for highlights only.

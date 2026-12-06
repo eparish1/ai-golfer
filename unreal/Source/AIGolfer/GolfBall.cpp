@@ -1,6 +1,11 @@
 #include "GolfBall.h"
+#include "GolfBallVisual.h"
 #include "GolfCoursePaths.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/Engine.h"
+#include "Materials/Material.h"
+#include "ProceduralMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -17,16 +22,57 @@ double Horizontal(golf::Vec a,golf::Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 }
 AGolfBall::AGolfBall(){
     PrimaryActorTick.bCanEverTick=true;
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("BallCenter")));
     Mesh=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GolfBallMesh"));
-    SetRootComponent(Mesh);
+    Mesh->SetupAttachment(GetRootComponent());
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Mesh->SetMobility(EComponentMobility::Movable);
     if(auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"))){
         Mesh->SetStaticMesh(Sphere);
         Mesh->SetRelativeScale3D(FVector(2*golf::Radius));
     }
+    DimpleMesh=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("DimpledBall"));
+    DimpleMesh->SetupAttachment(GetRootComponent());
+    DimpleMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    DimpleMesh->SetMobility(EComponentMobility::Movable);
 }
-void AGolfBall::BeginPlay(){Super::BeginPlay();LoadSurface();PrepareShotSound();}
+void AGolfBall::PrepareVisualBall(){
+    // The built-in vertex-color material is already supplied by Unreal in
+    // development builds. The stock sphere remains a fallback for cooked
+    // profiles that omit it; neither case needs a new map or imported asset.
+    auto* Material=GEngine?GEngine->VertexColorMaterial.Get():nullptr;
+    if(!Material)return;
+    struct FGeometry {
+        TArray<FVector> Positions, Normals;
+        TArray<FLinearColor> Colors;
+        TArray<int32> Indices;
+    };
+    static const FGeometry Skin=[](){
+        FGeometry Result;
+        golf::makeGolfSkin(
+            [&Result](const golf::BallSkinVertex& V){
+                Result.Normals.Emplace(V.normal.x,V.normal.y,V.normal.z);
+                Result.Colors.Emplace(float(V.color.x),float(V.color.y),float(V.color.z),1.f);
+                return Result.Positions.Add(ToUnrealVector(V.position*golf::Radius));
+            },
+            [&Result](int A,int B,int C){
+                // Unreal's procedural mesh uses clockwise triangles.
+                Result.Indices.Add(A);Result.Indices.Add(C);Result.Indices.Add(B);
+            });
+        return Result;
+    }();
+    DimpleMesh->SetMaterial(0,Material);
+    DimpleMesh->CreateMeshSection_LinearColor(0,Skin.Positions,Skin.Indices,Skin.Normals,
+        TArray<FVector2D>(),Skin.Colors,TArray<FProcMeshTangent>(),false,false);
+    Mesh->SetVisibility(false);
+    Mesh->SetCastShadow(false);
+}
+void AGolfBall::BeginPlay(){
+    Super::BeginPlay();
+    PrepareVisualBall();
+    LoadSurface();
+    PrepareShotSound();
+}
 void AGolfBall::LoadSurface(){
     for(TActorIterator<ALandscapeProxy> It(GetWorld());It;++It){
         FVector Extent;It->GetActorBounds(false,CourseCenter,Extent);break;
@@ -70,7 +116,9 @@ bool AGolfBall::PlaceAt(const FVector& Near){
     State={ToSIVector(Hit.ImpactPoint+Hit.ImpactNormal*(golf::Radius*100.+.1)),{},{},golf::Phase::Rest};
     Trail.Reset();
     Accumulator=0;HasLanding=HasShot=false;FlightTime=Apex=0;
-    SetActorLocation(ToUnrealVector(State.pos));return true;
+    DisplayRotation=FQuat::Identity;
+    SetActorLocationAndRotation(ToUnrealVector(State.pos),DisplayRotation);
+    return true;
 }
 bool AGolfBall::ReadyToStrike() const {
     return !IsMoving() && !NeedsRelief() && !IsHoled();
@@ -189,13 +237,23 @@ void AGolfBall::Advance(){
         if(State.phase==golf::Phase::Water)
             PlayShotCue(ShotContacts.impact(golf::Surface::Water),Hit.ImpactPoint,.44,.91);
         FHitResult Next;
-        if(GroundAt(ToUnrealVector(State.pos),Next)){
+        const bool bHasFloor=GroundAt(ToUnrealVector(State.pos),Next);
+        if(bHasFloor){
             // The vertical trace already fixes XY. Adding the normal offset in XY
             // each 240 Hz step creates a spurious downhill displacement.
             const FVector Floor=Next.ImpactPoint+FVector(0,0,(100*golf::Radius+.1)/FMath::Max(Next.ImpactNormal.Z,.25));
             if(ToUnrealVector(State.pos).Z-Floor.Z>15 && State.phase!=golf::Phase::Water){State.phase=golf::Phase::Flight;}
             else State.pos=ToSIVector(Floor);
         }else if(State.phase==golf::Phase::Roll)State.phase=golf::Phase::Flight;
+        // Integrate only physical rolling displacement, before the cup
+        // snaps the ball down; relief and teleports must not spin the mesh.
+        if(bHasFloor && (State.phase==golf::Phase::Roll || State.phase==golf::Phase::Rest)){
+            const auto Rotation=golf::rollVisual(Previous,State.pos,Normal(Next.ImpactNormal));
+            if(Rotation.radians>0.){
+                DisplayRotation=FQuat(FVector(Rotation.axis.x,Rotation.axis.y,Rotation.axis.z),
+                                      Rotation.radians)*DisplayRotation;
+            }
+        }
         if(bHasCup && State.phase!=golf::Phase::Water) {
             if(!InCourse(ToUnrealVector(State.pos))) {
                 State.phase=golf::Phase::OutOfBounds; State.vel={}; State.spin={};
@@ -213,7 +271,8 @@ void AGolfBall::Tick(float DeltaSeconds){
     if(!IsMoving())return;
     Accumulator+=FMath::Clamp(double(DeltaSeconds),0.,.25);
     while(Accumulator>=golf::Dt && IsMoving()){Advance();Accumulator-=golf::Dt;}
-    SetActorLocation(ToUnrealVector(State.pos));
+    DisplayRotation.Normalize();
+    SetActorLocationAndRotation(ToUnrealVector(State.pos),DisplayRotation);
     if(!IsMoving()&&HasShot)UE_LOG(LogTemp,Display,TEXT("%s"),*Summary());
 }
 FString AGolfBall::Summary() const {

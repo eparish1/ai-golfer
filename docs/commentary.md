@@ -3,8 +3,9 @@
 - **Local** (default): bottom-center captions from the first tee, with offline
   calls on fairway drives, approaches onto the green, and highlights.
 - **Voice** (optional): reads the caption with the configured macOS system
-  voice using `/usr/bin/say`. Text is the default. Adds no cloud speech cost,
-  and doesn't use or imitate a named broadcaster's voice. Voice can overlap
+  voice using `/usr/bin/say` at an unhurried 145 words per minute. Text is
+  the default. The short calls and deliberate pauses are original, not an
+  impersonation or a voice clone. There is no cloud speech cost. Voice can overlap
   with other game sounds. `-nosound` also suppresses speech.
 - **AI** (optional): a local Python broker requests short rewrites for selected
   highlights. Ordinary outcomes are local. Start with an API project key

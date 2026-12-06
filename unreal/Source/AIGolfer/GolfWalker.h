@@ -25,6 +25,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     void RoundHUD(TArray<FString>& Lines, float& Power) const;
     void AddBroadcastCaption(TArray<FString>& Lines) const;
+    struct FGreenGridLine { FVector A, B; bool bCenter; };
+    struct FGreenGridBead { FVector Point, Downhill; double Grade; };
+    void GreenGridHUD(const TArray<FGreenGridLine>*& Lines,const TArray<FGreenGridBead>*& Beads) const;
     bool RoundTarget(FVector& Target) const;
     const TArray<FVector>* RoundFlightTrail() const;
     double RoundTrailOpacity() const;
@@ -75,10 +78,10 @@ private:
     void TogglePuttRange();
     bool CanReadGreen() const;
     void DrawPuttingRead();
-    struct FGreenReadSample { FVector Point, Up; };
-    TArray<FGreenReadSample> GreenReadSamples;
+    TArray<FGreenGridLine> GreenGridLines;
+    TArray<FGreenGridBead> GreenGridBeads;
     FVector GreenReadLie=FVector::ZeroVector;
-    double GreenReadYaw=0., GreenReadAt=-1.;
+    double GreenReadAt=-1.;
     TArray<FVector> PuttPreview;
     double NextPuttPreview=0.;
     bool bPuttView=false;

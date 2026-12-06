@@ -84,6 +84,19 @@ bash scripts/setup-back-nine.sh --smooth --upgrade
 bash scripts/setup-back-nine.sh --smooth --play
 ```
 
+### Reading the green
+
+On the green, press **G** to step behind the ball. The green read shows a
+two-foot grid sampled from the terrain, with dots moving downhill and gold
+dots on steeper breaks. The center line points from the lie toward the cup;
+it is not the predicted putt. The short white line shows your aim, and the
+gold preview appears while you set power.
+
+With the read open, a low follow camera automatically tracks your putt, even
+when normal shot follow is off. Look for the navy alignment stripe rotating
+on the full-size ball. Press **B** to leave the camera or **C** at address to
+turn off the read and its automatic camera. No map rebuild is needed.
+
 ### MacBook Air runtime profile
 
 Play the existing smooth back-nine map with the lightweight Air settings:

@@ -18,8 +18,8 @@ MAX_CALLS=12
 DEFAULT_CALLS=6
 MIN_INTERVAL=45.
 API="https://api.openai.com/v1/responses"
-INSTRUCTIONS=("Write one short, understated golf play-by-play sentence (at most 15 words). "
-              "Use only the given result, like an original tournament commentator. "
+INSTRUCTIONS=("Write one short golf play-by-play sentence (at most 15 words). "
+              "Use only the given result. Aim for the calm, unhurried delivery of an original Sunday golf broadcast, without imitating any real person. "
               "Do not add names, yardage, scores, weather, intentions, crowd reactions, advice, "
               "or claims not supplied. No quotes, labels, numbers, or exclamation marks.")
 

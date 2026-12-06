@@ -5,6 +5,7 @@
 #include "GolfShotSound.h"
 #include "GolfBall.generated.h"
 class UStaticMeshComponent;
+class UProceduralMeshComponent;
 class USoundAttenuation;
 
 UCLASS()
@@ -40,6 +41,10 @@ protected:
 private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UStaticMeshComponent> Mesh;
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<UProceduralMeshComponent> DimpleMesh;
+    FQuat DisplayRotation=FQuat::Identity;
+    void PrepareVisualBall();
     UPROPERTY(Transient)
     TObjectPtr<USoundAttenuation> ShotAttenuation;
     golf::ContactCues ShotContacts;

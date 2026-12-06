@@ -2,6 +2,7 @@
 #include "GolfCoursePaths.h"
 #include "GolfBall.h"
 #include "GolfConditions.h"
+#include "GolfGreenGrid.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "DrawDebugHelpers.h"
@@ -254,34 +255,48 @@ void AGolfWalker::DrawPuttingRead(){
         PuttPreview.Reset();NextPuttPreview=0.;return;
     }
     const FVector Lie=Ball->GetActorLocation();
-    const double Yaw=Controller->GetControlRotation().Yaw;
     const double Now=GetWorld()->GetTimeSeconds();
-    // This reads static terrain. Reuse the local grid until the ball moves
-    // or aim changes perceptibly; a fast pan samples at most 12 times/sec.
-    if(GreenReadAt<0. || Lie!=GreenReadLie ||
-       (Now-GreenReadAt>=1./12. && FMath::Abs(FMath::FindDeltaAngleDegrees(GreenReadYaw,Yaw))>=2.)){
+    // Fix the grid to the ball/cup, so aiming is smooth and does not trace
+    // the terrain again. Cache shared intersections, not individual lines.
+    if(GreenReadAt<0. || Lie!=GreenReadLie){
         GreenReadAt=Now;
         GreenReadLie=Lie;
-        GreenReadYaw=Yaw;
-        GreenReadSamples.Reset(30);
-        const FVector Forward=FRotator(0,Yaw,0).Vector();
+        GreenGridLines.Reset();
+        GreenGridBeads.Reset();
+        FVector Forward=(CupPoint-Lie).GetSafeNormal2D();
+        if(Forward.IsNearlyZero())Forward=FVector::ForwardVector;
         const FVector Right(-Forward.Y,Forward.X,0.);
-        for(int I=0;I<6;++I)for(int J=-2;J<=2;++J){
-            FGreenReadSample Sample;
-            if(Ball->SampleGreen(Lie+Forward*(I*100.)+Right*(J*100.),Sample.Point,Sample.Up))
-                GreenReadSamples.Add(Sample);
+        const auto Grid=golf::GreenGrid::forPutt(FVector::Dist2D(CupPoint,Lie));
+        struct FPoint { FVector Position=FVector::ZeroVector, Up=FVector::UpVector; bool bGreen=false; };
+        TArray<FPoint> Points;
+        Points.SetNum(Grid.size());
+        for(int I=Grid.Back;I<=Grid.front;++I)for(int J=Grid.Left;J<=Grid.Right;++J){
+            FPoint& Sample=Points[Grid.index(I,J)];
+            Sample.bGreen=Ball->SampleGreen(Lie+(Forward*I+Right*J)*Grid.SampleCm,Sample.Position,Sample.Up);
+            Sample.Position.Z+=.9;
         }
-    }
-    for(const auto& Sample:GreenReadSamples){
-        const FVector& Point=Sample.Point;
-        const FVector& Up=Sample.Up;
-        const double Grade=Up.Size2D()/Up.Z;
-        const FVector Dir=FVector(Up.X,Up.Y,0.).GetSafeNormal();
-        const FVector Tangent=FVector(Dir.X,Dir.Y,-FVector::DotProduct(Dir,Up)/Up.Z);
-        const FVector A=Point+FVector(0,0,3.);
-        const FColor Color=Grade>.04?FColor(245,170,65):FColor(145,215,185);
-        DrawDebugPoint(GetWorld(),A,4.f,Color,false,0.);
-        if(Grade>.002)DrawDebugDirectionalArrow(GetWorld(),A,A+Tangent*FMath::Clamp(Grade*650.,8.,35.),7.,Color,false,0.,0,1.2f);
+        for(int I=Grid.Back;I<=Grid.front;++I)for(int J=Grid.Left;J<=Grid.Right;++J){
+            const FPoint& A=Points[Grid.index(I,J)];
+            if(!A.bGreen)continue;
+            const auto Connect=[&](int R,int C,bool bCenter){
+                const FPoint& B=Points[Grid.index(R,C)];
+                if(B.bGreen)GreenGridLines.Add({A.Position,B.Position,bCenter});
+            };
+            if(J<Grid.Right && Grid.drawsAcross(I))Connect(I,J+1,false);
+            if(I<Grid.front && Grid.drawsForward(J))Connect(I+1,J,J==0);
+            // Beads at cell centers move downhill. Require all eight adjacent
+            // half-step samples to keep the beads off the fringe and bunkers.
+            if(I%2==0 || J%2==0 || I==Grid.front)continue;
+            bool bInterior=true;
+            for(int D=-1;D<=1;++D)for(int E=-1;E<=1;++E)
+                bInterior&=Points[Grid.index(I+D,J+E)].bGreen;
+            const double Grade=A.Up.Size2D()/A.Up.Z;
+            if(bInterior && Grade>.003){
+                const FVector Dir=A.Up.GetSafeNormal2D();
+                const FVector Downhill(Dir.X,Dir.Y,-A.Up.Size2D()/A.Up.Z);
+                GreenGridBeads.Add({A.Position,Downhill,Grade});
+            }
+        }
     }
     if(bCharging){
         if(Now>=NextPuttPreview){
@@ -292,6 +307,14 @@ void AGolfWalker::DrawPuttingRead(){
             DrawDebugLine(GetWorld(),PuttPreview[I-1],PuttPreview[I],FColor(255,220,115),false,0.,0,1.5f);
         if(!PuttPreview.IsEmpty())DrawDebugPoint(GetWorld(),PuttPreview.Last(),9.f,FColor::Yellow,false,0.);
     }else{PuttPreview.Reset();NextPuttPreview=0.;}
+}
+void AGolfWalker::GreenGridHUD(const TArray<FGreenGridLine>*& Lines,
+                              const TArray<FGreenGridBead>*& Beads) const {
+    Lines=nullptr;
+    Beads=nullptr;
+    if(GreenReadAt<0. || !bPuttView || !CanReadGreen() || bFollowing)return;
+    Lines=&GreenGridLines;
+    Beads=&GreenGridBeads;
 }
 bool AGolfWalker::PuttAimGuide(FVector& From,FVector& To) const {
     if(!CanReadGreen()||!IsAtBall()||!Controller)return false;
@@ -405,7 +428,7 @@ void AGolfWalker::HitShot(float Power,double Error){
     LastStrike=FMath::Abs(Error)<.12?TEXT("Clean strike"):Error<0.?TEXT("Early strike / left bias"):TEXT("Late strike / right bias");
     FollowDirection=FRotator(0,Yaw,0).Vector();
     bFollowPutt=bPutt;
-    if(bFollowEnabled)StartFollowCamera(Yaw,bPutt);
+    if(bFollowEnabled || (bPutt && bPuttView))StartFollowCamera(Yaw,bPutt);
     if(bRoundReady){
         ShotStoppedAt=-1.;
         bLastStrokeWasPutt=bPutt;
@@ -418,6 +441,7 @@ void AGolfWalker::HitShot(float Power,double Error){
 }
 void AGolfWalker::ToggleFollowCamera(){
     if(bHoleSelector)return;
+    if(bFollowing && bFollowPutt && !bFollowEnabled){StopFollowCamera();return;}
     bFollowEnabled=!bFollowEnabled;
     if(!bFollowEnabled)StopFollowCamera();
     else if(ReferenceView<0&&IsValid(Ball)&&Ball->IsMoving()&&Controller)
@@ -459,8 +483,9 @@ void AGolfWalker::TickFollowCamera(float DeltaSeconds){
         if(FollowStoppedAt<0.)FollowStoppedAt=Now;
         if(Now-FollowStoppedAt>1.35){StopFollowCamera();return;}
     }else FollowStoppedAt=-1.;
-    const FVector Target=Ball->GetActorLocation()+FVector(0,0,bFollowPutt?3.:20.);
-    const FVector Desired=Target-FollowDirection*(bFollowPutt?160.:750.)+FVector(0,0,bFollowPutt?70.:290.);
+    const FVector BallAt=Ball->GetActorLocation();
+    const FVector Target=BallAt+FVector(0,0,bFollowPutt?3.:20.);
+    const FVector Desired=Target-FollowDirection*(bFollowPutt?92.:750.)+FVector(0,0,bFollowPutt?38.:290.);
     FCollisionQueryParams Params(SCENE_QUERY_STAT(GolfFollowCamera),true,this);
     Params.AddIgnoredActor(Ball);
     Params.AddIgnoredActor(FollowCamera);
@@ -470,11 +495,12 @@ void AGolfWalker::TickFollowCamera(float DeltaSeconds){
         Position=Hit.ImpactPoint+(Target-Hit.ImpactPoint).GetSafeNormal()*15.;
     // Follow the ball's translation directly; smooth the look rotation so
     // rapid terrain/collision adjustments do not whip the view.
-    const FRotator Look=(Target-Position).Rotation();
+    const FVector LookAt=Target+(bFollowPutt?FollowDirection*48.:FVector::ZeroVector);
+    const FRotator Look=(LookAt-Position).Rotation();
     const FRotator Rotation=DeltaSeconds>0.f
         ? FMath::RInterpTo(FollowCamera->GetActorRotation(),Look,DeltaSeconds,15.f):Look;
     FollowCamera->SetActorLocationAndRotation(Position,Rotation);
-    FollowCamera->GetCameraComponent()->SetFieldOfView(bFollowPutt?55.f:64.f);
+    FollowCamera->GetCameraComponent()->SetFieldOfView(bFollowPutt?48.f:64.f);
 }
 void AGolfWalker::Tick(float DeltaSeconds){
     Super::Tick(DeltaSeconds);
@@ -659,7 +685,7 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
                     Lines.Add(FString::Printf(TEXT("%s (%d ft flat)  /  X: pace  /  C: view"),
                         PuttRange==golf::PuttRange::Touch?TEXT("Touch"):TEXT("Lag"),
                         int32(golf::maxFlatPuttFeet(PuttRange))));
-                    Lines.Add(FString::Printf(TEXT("Cup elevation: %+.1f in | %s"),(CupPoint.Z-Ball->GetActorLocation().Z+100*golf::Radius)/2.54,bPuttView?TEXT("Downhill arrows; preview during power"):TEXT("C: green read")));
+                    Lines.Add(FString::Printf(TEXT("Cup elevation: %+.1f in | %s"),(CupPoint.Z-Ball->GetActorLocation().Z+100*golf::Radius)/2.54,bPuttView?TEXT("Dots flow downhill | gold: putt preview"):TEXT("C: grid and putt camera")));
                 }
             }else Lines.Add(FString::Printf(TEXT("%s   /   %.1f yd to pin   /   %d strokes"),Clubs[ClubIndex].Name,Yards,Round.strokes));
             if(!Ball->NeedsRelief()&&!Ball->IsMoving()){
@@ -670,7 +696,7 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
                         LieName(Ball->LieSurface()),Grade.forward,Grade.right));
                 }else Lines.Add(FString::Printf(TEXT("Lie: %s"),LieName(Ball->LieSurface())));
             }
-            if(Ball->HasShotData()&&!Ball->IsMoving()){
+            if(Ball->HasShotData()&&!Ball->IsMoving()&&!(bPutting && bPuttView)){
                 double Carry, Total;
                 const bool bHasCarry=Ball->GetDistances(Carry,Total);
                 if(bLastStrokeWasPutt)Lines.Add(FString::Printf(TEXT("Last putt finished %.1f ft from its start"),3.*Total));
@@ -685,7 +711,9 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
             else if(!IsAtBall())Lines.Add(TEXT("G: walk up to your ball"));
             else if(bCharging)Lines.Add(bThreeClick?(bSnapStage?TEXT("Click at 6 o\u2019clock to strike"):TEXT("Release to lock power")):TEXT("Release to strike"));
             else Lines.Add(bThreeClick?TEXT("Hold to start swing  /  Q/E: club  /  G: ball"):TEXT("Hold click for power  /  Q/E: club  /  G: ball"));
-            Lines.Add(FString::Printf(TEXT("M: %s | B: follow %s"),bThreeClick?TEXT("classic circular"):TEXT("hold/release"),bFollowEnabled?TEXT("ON"):TEXT("OFF")));
+            if(!bFollowing)Lines.Add(FString::Printf(TEXT("M: %s | B: follow %s"),bThreeClick?TEXT("classic circular"):TEXT("hold/release"),
+                bFollowEnabled?TEXT("ON"):bPuttView && bLastStrokeWasPutt && Ball->IsMoving()?TEXT("OFF"):
+                bPuttView?TEXT("PUTTS"):TEXT("OFF")));
             if(!LastStrike.IsEmpty()&&!bCharging)Lines.Add(LastStrike);
         }
         break;

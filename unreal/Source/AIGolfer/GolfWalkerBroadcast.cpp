@@ -17,18 +17,18 @@ const TCHAR* LocalLine(golf::BroadcastBeat Beat,int Hole)
     const bool Alt=Hole%2==0;
     using BeatType=golf::BroadcastBeat;
     switch(Beat){
-    case BeatType::Fairway:return Alt?TEXT("A good drive. It settles in the fairway."):TEXT("That drive finds the fairway.");
-    case BeatType::Green:return Alt?TEXT("Safely aboard the green."):TEXT("That finds the putting surface.");
-    case BeatType::Water:return Alt?TEXT("That one finds the water."):TEXT("The water takes it.");
-    case BeatType::Out:return TEXT("That has gone out of bounds.");
+    case BeatType::Fairway:return Alt?TEXT("It settles in the short grass."):TEXT("The drive finds the fairway.");
+    case BeatType::Green:return Alt?TEXT("Safely onto the green."):TEXT("On the putting surface.");
+    case BeatType::Water:return Alt?TEXT("And the ball finds the water."):TEXT("That one finishes in the water.");
+    case BeatType::Out:return TEXT("That has crossed out of bounds.");
     case BeatType::Sand:return Alt?TEXT("It settles in the sand."):TEXT("That finishes in the bunker.");
-    case BeatType::Tight:return Alt?TEXT("Lovely approach. It finishes close."):TEXT("That approach leaves very little work.");
-    case BeatType::LongPutt:return Alt?TEXT("From long range, and it drops."):TEXT("A long putt, all the way in.");
+    case BeatType::Tight:return Alt?TEXT("A lovely approach. Very little left."):TEXT("That will leave a short putt.");
+    case BeatType::LongPutt:return Alt?TEXT("From long range. And it drops."):TEXT("A long putt. All the way in.");
     case BeatType::Ace:return TEXT("A hole in one.");
-    case BeatType::Eagle:return TEXT("A big move under par.");
-    case BeatType::Birdie:return Alt?TEXT("That will go down as a birdie."):TEXT("Birdie goes on the card.");
-    case BeatType::Par:return Alt?TEXT("And that is a par."):TEXT("It's a par in the end.");
-    case BeatType::Bogey:return TEXT("That's a bogey on the card.");
+    case BeatType::Eagle:return TEXT("A fine hole. Well under par.");
+    case BeatType::Birdie:return Alt?TEXT("And that is a birdie."):TEXT("Birdie goes on the card.");
+    case BeatType::Par:return Alt?TEXT("And that is a par."):TEXT("Par goes on the card.");
+    case BeatType::Bogey:return TEXT("That will go down as a bogey.");
     case BeatType::Double:return TEXT("A costly hole on the card.");
     default:return TEXT("");
     }
@@ -69,8 +69,8 @@ void AGolfWalker::WelcomeBroadcast()
     if(bBroadcastMuted || bBroadcastWelcomed)return;
     bBroadcastWelcomed=true;
     ShowBroadcast(bFullRound && Round.hole()==10
-        ? TEXT("We head to the back nine at Augusta.")
-        : TEXT("Welcome to Augusta. Let's head to the tee."));
+        ? TEXT("The front nine is in the books. On to the tenth.")
+        : TEXT("Welcome to Augusta. We are just about ready on the tee."));
 }
 
 void AGolfWalker::ClearBroadcast()
@@ -100,7 +100,7 @@ void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan)
 #if PLATFORM_MAC
     if(bBroadcastSpoken){
         // Native system voice, no cloud speech, no shell, no custom voice clone.
-        const FString Args=TEXT("\"")+BroadcastCaption+TEXT("\"");
+        const FString Args=TEXT("-r 145 \"")+BroadcastCaption+TEXT("\"");
         BroadcastVoice=FPlatformProcess::CreateProc(TEXT("/usr/bin/say"),*Args,
             false,true,true,nullptr,0,nullptr,nullptr);
     }

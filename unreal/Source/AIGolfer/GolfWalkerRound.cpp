@@ -144,8 +144,12 @@ bool AGolfWalker::SetUpCurrentHole()
         NewBall->Destroy();
         return false;
     }
-    if(IsValid(Ball))Ball->Destroy();
+    if(IsValid(Ball)){
+        RemoveTickPrerequisiteActor(Ball);
+        Ball->Destroy();
+    }
     Ball=NewBall;
+    AddTickPrerequisiteActor(Ball);
     ClearBroadcast();
     bSundayPin=bUseSunday;
     if(bSeasonMode){

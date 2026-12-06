@@ -1,5 +1,7 @@
 #include "GolfRoundHUD.h"
 #include "GolfWalker.h"
+#include "GolfGreenGrid.h"
+#include "Engine/World.h"
 #include "Engine/Canvas.h"
 #include "GameFramework/PlayerController.h"
 
@@ -36,6 +38,33 @@ void AGolfRoundHUD::DrawHUD()
     }
     const float Scale=FMath::Clamp(float(Canvas->SizeX)/1280.f,.68f,1.25f);
     const float X=24.f*Scale, Y=24.f*Scale, Row=24.f*Scale;
+    const TArray<AGolfWalker::FGreenGridLine>* GridLines=nullptr;
+    const TArray<AGolfWalker::FGreenGridBead>* GridBeads=nullptr;
+    Walker->GreenGridHUD(GridLines,GridBeads);
+    if(GridLines && GridBeads){
+        const auto Project=[&](const FVector& P,FVector2D& At){
+            return PlayerOwner->ProjectWorldLocationToScreen(P,At)
+                && At.X>=-ScreenW && At.X<=2.f*ScreenW
+                && At.Y>=-ScreenH && At.Y<=2.f*ScreenH;
+        };
+        // Constant screen-space widths make the lines legible close up and
+        // at the far end of the green without the old oversized arrows.
+        for(const auto& Line:*GridLines){
+            FVector2D A,B;
+            if(!Project(Line.A,A) || !Project(Line.B,B))continue;
+            DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.035f,.095f,.04f,.72f),2.4f*Scale);
+            const FLinearColor Ink=Line.bCenter?FLinearColor(.95f,.89f,.53f,.75f):FLinearColor(.89f,1.f,.83f,.65f);
+            DrawLine(A.X,A.Y,B.X,B.Y,Ink,1.05f*Scale);
+        }
+        const double Now=GetWorld()->GetTimeSeconds();
+        for(const auto& Bead:*GridBeads){
+            FVector2D B;
+            if(!Project(Bead.Point+Bead.Downhill*golf::greenBeadOffset(Now,Bead.Grade),B))continue;
+            const FLinearColor Dot=Bead.Grade>.045?FLinearColor(1.f,.73f,.23f):FLinearColor(.88f,1.f,.86f);
+            DrawRect(FLinearColor(.035f,.085f,.035f,.88f),B.X-3.f*Scale,B.Y-3.f*Scale,6.f*Scale,6.f*Scale);
+            DrawRect(Dot,B.X-2.f*Scale,B.Y-2.f*Scale,4.f*Scale,4.f*Scale);
+        }
+    }
     const float Meter=Power>=0.f?Row*1.3f:0.f;
     const float W=FMath::Min(580.f*Scale,float(Canvas->SizeX)-2.f*X);
     DrawRect(FLinearColor(.017f,.034f,.022f,.87f),X,Y,W,Row*(Lines.Num()+.5f)+Meter);

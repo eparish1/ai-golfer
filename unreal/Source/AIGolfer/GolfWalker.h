@@ -4,6 +4,7 @@
 #include "GolfRound.h"
 #include "GolfPutting.h"
 #include "GolfSwing.h"
+#include "GolfSeason.h"
 #include "GolfWalker.generated.h"
 
 class UCameraComponent;
@@ -78,6 +79,15 @@ private:
     bool bPuttView=false;
     bool bLastStrokeWasPutt=false;
     golf::PuttRange PuttRange=golf::PuttRange::Touch;
+    bool LoadSeason();
+    bool SaveSeason(const golf::Season& Card);
+    void PostSeasonHole();
+    void ToggleLeaderboard();
+    void AddSeasonLeaderboard(TArray<FString>& Lines) const;
+    golf::Season Season;
+    std::size_t SeasonEvent=0;
+    bool bSeasonEventBoard=false;
+    bool bSeasonMode=false, bShowLeaderboard=false, bSeasonUnsaved=false, bSeasonScoreError=false;
     void AdvanceRound();
     void ToggleHoleSelector();
     void PreviousHoleChoice();

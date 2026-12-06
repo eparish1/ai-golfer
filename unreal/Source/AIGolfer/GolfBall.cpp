@@ -79,6 +79,7 @@ void AGolfBall::BeginShot() {
     Trail.Reset();
     if (State.phase==golf::Phase::Flight) Trail.Add(ToUnrealVector(State.pos));
     Start=State.pos;
+    Air.windReferenceZ=Start.z;
     Landing=Start;
     HasShot=true;
     HasLanding=false;
@@ -98,7 +99,10 @@ bool AGolfBall::Putt(double SpeedMps,double Yaw){
     HasLanding=true;
     return true;
 }
-void AGolfBall::SetWind(FVector WindMps){Air.wind=Normal(WindMps);}
+void AGolfBall::SetWind(FVector WindMps,double WindShear){
+    Air.wind=Normal(WindMps);
+    Air.windShear=WindShear;
+}
 bool AGolfBall::LieNormal(FVector& Normal) const {
     FHitResult Hit;
     if(!GroundAt(GetActorLocation(),Hit))return false;

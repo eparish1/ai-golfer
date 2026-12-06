@@ -48,6 +48,7 @@ void AGolfWalker::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("ReferenceView", IE_Pressed, this, &AGolfWalker::CycleReferenceView);
     Input->BindAction("GolfHit", IE_Pressed, this, &AGolfWalker::PressShot);
     Input->BindAction("GolfHit", IE_Released, this, &AGolfWalker::ReleaseShot);
+    Input->BindAction("GolfLeaderboard", IE_Pressed, this, &AGolfWalker::ToggleLeaderboard);
     Input->BindAction("GolfNextHole", IE_Pressed, this, &AGolfWalker::AdvanceRound);
     Input->BindAction("GolfNextClub", IE_Pressed, this, &AGolfWalker::NextClub);
     Input->BindAction("GolfPreviousClub", IE_Pressed, this, &AGolfWalker::PreviousClub);
@@ -215,7 +216,7 @@ float AGolfWalker::ShotPower() const {
     return float(FMath::Clamp((GetWorld()->GetTimeSeconds()-ChargeStart)/SwingPowerSeconds(),0.,Limit));
 }
 bool AGolfWalker::CanReadGreen() const {
-    return !bHoleSelector && bRoundReady && Round.phase==golf::RoundPhase::Playing && ReferenceView<0 && !bFlying
+    return !bHoleSelector && !bShowLeaderboard && bRoundReady && Round.phase==golf::RoundPhase::Playing && ReferenceView<0 && !bFlying
         && ClubIndex==PutterIndex && IsValid(Ball) && Ball->IsOnGreen()
         && !Ball->IsMoving() && !Ball->NeedsRelief() && !Ball->IsHoled();
 }
@@ -314,7 +315,7 @@ void AGolfWalker::CancelSwing(){
     NextPuttPreview=0.;
 }
 bool AGolfWalker::CircularSwing(float& Cursor,float& Locked,bool& Active,bool& Returning) const {
-    if(bHoleSelector||!bThreeClick||bFollowing||ReferenceView>=0||bFlying||!Controller)return false;
+    if(bHoleSelector||bShowLeaderboard||!bThreeClick||bFollowing||ReferenceView>=0||bFlying||!Controller)return false;
     if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||!IsAtBall()))return false;
     if(IsValid(Ball)&&(Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled()))return false;
     Active=bCharging;
@@ -345,7 +346,7 @@ void AGolfWalker::TickSwing(){
     }
 }
 void AGolfWalker::PressShot(){
-    if(bHoleSelector||ReferenceView>=0||bFlying||bFollowing||!Controller||!EnsureBall()||
+    if(bHoleSelector||bShowLeaderboard||ReferenceView>=0||bFlying||bFollowing||!Controller||!EnsureBall()||
         Ball->IsMoving()||Ball->NeedsRelief()||Ball->IsHoled())return;
     if(!Holes.IsEmpty()&&(!bRoundReady||Round.phase!=golf::RoundPhase::Playing))return;
     if(!Holes.IsEmpty()&&!IsAtBall()){GolfMessage(TEXT("Press G to return to your ball."));return;}
@@ -499,7 +500,14 @@ void AGolfWalker::Tick(float DeltaSeconds){
         if(!Ball->IsOnGreen()||Ball->NeedsRelief())bPuttView=false;
     }
     if(Ball->IsHoled()){
-        if(Round.holeOut())bShowScorecard=true;
+        if(Round.holeOut()){
+            bShowScorecard=true;
+            PostSeasonHole();
+            if(bSeasonMode && Round.phase==golf::RoundPhase::Finished){
+                bShowLeaderboard=true;
+                bSeasonEventBoard=!Season.complete();
+            }
+        }
     }else if(bWasMoving&&!Ball->IsMoving()&&!Ball->NeedsRelief()&&Ball->IsOnGreen()){
         ClubIndex=PutterIndex;
         PuttRange=golf::defaultPuttRange(FVector::Dist2D(CupPoint,Ball->GetActorLocation())/30.48);
@@ -521,7 +529,7 @@ void AGolfWalker::PreviousClub(){
     if(Holes.IsEmpty())ShowShot();
 }
 void AGolfWalker::ResetBall(){
-    if(bHoleSelector)return;
+    if(bHoleSelector||bShowLeaderboard)return;
     CancelSwing();
     if(!Holes.IsEmpty()){
         if(!bRoundReady||!bHasPriorLie||Round.phase!=golf::RoundPhase::Playing
@@ -541,6 +549,7 @@ void AGolfWalker::ResetBall(){
     }
 }
 void AGolfWalker::ShowShot(){
+    if(bShowLeaderboard){bSeasonEventBoard=!bSeasonEventBoard;return;}
     if(!Holes.IsEmpty()){bShowScorecard=!bShowScorecard;return;}
     GolfMessage(FString::Printf(TEXT("%s | %s"),Clubs[ClubIndex].Name,IsValid(Ball)?*Ball->Summary():TEXT("Ball not launched")));
 }
@@ -564,18 +573,18 @@ void AGolfWalker::GoToBall(){
     }
 }
 bool AGolfWalker::RoundTarget(FVector& Target) const {
-    if(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||ReferenceView>=0)return false;
+    if(!bRoundReady||bShowLeaderboard||Round.phase!=golf::RoundPhase::Playing||ReferenceView>=0)return false;
     Target=CupPoint+FVector(0,0,ClubIndex==PutterIndex?18.:150.);
     return true;
 }
 const TArray<FVector>* AGolfWalker::RoundFlightTrail() const {
-    return bRoundReady && IsValid(Ball) && ReferenceView<0 ? &Ball->FlightTrail() : nullptr;
+    return bRoundReady && !bShowLeaderboard && IsValid(Ball) && ReferenceView<0 ? &Ball->FlightTrail() : nullptr;
 }
 double AGolfWalker::RoundTrailOpacity() const {
     return ShotStoppedAt<0. ? 1. : FMath::Clamp(1.-(GetWorld()->GetTimeSeconds()-ShotStoppedAt-2.)/3.,0.,1.);
 }
 bool AGolfWalker::RoundWind(FVector2D& RelativeMph) const {
-    if(!bRoundReady||Round.phase!=golf::RoundPhase::Playing||!Controller||ReferenceView>=0||ClubIndex==PutterIndex)return false;
+    if(!bRoundReady||bShowLeaderboard||Round.phase!=golf::RoundPhase::Playing||!Controller||ReferenceView>=0||ClubIndex==PutterIndex)return false;
     const auto Wind=golf::relativeToAim({CourseWind.X,CourseWind.Y,0},Controller->GetControlRotation().Yaw);
     RelativeMph=FVector2D(Wind.right,-Wind.forward)/.44704;
     return true;
@@ -590,6 +599,11 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         return;
     }
     if(!bRoundReady){Lines.Add(TEXT("Loading back nine…"));return;}
+    if(bShowLeaderboard){
+        Power=-1.f;
+        AddSeasonLeaderboard(Lines);
+        return;
+    }
     if(bHoleSelector){
         Power=-1.f;
         Lines.Add(TEXT("SELECT HOLE  |  AUGUSTA BACK NINE"));
@@ -608,6 +622,13 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         Lines.Add(ReferenceViewTitle);
         Lines.Add(TEXT("V: next view / return to play"));
         return;
+    }
+    if(bSeasonMode){
+        const auto& Event=golf::SeasonEvents[SeasonEvent];
+        Lines.Add(FString::Printf(TEXT("EVENT %d / %d  |  %s"),
+            int32(SeasonEvent+1),int32(golf::SeasonEvents.size()),UTF8_TO_TCHAR(Event.name)));
+        if(Round.phase==golf::RoundPhase::Playing && !bCharging)
+            Lines.Add(UTF8_TO_TCHAR(Event.conditions));
     }
     switch(Round.phase) {
     case golf::RoundPhase::Playing:
@@ -658,7 +679,8 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         break;
     case golf::RoundPhase::Finished:
         Lines.Add(FString::Printf(TEXT("BACK NINE COMPLETE  |  %d strokes  |  %+d to par"),Round.total(),Round.total()-Round.totalPar()));
-        Lines.Add(TEXT("Enter: new round"));
+        Lines.Add(!bSeasonMode?TEXT("Enter: new round"):
+            Season.complete()?TEXT("Enter: start a new season"):TEXT("Enter: next event"));
         break;
     }
     if(bShowScorecard||Round.phase!=golf::RoundPhase::Playing){
@@ -669,5 +691,9 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         }
         Lines.Add(FString::Printf(TEXT("Completed: %d strokes / %+d to par"),Round.total(),Round.total()-Round.completedPar()));
     }else Lines.Add(TEXT("Tab: scorecard"));
-    Lines.Add(TEXT("H: select any hole"));
+    if(bSeasonMode){
+        if(bSeasonScoreError)Lines.Add(TEXT("Could not post score. Relaunch to resume."));
+        else if(bSeasonUnsaved)Lines.Add(TEXT("Not saved. Enter to retry."));
+        Lines.Add(TEXT("L: season leaderboard"));
+    }else Lines.Add(TEXT("H: select any hole"));
 }

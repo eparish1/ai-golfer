@@ -81,7 +81,9 @@ bool AGolfWalker::LoadBackNine()
     }
     if(!Round.start(Pars))return false;
     int32 StartHole=10;
-    if(FParse::Value(FCommandLine::Get(),TEXT("Hole="),StartHole)&&!Round.selectHole(StartHole))
+    bSeasonMode=FParse::Param(FCommandLine::Get(),TEXT("Season")) && LoadSeason();
+    bShowLeaderboard=bSeasonMode && Season.complete();
+    if(!bSeasonMode && FParse::Value(FCommandLine::Get(),TEXT("Hole="),StartHole)&&!Round.selectHole(StartHole))
         UE_LOG(LogTemp,Warning,TEXT("Invalid -Hole=%d; starting on hole 10."),StartHole);
     Holes=MoveTemp(Parsed);
     return true;
@@ -112,7 +114,7 @@ bool AGolfWalker::SetUpCurrentHole()
     };
     FHitResult Best;
     bool bUseSunday=false;
-    if(!FParse::Param(FCommandLine::Get(),TEXT("PracticePins"))){
+    if(bSeasonMode || !FParse::Param(FCommandLine::Get(),TEXT("PracticePins"))){
         static_assert(UE_ARRAY_COUNT(golf::Sunday2026)==golf::Round::Count);
         const auto& Offset=golf::Sunday2026[Round.index];
         bUseSunday=FindCup(H.Green+FVector(Offset.x,Offset.y,0),Best);
@@ -139,7 +141,11 @@ bool AGolfWalker::SetUpCurrentHole()
     if(IsValid(Ball))Ball->Destroy();
     Ball=NewBall;
     bSundayPin=bUseSunday;
-    Ball->SetWind(CourseWind);
+    if(bSeasonMode){
+        const auto& Event=golf::SeasonEvents[SeasonEvent];
+        CourseWind=FVector(Event.windX,Event.windY,0.);
+    }
+    Ball->SetWind(CourseWind,bSeasonMode?golf::SeasonEvents[SeasonEvent].shear:0.);
     ShotStoppedAt=-1.;
     CupPoint=Best.ImpactPoint;
     CupNormal=Best.ImpactNormal;
@@ -157,7 +163,7 @@ bool AGolfWalker::SetUpCurrentHole()
 
 void AGolfWalker::ToggleHoleSelector()
 {
-    if(!bRoundReady)return;
+    if(!bRoundReady || bSeasonMode)return;
     if(bHoleSelector){bHoleSelector=false;return;}
     if(!IsValid(Ball)||Ball->IsMoving()||bCharging)return;
     bHoleSelector=true;
@@ -188,14 +194,39 @@ void AGolfWalker::AdvanceRound()
         return;
     }
     if(Round.phase==golf::RoundPhase::Playing)return;
+    if(bSeasonScoreError)return;
+    if(bSeasonUnsaved){
+        bSeasonUnsaved=!SaveSeason(Season);
+        if(bSeasonUnsaved)return;
+    }
     const golf::Round Previous=Round;
-    if(Round.phase==golf::RoundPhase::Holed)Round.next();
-    else Round.start(Previous.pars);
+    const golf::Season PreviousSeason=Season;
+    const std::size_t PreviousEvent=SeasonEvent;
+    const bool bNewSeason=bSeasonMode && Season.complete();
+    if(Round.phase==golf::RoundPhase::Holed){
+        if(!Round.next())return;
+    }else if(bSeasonMode){
+        if(bNewSeason){
+            if(!Season.newSeason())return;
+            SeasonEvent=0;
+        }else ++SeasonEvent;
+        if(!Season.restoreRound(Round,Previous.pars,SeasonEvent)){
+            Season=PreviousSeason;
+            SeasonEvent=PreviousEvent;
+            Round=Previous;
+            return;
+        }
+    }else Round.start(Previous.pars);
     if(!SetUpCurrentHole()){
         Round=Previous;
+        Season=PreviousSeason;
+        SeasonEvent=PreviousEvent;
         if(GEngine)GEngine->AddOnScreenDebugMessage(-1,8,FColor::Orange,
             TEXT("Could not load the next tee or cup. Check terrain and play data."));
+        return;
     }
+    // Keep the completed save until the first score of the new season is posted.
+    bShowLeaderboard=false;
 }
 
 void AGolfWalker::PlaceFlag()

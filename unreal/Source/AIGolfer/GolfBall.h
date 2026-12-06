@@ -24,7 +24,7 @@ public:
     bool IsOnGreen() const { return IsGreenAt(GetActorLocation()); }
     bool IsMoving() const { return State.phase==golf::Phase::Flight || State.phase==golf::Phase::Roll; }
     bool IsInWater() const { return State.phase==golf::Phase::Water; }
-    void SetWind(FVector WindMps);
+    void SetWind(FVector WindMps,double WindShear=0.);
     FString Summary() const;
     golf::Surface LieSurface() const { return SurfaceAt(GetActorLocation()); }
     bool LieNormal(FVector& Normal) const;

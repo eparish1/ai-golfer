@@ -40,6 +40,9 @@ check "$lite" 'stat fps,stat unit'
 standard="$(launch --play --profile standard --stats)"
 check "$standard" -ResX=1600
 check "$standard" '-ExecCmds=stat fps,stat unit'
+season="$(launch --play --season)"
+check "$season" -Season
+if launch --season; then exit 1; fi
 if check "$standard" 'grass.Enable'; then echo 'Standard profile changed graphics' >&2; exit 1; fi
 custom="$(launch --play --profile standard -- '-ExecCmds=stat gpu')"
 check "$custom" '-ExecCmds=stat gpu'

@@ -30,7 +30,13 @@ inline Ground properties(Surface s){
     }
 }
 struct Launch { double mph=120,elevation=17,rpm=6500,axisDeg=0,yawDeg=0; };
-struct Air { double density=1.225; Vec wind{}; double spinDecay=0.08; };
+struct Air {
+    double density=1.225;
+    Vec wind{};
+    double spinDecay=0.08;
+    double windShear=0.;           // expected fractional gain aloft
+    double windReferenceZ=0.;      // launch lie height in metres
+};
 struct Ball { Vec pos{},vel{},spin{}; Phase phase=Phase::Rest; };
 inline Ball launch(Vec pos,Launch l){
     double e=l.elevation*Pi/180,y=l.yawDeg*Pi/180,a=l.axisDeg*Pi/180;
@@ -64,8 +70,16 @@ inline bool capturesCup(Vec from, Vec to, Vec cup, double speed) {
         std::hypot(at.x-cup.x,at.y-cup.y)<=captureRadius;
 }
 
-inline Vec acceleration(Vec vel,Vec spin,const Air& air){
-    Vec u=vel-air.wind; double speed=norm(u);
+inline Vec windAtHeight(const Air& air,double z){
+    // Smoothly approach the exposed wind as the ball climbs. This is a
+    // launch-relative gameplay model, not a surveyed atmospheric profile.
+    if(air.windShear==0.)return air.wind;
+    const double h=std::max(0.,z-air.windReferenceZ);
+    const double scale=1.+air.windShear*h/(h+12.);
+    return {air.wind.x*scale,air.wind.y*scale,air.wind.z};
+}
+inline Vec acceleration(Vec vel,Vec spin,const Air& air,double z=0.){
+    Vec u=vel-windAtHeight(air,z); double speed=norm(u);
     Vec a{0,0,-G};
     if(speed<1e-8 || air.density<=0)return a;
     double ratio=Radius*norm(spin)/speed;
@@ -77,11 +91,12 @@ inline Vec acceleration(Vec vel,Vec spin,const Air& air){
 }
 inline void flight(Ball& b,const Air& air,double dt=Dt){
     // Explicit midpoint: second order position, velocity and spin evolution.
-    Vec a=acceleration(b.vel,b.spin,air);
+    Vec a=acceleration(b.vel,b.spin,air,b.pos.z);
     Vec mid=b.vel+a*(dt*.5);
     Vec spinMid=b.spin*std::exp(-air.spinDecay*dt*.5);
+    const double midZ=b.pos.z+b.vel.z*dt*.5;
     b.pos=b.pos+mid*dt;
-    b.vel=b.vel+acceleration(mid,spinMid,air)*dt;
+    b.vel=b.vel+acceleration(mid,spinMid,air,midZ)*dt;
     b.spin=b.spin*std::exp(-air.spinDecay*dt);
 }
 inline void impact(Ball& b,Vec normal,Surface surface){

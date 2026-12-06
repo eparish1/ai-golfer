@@ -107,6 +107,29 @@ the command) and compare after shaders finish compiling. At 30 FPS the frame
 budget is 33.3 ms. Set `UNREAL_SKIP_BUILD=1` for subsequent launches only after
 building these changes at least once.
 
+### Augusta Series (offline season)
+
+```bash
+bash scripts/setup-back-nine.sh --smooth --play --season
+```
+
+Play the Camellia Open, Amen Corner Invitational, and Sunday Finale: three
+nine-hole events on the existing course, with different wind conditions.
+The wind indicator shows the wind at your lie; higher shots encounter
+stronger wind in season mode. Putting is unchanged.
+
+Press **L** for the leaderboard. **Tab** switches the board between the
+current event and the full season, or opens your scorecard when the board
+is closed. Five fictional rivals post simulated scores through the same
+holes you have completed. This is offline, not online multiplayer.
+
+The game saves each completed hole and your best complete season locally.
+If you close the game mid-hole, it resumes from that tee. **Enter** advances
+to the next tee or event, and starts a new attempt when the series ends.
+Season mode uses the Sunday pins where they fit and disables hole selection;
+launch without `--season` for normal practice. The original and smooth maps
+track separate scorecards under `unreal/Saved/GolfSeason/`.
+
 ### Experimental V9 graphics pass
 
 Close Unreal, then run:

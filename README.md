@@ -202,8 +202,8 @@ command to mute only the new shot sounds while leaving ambience enabled.
 
 The front and back nine have bottom-center captions, starting at the first
 tee. Look for calls on fairway drives, approaches onto the green, trouble,
-and hole-outs. Routine calls do not use AI. To hear the macOS system
-voice, add `-- --commentary-voice`. To mute the commentary entirely, add
+and hole-outs. Routine calls do not use AI. To hear the local announcer, add `-- --commentary-voice` (requires an
+installed Premium or Enhanced US English male macOS voice). To mute the commentary entirely, add
 `-- --commentary=off` (shot and ambient audio still play).
 
 For optional **AI commentary**, provide a dedicated API key in

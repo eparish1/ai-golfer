@@ -50,6 +50,9 @@ void AGolfWalker::SetupBroadcast()
     bBroadcastMuted=FParse::Param(FCommandLine::Get(),TEXT("NoGolfCommentary"));
     bBroadcastSpoken=!FParse::Param(FCommandLine::Get(),TEXT("nosound")) &&
                      FParse::Param(FCommandLine::Get(),TEXT("GolfCommentaryVoice"));
+#if PLATFORM_MAC
+    BroadcastVoicePath=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_NARRATOR_PATH"));
+#endif
     // Only a per-launch loopback secret reaches the game, never the API key.
     const FString Port=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_COMMENTARY_PORT"));
     FString Token=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_COMMENTARY_TOKEN"));
@@ -98,10 +101,9 @@ void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan)
     bBroadcastCaptionFromPlan=FromPlan;
     BroadcastUntil=FPlatformTime::Seconds()+5.;
 #if PLATFORM_MAC
-    if(bBroadcastSpoken){
-        // Native system voice, no cloud speech, no shell, no custom voice clone.
-        const FString Args=TEXT("-r 145 \"")+BroadcastCaption+TEXT("\"");
-        BroadcastVoice=FPlatformProcess::CreateProc(TEXT("/usr/bin/say"),*Args,
+    if(bBroadcastSpoken && !BroadcastVoicePath.IsEmpty()){
+        const FString Args=TEXT("speak \"")+BroadcastCaption+TEXT("\"");
+        BroadcastVoice=FPlatformProcess::CreateProc(*BroadcastVoicePath,*Args,
             false,true,true,nullptr,0,nullptr,nullptr);
     }
 #endif

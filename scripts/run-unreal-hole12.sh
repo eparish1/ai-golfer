@@ -122,7 +122,22 @@ elif [[ "$mode" == play ]]; then
   if [[ "$stats" == 1 ]]; then cmds="${cmds:+$cmds,}stat fps,stat unit"; fi
   if [[ -n "$cmds" ]]; then set -- "-ExecCmds=$cmds" "$@"; fi
   if [[ "$commentary" == off ]]; then set -- -NoGolfCommentary "$@"; fi
-  if [[ "$commentary_voice" == 1 ]]; then set -- -GolfCommentaryVoice "$@"; fi
+  unset AIGOLFER_NARRATOR_PATH AIGOLFER_NARRATOR_VOICE
+  if [[ "$commentary_voice" == 1 && "$commentary" != off ]]; then
+    set -- -GolfCommentaryVoice "$@"
+    audio=1
+    for arg in "$@"; do
+      case "$arg" in -[Nn][Oo][Ss][Oo][Uu][Nn][Dd]) audio=0;; esac
+    done
+    if [[ "$audio" == 1 ]]; then
+      if narrator="$(bash scripts/golf-voice.sh binary)" &&
+         voice="$("$narrator" select)" && [[ -n "$voice" ]]; then
+        export AIGOLFER_NARRATOR_PATH="$narrator" AIGOLFER_NARRATOR_VOICE="$voice"
+      else
+        echo "Golf announcer unavailable; continuing with commentary captions." >&2
+      fi
+    fi
+  fi
   command=("$editor" "$project" "$map" -game -log -windowed "${resolution[@]}" "$@")
   if [[ "$commentary" == ai || "$commentary" == chatgpt ]]; then
     source=api

@@ -2,11 +2,12 @@
 
 - **Local** (default): bottom-center captions from the first tee, with offline
   calls on fairway drives, approaches onto the green, and highlights.
-- **Voice** (optional): reads the caption with the configured macOS system
-  voice using `/usr/bin/say` at an unhurried 145 words per minute. Text is
-  the default. The short calls and deliberate pauses are original, not an
-  impersonation or a voice clone. There is no cloud speech cost. Voice can overlap
-  with other game sounds. `-nosound` also suppresses speech.
+- **Voice** (optional): speaks with an installed US English male voice in
+  Apple's Premium or Enhanced tier. Premium is preferred. This uses local
+  AVFoundation synthesis, not a clone of any broadcaster, and leaves the
+  system voice setting unchanged. Without a matching voice, the game keeps
+  captions and prints setup instructions rather than silently using the old
+  voice. `-nosound` suppresses speech.
 - **AI** (optional): a local Python broker requests short rewrites for selected
   highlights. Ordinary outcomes are local. Start with an API project key
   supplied via the environment as `AIGOLFER_OPENAI_API_KEY`; do not add a key
@@ -14,6 +15,22 @@
   strips the key before starting Unreal and binds to loopback with a random
   per-launch token. This is a local-development integration; a distributed
   game should use a service-side broker and never ship keys.
+
+## Try the announcer without launching Unreal
+
+```bash
+bash scripts/golf-voice.sh demo
+```
+
+If no compatible voice is installed, open **System Settings → Accessibility →
+Read & Speak** (called **Spoken Content** in older macOS releases), then
+**System Voice → Manage Voices**. Download an Enhanced or Premium male
+English (US) voice. You do not have to select it as the system default.
+Run the demo again, then start the full course:
+
+```bash
+bash scripts/play-full-course.sh -- --commentary-voice
+```
 
 ## Sign in with ChatGPT instead of an API key
 

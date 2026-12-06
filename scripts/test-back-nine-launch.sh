@@ -16,6 +16,9 @@ cat > "$editor" <<'STUB'
 #!/usr/bin/env bash
 [[ -z "${AIGOLFER_OPENAI_API_KEY+x}" ]] || exit 70
 printf '%s\n' "$@"
+if [[ -n "${AIGOLFER_NARRATOR_PATH:-}" ]]; then
+  printf 'Narrator path: %s\nNarrator voice: %s\n' "$AIGOLFER_NARRATOR_PATH" "$AIGOLFER_NARRATOR_VOICE"
+fi
 STUB
 chmod +x "$editor"
 cat > "$UE_ROOT/Engine/Build/BatchFiles/Mac/Build.sh" <<'STUB'
@@ -58,12 +61,38 @@ check "$front" -Hole=6
 check "$front" -ResX=1280
 if bash scripts/setup-front-nine.sh --play -- -Season; then exit 1; fi
 if bash scripts/setup-front-nine.sh; then exit 1; fi
-quiet="$(bash scripts/setup-front-nine.sh --play -- --commentary=off)"
+# Pretend an enhanced voice is installed, then remove it. The play entry
+# point must keep captions and never select an unintended system voice.
+fake="$tmp/project/Fake narrator"
+cat > "$fake" <<'STUB'
+#!/usr/bin/env bash
+[[ "${1:-}" == select && "${TEST_VOICE_AVAILABLE:-1}" == 1 ]] || exit 1
+printf '%s\n' 'test.en-US.male.premium'
+STUB
+chmod +x "$fake"
+export TEST_NARRATOR_BIN="$fake"
+cat > scripts/golf-voice.sh <<'STUB'
+#!/usr/bin/env bash
+[[ "${1:-}" == binary ]] || exit 1
+printf '%s\n' "$TEST_NARRATOR_BIN"
+STUB
+voice="$(bash scripts/setup-front-nine.sh --play -- --commentary-voice)"
+check "$voice" -GolfCommentaryVoice
+check "$voice" "Narrator path: $fake"
+check "$voice" "Narrator voice: test.en-US.male.premium"
+silent="$(TEST_VOICE_AVAILABLE=0 bash scripts/setup-front-nine.sh --play -- --commentary-voice 2>&1)"
+check "$silent" "continuing with commentary captions"
+if check "$silent" "Narrator path:"; then exit 1; fi
+nosound="$(bash scripts/setup-front-nine.sh --play -- --commentary-voice -nosound)"
+if check "$nosound" "Narrator path:"; then exit 1; fi
+quiet="$(bash scripts/setup-front-nine.sh --play -- --commentary=off --commentary-voice)"
 check "$quiet" -NoGolfCommentary
+if check "$quiet" -GolfCommentaryVoice || check "$quiet" "Narrator path:"; then exit 1; fi
 api="$(AIGOLFER_OPENAI_API_KEY=mock-key bash scripts/setup-front-nine.sh --play -- --commentary=ai --commentary-voice)"
 check "$api" 'at most 6 API calls'
 check "$api" -GolfCommentaryAI
 check "$api" -GolfCommentaryVoice
+check "$api" "Narrator voice: test.en-US.male.premium"
 if bash scripts/setup-front-nine.sh --play -- --commentary=invalid; then exit 1; fi
 plan="$(AIGOLFER_COMMENTARY_CALLS=0 AIGOLFER_OPENAI_API_KEY=mock-key bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt)"
 check "$plan" 'ChatGPT plan commentary budget is zero'

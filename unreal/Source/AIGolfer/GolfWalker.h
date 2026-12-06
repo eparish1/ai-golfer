@@ -100,6 +100,7 @@ private:
     TSharedPtr<IHttpRequest,ESPMode::ThreadSafe> BroadcastPending;
 #if PLATFORM_MAC
     FProcHandle BroadcastVoice;
+    FString BroadcastVoicePath;
 #endif
     bool LoadSeason();
     bool SaveSeason(const golf::Season& Card);

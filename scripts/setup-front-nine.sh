@@ -11,18 +11,21 @@ prepare_only=0
 prepared=0
 play=0
 stats=0
+trees=0
 profile=""
 args=()
 while [[ $# > 0 ]]; do
   case "$1" in
     --help)
       echo 'Usage: bash scripts/setup-front-nine.sh [--prepare-only | --from-prepared | --play] [--profile air|air-lite|standard] [--stats]'
+      echo '  --trees: replace project-managed pines without rebuilding terrain.'
       echo '  Bake options: --reuse-dem --osm-json PATH. Play arguments follow --.'
       exit 0;;
     --prepare-only) prepare_only=1; shift;;
     --from-prepared) prepared=1; shift;;
     --play) play=1; shift;;
     --stats) stats=1; shift;;
+    --trees) trees=1; shift;;
     --profile)
       [[ $# -ge 2 ]] || { echo 'Missing --profile value' >&2; exit 2; }
       case "$2" in air|air-lite|standard) profile="$2";; *) echo "Unknown profile: $2" >&2; exit 2;; esac
@@ -35,6 +38,12 @@ while [[ $# > 0 ]]; do
     *) echo "Unknown front-nine option: $1" >&2; exit 2;;
   esac
 done
+if [[ "$trees" == 1 ]]; then
+  if [[ "$play" == 1 || "$prepare_only" == 1 || "$prepared" == 1 || "$stats" == 1 || -n "$profile" || "${#args[@]}" != 0 || "$#" != 0 ]]; then
+    echo '--trees cannot be combined with other front-nine options.' >&2; exit 2
+  fi
+  exec bash scripts/update-augusta-pines.sh --front
+fi
 export AIGOLFER_MAP_TARGET="$target"
 if [[ "$play" == 1 ]]; then
   if [[ "$prepare_only" == 1 || "$prepared" == 1 || "${#args[@]}" != 0 ]]; then
@@ -77,6 +86,7 @@ for f in ("front-nine-detail.json","front-hole-details/assets.json","grandstands
     if not (d/f).is_file():raise SystemExit("Missing prepared front-nine asset: "+f)
 CHECK
 if [[ "$prepare_only" == 1 ]]; then exit 0; fi
+"$py" course-tools/build_augusta_pines.py
 export AIGOLFER_VEGETATION_MANIFEST="$out/vegetation/assets.json"
 export AIGOLFER_POLYGON_WATER=1 AIGOLFER_SAFE_LIGHTING=1
 export AIGOLFER_BENCHMARK_TURF=1 AIGOLFER_TEXTURED_TURF=1 AIGOLFER_SKIP_GENERATED_TURF=1

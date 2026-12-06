@@ -67,7 +67,7 @@ ALandscape* UGolfLandscapeLibrary::ImportHeightfield(const FString& RawPath,
 }
 
 AActor* UGolfLandscapeLibrary::PlaceTrees(UStaticMesh* Mesh, const TArray<FVector>& Locations,
-    const TArray<float>& Heights, const FString& Label, float CullDistanceCm)
+    const TArray<float>& Heights, const FString& Label, float CullDistanceCm, bool bAnchorAtOrigin)
 {
     if (!GEditor || !Mesh || Locations.Num() == 0 || Locations.Num() != Heights.Num()
         || Locations.Num() > 10000 || CullDistanceCm <= 0)
@@ -94,7 +94,10 @@ AActor* UGolfLandscapeLibrary::PlaceTrees(UStaticMesh* Mesh, const TArray<FVecto
     Instances->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Instances->SetCullDistances(FMath::RoundToInt(CullDistanceCm*0.85f), FMath::RoundToInt(CullDistanceCm));
     Instances->RegisterComponent();
-    const FVector Bottom(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z);
+    // Asymmetric crowns put the box center well away from the trunk.
+    // Project pines are authored at the trunk origin; old assets keep box centering.
+    const FVector Bottom(bAnchorAtOrigin ? 0. : Box.GetCenter().X,
+        bAnchorAtOrigin ? 0. : Box.GetCenter().Y, Box.Min.Z);
     TArray<FTransform> Transforms;
     Transforms.Reserve(Locations.Num());
     for (int32 I=0; I<Locations.Num(); ++I)

@@ -4,7 +4,7 @@ from pathlib import Path
 import runpy
 import unreal
 
-def source_meshes():
+def source_meshes(roles=("pine","broadleaf")):
     levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     for source in ("/Game/Maps/Hole12_Lidar_Flowers_V2","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12"):
@@ -12,7 +12,7 @@ def source_meshes():
             continue
         if not levels.load_level(source):
             raise RuntimeError("Cannot load tree source "+source)
-        selected={"pine":[],"broadleaf":[]}
+        selected={role:[] for role in roles}
         for actor in actors.get_all_level_actors():
             label=actor.get_actor_label()
             for role in selected:

@@ -154,14 +154,16 @@ is loaded at a time.
 By default the launcher uses your existing smooth back nine if available,
 or your original map. Use `--back original` or `--back smooth` to choose.
 Air graphics remain the default. To use ChatGPT commentary, add
-`-- --commentary=chatgpt --commentary-voice` after the launcher options.
+`-- --commentary=chatgpt` after the launcher options.
 Standalone nine-hole practice and the separate back-nine season are unchanged.
 The full-round card lasts for your game session; quitting the game ends it.
 
 ### Augusta front nine
 
-Build holes 1–9 as a separate map, using the existing non-polygon Hole 12
-tree meshes from your local Unreal project. Close the editor before building.
+Build holes 1–9 as a separate map. New maps use the original Augusta pines
+and still reuse broadleaf meshes from the local Hole 12 map. Close the
+editor before building. To update only the pines on existing front and back
+nines, run `bash scripts/update-augusta-pines.sh` once. [Pine upgrade details](docs/augusta-pines.md).
 
 ```bash
 bash scripts/setup-front-nine.sh

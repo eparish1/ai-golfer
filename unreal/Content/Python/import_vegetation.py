@@ -124,6 +124,14 @@ for entry,source_root in entries:
             raise RuntimeError("Invalid flowering shrub mesh revision")
         module=runpy.run_path(str(Path(__file__).with_name("azalea_material.py")))
         mesh.set_material(0,module["material"](revision))
+    if entry.get("augusta_pine"):
+        if role!="pine" or preview or revision not in (
+                "augusta_pine_v1_column","augusta_pine_v1_ridge","augusta_pine_v1_fan"):
+            raise RuntimeError("Invalid Augusta pine form")
+        if triangles>3200 or len(mesh.get_editor_property("static_materials"))!=1:
+            raise RuntimeError("Augusta pines require at most 3,200 triangles and one material")
+        module=runpy.run_path(str(Path(__file__).with_name("polygon_tree_material.py")))
+        mesh.set_material(0,module["material"]())
     if entry.get("polygon_tree"):
         if not preview or revision!="polygon_v1":
             raise RuntimeError("Invalid polygon tree revision")
@@ -140,7 +148,8 @@ for entry,source_root in entries:
             raise RuntimeError("Automatic LODs require a versioned tree or flower asset")
         options=unreal.StaticMeshReductionOptions(auto_compute_lod_screen_size=False,
             reduction_settings=[unreal.StaticMeshReductionSettings(percent_triangles=p,screen_size=d)
-                for p,d in ((1.,1.),(.45,.25),(.15,.08))])
+                for p,d in (((1.,1.),(.32,.19),(.11,.07)) if entry.get("augusta_pine")
+                            else ((1.,1.),(.45,.25),(.15,.08)))])
         mesh_editor.set_lods(mesh,options)
         lod_count=mesh_editor.get_lod_count(mesh)
         if lod_count<3:

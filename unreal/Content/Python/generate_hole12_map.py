@@ -36,7 +36,9 @@ if not hasattr(unreal,"GolfLandscapeLibrary"):
     raise RuntimeError("Compile AIGolferEditor first")
 if generated_nine:
     trees=runpy.run_path(str(Path(__file__).with_name("back_nine_trees.py")))
-    selected=trees["source_meshes"]()
+    selected=trees["source_meshes"](("broadleaf",))
+    pines=runpy.run_path(str(Path(__file__).with_name("augusta_pines.py")))
+    selected["pine"]=pines["import_meshes"]()
     os.environ["AIGOLFER_BENCHMARK_TREE_PATHS"]=json.dumps({role:[m.get_path_name().split(".")[0] for m in meshes] for role,meshes in selected.items()})
 # Create an empty map through the supported LevelEditorSubsystem API.
 # The subsystem saves a new empty package; a failed build may leave that package.

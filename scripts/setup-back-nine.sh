@@ -43,7 +43,7 @@ while [[ $# -gt 0 ]]; do
     --help)
       echo "Usage: bash scripts/setup-back-nine.sh [--upgrade | --play | --prepare-only | --from-prepared] [--smooth]"
       echo "  --upgrade (also --update): install scenery and afternoon lighting in an existing map."
-      echo "  --trees: replace tree groups with the non-polygon Hole12 meshes."
+      echo "  --trees: replace project-managed pines with the new Augusta pines."
       echo "  --graphics: install V9 photographic ground and vector-derived edge masks in an existing map."
       echo "  --grass-lite: update existing V9 ground with foreground-only grass, reusing downloaded textures and masks."
       echo "  --play defaults to Air graphics; --profile air-lite lowers the load further."
@@ -82,6 +82,11 @@ if [[ -n "$detail_mode" ]]; then
     echo "No existing map at $target. Run the regular setup first." >&2
     exit 1
   fi
+  if [[ "$detail_mode" == --trees ]]; then
+    selection=--back
+    if [[ "$interpolation" == monotone-cubic ]]; then selection=--smooth; fi
+    exec bash scripts/update-augusta-pines.sh "$selection"
+  fi
   if [[ "$detail_mode" == --afternoon ]]; then
     installer=back_nine_afternoon.py
   else
@@ -108,8 +113,6 @@ MANIFEST
       fi
       export AIGOLFER_MATERIALS_DIR="$root/data/materials-visual-v1"
       installer=install_visual_ground.py
-    elif [[ "$detail_mode" == --trees ]]; then
-      installer=back_nine_trees.py
     elif [[ "$detail_mode" == --add-grandstands ]]; then
       "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
       installer=place_grandstands.py
@@ -174,6 +177,7 @@ fi
 if [[ "$prepared" == 1 && ! -f "$out/grandstands-detail.json" ]]; then
   "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
 fi
+"$py" course-tools/build_augusta_pines.py
 export AIGOLFER_VEGETATION_MANIFEST="$out/vegetation/assets.json"
 export AIGOLFER_POLYGON_WATER=1 AIGOLFER_SAFE_LIGHTING=1
 # New maps get original ambience. Existing maps are never changed by setup.

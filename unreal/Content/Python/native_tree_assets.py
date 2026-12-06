@@ -124,7 +124,9 @@ def place(landscape,manifest_path,selected,label_prefix=PREFIX):
     added=[]
     actor_system=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     try:
-        for role in ROLES:
+        for role in selected:
+            if role not in ROLES or not selected[role]:
+                raise RuntimeError("No valid tree variants for "+role)
             items=[t for t in records if t.get("role","pine")==role]
             if not items:
                 raise RuntimeError("No mapped placements for "+role)
@@ -134,8 +136,17 @@ def place(landscape,manifest_path,selected,label_prefix=PREFIX):
                 if not group:
                     continue
                 positions=[unreal.Vector(t["location_cm"][0]+center.x,t["location_cm"][1]+center.y,t["location_cm"][2]+origin_z) for t in group]
+                augusta_pine="/augusta_pine_v1_" in mesh.get_path_name()
                 heights=[float(t["height_cm"]) for t in group]
-                actor=unreal.GolfLandscapeLibrary.place_trees(mesh,positions,heights,label_prefix+role+" "+str(index+1),65000.)
+                if augusta_pine:
+                    # The nine-hole OSM/procedural heights are estimates, not survey
+                    # measurements. Lift those same placements into a mature stand.
+                    heights=[max(1450.,min(2900.,h*1.18+675.)) for h in heights]
+                label=label_prefix+role+" "+str(index+1)
+                if augusta_pine:
+                    actor=unreal.GolfLandscapeLibrary.place_trees(mesh,positions,heights,label,65000.,True)
+                else:
+                    actor=unreal.GolfLandscapeLibrary.place_trees(mesh,positions,heights,label,65000.)
                 if not actor:
                     raise RuntimeError("Could not place native tree variant "+mesh.get_name())
                 added.append(actor)

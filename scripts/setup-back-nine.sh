@@ -177,7 +177,7 @@ fi
 if [[ "$prepared" == 1 && ! -f "$out/grandstands-detail.json" ]]; then
   "$py" course-tools/detail_grandstands.py "$AIGOLFER_LANDSCAPE_MANIFEST"
 fi
-"$py" course-tools/build_augusta_pines.py
+"$py" course-tools/build_augusta_textured_pines.py
 export AIGOLFER_VEGETATION_MANIFEST="$out/vegetation/assets.json"
 export AIGOLFER_POLYGON_WATER=1 AIGOLFER_SAFE_LIGHTING=1
 # New maps get original ambience. Existing maps are never changed by setup.

@@ -136,7 +136,7 @@ def place(landscape,manifest_path,selected,label_prefix=PREFIX):
                 if not group:
                     continue
                 positions=[unreal.Vector(t["location_cm"][0]+center.x,t["location_cm"][1]+center.y,t["location_cm"][2]+origin_z) for t in group]
-                augusta_pine="/augusta_pine_v1_" in mesh.get_path_name()
+                augusta_pine="/augusta_pine_v" in mesh.get_path_name()
                 heights=[float(t["height_cm"]) for t in group]
                 if augusta_pine:
                     # The nine-hole OSM/procedural heights are estimates, not survey

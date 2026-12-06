@@ -50,7 +50,7 @@ if (m.get("course_id")!=f"augusta-{side}-nine" or
     raise SystemExit(f"Prepared tree data does not match {d}.")
 PY
 done
-"$py" course-tools/build_augusta_pines.py
+"$py" course-tools/build_augusta_textured_pines.py
 mkdir -p "$root/failed_maps"
 backup="$(mktemp -d "$root/failed_maps/AugustaPines-backup.XXXXXX")"
 setup="$(mktemp -d "${TMPDIR:-/tmp}/aigolfer-pines.XXXXXX")"

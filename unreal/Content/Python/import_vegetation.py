@@ -124,6 +124,22 @@ for entry,source_root in entries:
             raise RuntimeError("Invalid flowering shrub mesh revision")
         module=runpy.run_path(str(Path(__file__).with_name("azalea_material.py")))
         mesh.set_material(0,module["material"](revision))
+    if entry.get("augusta_pine_needles"):
+        if role!="pine" or preview or revision not in (
+                "augusta_pine_v2_column","augusta_pine_v2_ridge","augusta_pine_v2_fan"):
+            raise RuntimeError("Invalid textured Augusta pine form")
+        if triangles>3600 or not 2<=len(mesh.get_editor_property("static_materials"))<=3:
+            raise RuntimeError("Textured pines require up to 3,600 triangles and two close-view materials")
+        module=runpy.run_path(str(Path(__file__).with_name("augusta_pine_materials.py")))
+        module["apply"](mesh,source_root)
+    if entry.get("augusta_pine_far"):
+        if role!="pine" or preview or revision not in (
+                "augusta_pine_far_v2_column","augusta_pine_far_v2_ridge","augusta_pine_far_v2_fan"):
+            raise RuntimeError("Invalid Augusta pine distance mesh")
+        if triangles>400 or len(mesh.get_editor_property("static_materials"))!=1:
+            raise RuntimeError("Distant pines require at most 400 opaque triangles")
+        module=runpy.run_path(str(Path(__file__).with_name("polygon_tree_material.py")))
+        mesh.set_material(0,module["material"]())
     if entry.get("augusta_pine"):
         if role!="pine" or preview or revision not in (
                 "augusta_pine_v1_column","augusta_pine_v1_ridge","augusta_pine_v1_fan"):
@@ -149,12 +165,13 @@ for entry,source_root in entries:
         options=unreal.StaticMeshReductionOptions(auto_compute_lod_screen_size=False,
             reduction_settings=[unreal.StaticMeshReductionSettings(percent_triangles=p,screen_size=d)
                 for p,d in (((1.,1.),(.32,.19),(.11,.07)) if entry.get("augusta_pine")
+                            else ((1.,1.),(.43,.22),(.16,.085)) if entry.get("augusta_pine_needles")
                             else ((1.,1.),(.45,.25),(.15,.08)))])
         mesh_editor.set_lods(mesh,options)
         lod_count=mesh_editor.get_lod_count(mesh)
         if lod_count<3:
             raise RuntimeError("LOD generation failed for "+role)
-    if role in ("pine","broadleaf") and lod_count<3 and not entry.get("foliage_card_mesh"):
+    if role in ("pine","broadleaf") and lod_count<3 and not entry.get("foliage_card_mesh") and not entry.get("augusta_pine_far"):
         unreal.log_warning("Pine mesh has fewer than three LODs; configure reduction or authored LODs before performance testing")
     unreal.log(f"{role}: {triangles} triangles at LOD0, {lod_count} LODs")
     if generated:

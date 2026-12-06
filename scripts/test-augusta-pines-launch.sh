@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 mkdir -p scripts course-tools unreal/Content/Maps
 cp "$source"/scripts/{update-augusta-pines,setup-front-nine,setup-back-nine}.sh scripts
-printf 'print("prepared meshes")\n' > course-tools/build_augusta_pines.py
+printf 'print("prepared meshes")\n' > course-tools/build_augusta_textured_pines.py
 cat > scripts/run-unreal-hole12.sh <<'STUB'
 #!/usr/bin/env bash
 set -eu

@@ -1,55 +1,70 @@
-# Augusta-inspired mature pines
+# Camera-adaptive Augusta pines
 
-The older nine-hole builds borrowed their tree meshes from whichever Hole 12
-map was available. This pass gives both nines the same three mature pine forms:
-narrow woodland columns, irregular ridge crowns, and wider edge trees. They
-have open lower trunks, sparse branch scaffolds, and high clusters with visible
-gaps. This is art direction, not a botanical inventory or survey.
+Both nines use three mature pine forms with exposed trunks, irregular high
+branches, and actual needle silhouettes. The previous opaque forms put the
+branches in roughly the right place but read as solid clumps nearby.
+The new close meshes use cropped, color-graded bark and twig textures from
+[Poly Haven Pine Tree 01](https://polyhaven.com/a/pine_tree_01) by Rico
+Cilliers and Rob Tuytel (CC0). That library's 1K glTF lists approximately
+4.2–7.0 million triangles per original tree, so we use its photo-derived
+textures rather than the whole high-detail model. The finished texture atlas
+and bark image are included. Updating the game does not download the source
+asset or use a paid asset library. The shapes are modeled from mature pine
+references, not a botanical survey of Augusta.
 
-The visual references were the [Masters' No. 6 photo and description](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI088&scat=11),
-the [Masters' No. 16 pond view](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI151&scat=24),
-and the USDA Forest Service's [mature loblolly pine photographs](https://research.fs.usda.gov/feis/species-reviews/pintae).
-No reference imagery is shipped. The mesh generator creates all geometry and
-vertex color locally. Each form has 3,076 triangles and one opaque material.
-The Unreal importer requests three LODs with reduction targets of 100%, 32% and
-11% of the original faces and LOD screen sizes 1.0, 0.19 and 0.07. Those are
-targets, not measured imported reductions. Pines use the existing hierarchical
-instancing path and cull at 650 m (fade starts at 552.5 m). This changes
-neither grass settings nor shadow settings.
+## What the engine draws
 
-## Upgrade existing maps
+- **Close:** textured trunk and layered needle branches, 2,940–3,414 triangles.
+- **Mid-distance:** reduced geometry, with an approximately 43% triangle target.
+- **Far:** an authored 312–360 triangle solid silhouette, no needle masks.
+- **Too far or out of view:** the existing Unreal instance hierarchy can cull
+  trees as groups. Visibility ends at 650 m; the closer levels switch based on
+  screen size, not a fixed distance, so zooming the camera can bring back
+  detail. These use [Unreal's instanced static meshes and
+  LODs](https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-static-mesh-component-in-unreal-engine).
+  No per-frame Python or manual visibility toggles are used.
 
-Close Unreal first. From the checkout's project environment:
+The near/far counts are authored counts. The reduced mid-level counts,
+actual shift points, and Mac GPU frame time need an Unreal playtest.
+The Air profiles keep their existing grass, shadows, and resolution limits.
+
+## Apply it to existing maps
+
+Close Unreal first. From the project:
 
 ```bash
 bash scripts/update-augusta-pines.sh
 bash scripts/play-full-course.sh
 ```
 
-The update uses your existing prepared data. It backs up the generated maps,
-rebuilds the editor code the first time, and installs only the project-managed
-pine groups. It does not re-download or rebake the course. Individual targets
-are `--front`, `--back`, and `--smooth`; the same pass is available via
-`setup-front-nine.sh --trees` or `setup-back-nine.sh [--smooth] --trees`.
-New builds of the nines use the new pines by default. Standalone Hole 12 builds
-and broadleaf trees still use their previous assets.
+The updater backs up each affected map, rebuilds the editor module if needed,
+and replaces only project-managed pines. It preserves pin and terrain data,
+broadleaf trees, ornamentals, and manually placed trees. The new models anchor
+at the trunk, using the same tree positions and taller art-directed heights.
+No map rebake is required. Target one map with `--front`, `--back`, or
+`--smooth`; new builds use the updated pines by default. Standalone Hole 12
+retains its existing trees.
 
-The pine locations are the same baked tree points. Heights come from the
-existing placement estimates adjusted for the mature visual look; they are
-not measured tree heights. The new meshes anchor on the trunk, not the center
-of their asymmetric crowns. Other actors, terrain, pin and scorecard data,
-ornamentals, and manually placed trees are not changed. The installer rejects
-unrecognized groups that use its reserved managed labels. The backup remains
-available even if Unreal does not confirm the update.
+Use `bash scripts/play-full-course.sh --stats` to compare GPU frame time after
+shader compilation, using the same camera, resolution and hole. The update
+does not change the gameplay or commentary configuration.
 
-## Verify
+## Asset checks and provenance
 
 ```bash
-python -m unittest discover -s course-tools -p 'test_*augusta_pines.py'
+python3 -m unittest discover -s course-tools -p 'test_*augusta*pines.py'
 bash scripts/test-augusta-pines-launch.sh
 ```
 
-The geometry tests check triangle budgets, outward-facing surfaces, tall
-clear trunks, distinct silhouettes, and deterministic single-material GLBs.
-The launcher test uses a stubbed editor. Native Unreal import and frame time
-still need a Mac 5.7 playtest.
+The tests cover geometry, slot and texture budgets, shape differences,
+LOD selection configuration, and map backup/replacement with a stubbed Unreal
+editor. The actual import and performance are not verified on macOS.
+
+The atlas is reproducible with `course-tools/bake_augusta_pine_textures.py`.
+Its inputs are the 1K
+[needle color](https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_tree_01/pine_tree_01_twig_diff_1k.jpg),
+[needle alpha](https://dl.polyhaven.org/file/ph-assets/Models/png/1k/pine_tree_01/pine_tree_01_twig_alpha_1k.png),
+and [bark color](https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_tree_01/pine_tree_01_bark_diff_1k.jpg)
+maps. Crown and trunk references include the USDA Forest Service's
+[mature loblolly images](https://research.fs.usda.gov/feis/species-reviews/pintae)
+and the [Masters No. 16 view](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI151&scat=24).

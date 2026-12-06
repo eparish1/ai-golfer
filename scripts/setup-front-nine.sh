@@ -86,7 +86,7 @@ for f in ("front-nine-detail.json","front-hole-details/assets.json","grandstands
     if not (d/f).is_file():raise SystemExit("Missing prepared front-nine asset: "+f)
 CHECK
 if [[ "$prepare_only" == 1 ]]; then exit 0; fi
-"$py" course-tools/build_augusta_pines.py
+"$py" course-tools/build_augusta_textured_pines.py
 export AIGOLFER_VEGETATION_MANIFEST="$out/vegetation/assets.json"
 export AIGOLFER_POLYGON_WATER=1 AIGOLFER_SAFE_LIGHTING=1
 export AIGOLFER_BENCHMARK_TURF=1 AIGOLFER_TEXTURED_TURF=1 AIGOLFER_SKIP_GENERATED_TURF=1

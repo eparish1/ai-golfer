@@ -60,8 +60,10 @@ bash scripts/play-full-course.sh -- --commentary=chatgpt --commentary-system-voi
 
 This optional **personal, local macOS** mode uses the official
 [Sign in with ChatGPT DevKit](https://github.com/openai/sign-in-with-chatgpt-devkit)
-and its noncommercial license. It requires Node.js 22.12 or later and the
-Xcode Swift compiler. It does not add Electron or the DevKit to the game's
+and its noncommercial license. The installer reuses a compatible Node.js
+(22.12 or later) and npm when available. Otherwise it verifies and installs
+a pinned Node.js build inside the project, with no Homebrew, sudo, or
+shell-profile changes. The Xcode Swift compiler is still required. It does not add Electron or the DevKit to the game's
 default offline/API-key launch path.
 
 ```bash

@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from golf_live_voice import LiveVoice, MIN_BYTES
-from golf_commentary import Budget, MAX_OUTPUT, MIN_INTERVAL, broker, model_line, request_body, PlanCommentary, launch
+from golf_commentary import Budget, MAX_OUTPUT, MIN_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper
 
 class CommentaryTest(unittest.TestCase):
     def test_prompt_small_and_stateless(self):
@@ -150,6 +150,18 @@ class CommentaryTest(unittest.TestCase):
         self.assertTrue(plan.disabled)
         self.assertIsNone(plan("not-a-secret",8,"birdie"))
         self.assertEqual(len(observed),2)
+
+    def test_plan_helper_uses_project_node_without_shell_setup(self):
+        with patch("pathlib.Path.is_file",return_value=True), \
+             patch("golf_commentary.os.access",return_value=True), \
+             patch("golf_commentary.subprocess.run") as run:
+            run.return_value.returncode=0
+            run.return_value.stdout='{"sharing":true}'
+            self.assertEqual(plan_helper("probe",timeout=3),{"sharing":True})
+        argv=run.call_args.args[0]
+        self.assertTrue(argv[0].endswith("/data/commentary-runtime/node/bin/node"))
+        self.assertTrue(argv[1].endswith("/game-tools/golf_chatgpt.mjs"))
+        self.assertNotIn("NODE_OPTIONS",run.call_args.kwargs["env"])
 
     def test_plan_without_opt_in_never_spends_an_api_key(self):
         code=("import os; assert 'AIGOLFER_OPENAI_API_KEY' not in os.environ;"

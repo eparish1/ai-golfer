@@ -197,8 +197,11 @@ def plan_helper(verb, payload=None, timeout=75):
     # A timeout on the game's loopback request does not kill this SDK process:
     # it may be persisting a freshly rotated refresh credential.
     env={name:os.environ[name] for name in ("HOME","PATH","TMPDIR","LANG","LC_ALL") if name in os.environ}
+    here=Path(__file__).resolve().parent
+    local_node=here.parent / "data" / "commentary-runtime" / "node" / "bin" / "node"
+    node=str(local_node) if local_node.is_file() and os.access(local_node,os.X_OK) else "node"
     try:
-        result=subprocess.run(["node",str(Path(__file__).resolve().with_name("golf_chatgpt.mjs")),verb],
+        result=subprocess.run([node,str(here / "golf_chatgpt.mjs"),verb],
             input=json.dumps(payload) if payload is not None else "",
             timeout=timeout,capture_output=True,text=True,env=env,check=False)
         if result.returncode==0 and len(result.stdout)<1024:

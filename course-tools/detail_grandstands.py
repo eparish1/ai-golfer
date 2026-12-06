@@ -13,6 +13,7 @@ from grandstand_mesh import ROW_DEPTH, ROW_RISE, mesh
 from surface_map import PALETTE
 
 SOURCE=Path(__file__).parent/"reference/masters-2026-observation-stands.json"
+FRONT_SOURCE=SOURCE.with_name("masters-2026-front-observation-stands.json")
 
 
 def map_registration(source, holes):
@@ -126,11 +127,12 @@ def export_detail(manifest):
     manifest=Path(manifest)
     root=manifest.parent
     m=json.loads(manifest.read_text())
-    if m.get("course_id")!="augusta-back-nine":
-        raise ValueError("Grandstands require an Augusta back-nine export")
+    front=m.get("course_id")=="augusta-front-nine"
+    if not front and m.get("course_id")!="augusta-back-nine":
+        raise ValueError("Grandstands require a full Augusta nine")
     base=(root/m["heightmap_raw"]).read_bytes()
     terrain=terrain_sampler(m,base)
-    source=json.loads(SOURCE.read_text())
+    source=json.loads((FRONT_SOURCE if front else SOURCE).read_text())
     w,h=np.asarray(m["surface_extent_cm"])/100
     ex,ey=np.asarray(m["extent_cm"])/200
     with rasterio.open(root/m["surface_texture"]) as f: rgb=f.read().transpose(1,2,0)
@@ -139,7 +141,7 @@ def export_detail(manifest):
     for k in ("trees","planting"):
         if m.get(k):
             records.extend(json.loads((root/m[k]).read_text()))
-    for k in ("camellia-detail.json","back-nine-detail.json"):
+    for k in (("front-nine-detail.json",) if front else ("camellia-detail.json","back-nine-detail.json")):
         if (root/k).exists():
             records.extend(json.loads((root/k).read_text())["plants"])
     trees=np.array([r["location_cm"][:2] for r in records],dtype=float).reshape(-1,2)/100

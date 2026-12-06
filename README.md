@@ -107,6 +107,28 @@ the command) and compare after shaders finish compiling. At 30 FPS the frame
 budget is 33.3 ms. Set `UNREAL_SKIP_BUILD=1` for subsequent launches only after
 building these changes at least once.
 
+### Augusta front nine
+
+Build holes 1–9 as a separate map, using the existing non-polygon Hole 12
+tree meshes from your local Unreal project. Close the editor before building.
+
+```bash
+bash scripts/setup-front-nine.sh
+bash scripts/setup-front-nine.sh --play
+```
+
+Use **H** to choose holes, **V** for the tee, approach and greenside camera
+views, and **Tab** for the card. Launch directly on No. 6 with
+`bash scripts/setup-front-nine.sh --play -- -Hole=6`. Air graphics are the
+default; use `--profile air-lite` if needed. The existing back-nine maps don't
+need to be rebuilt. Tournament season mode still runs on the back nine.
+
+For a split build, `--prepare-only` generates the terrain and scenery files
+without Unreal and `--from-prepared` imports them. When reusing a cached full
+Augusta OSM extract, add `--osm-json data/back-nine/osm-raw.json` to the
+preparation command. The front nine has its own 3DEP terrain crop; it is not
+the back-nine heightmap. See [front-nine details and sources](docs/front-nine.md).
+
 ### Augusta Series (offline season)
 
 ```bash

@@ -10,20 +10,24 @@ struct Round {
     std::array<int, Count> pars{};
     std::array<int, Count> scores{};
     std::size_t index = 0;
+    int firstHole = 10;
     int strokes = 0, penalties = 0;
     RoundPhase phase = RoundPhase::Playing;
 
-    bool start(const std::array<int, Count>& setup) {
+    bool start(const std::array<int, Count>& setup,int first=10) {
+        if(first!=1 && first!=10)return false;
         for (int par : setup) if (par < 3 || par > 5) return false;
+        const auto chosen=setup;
         *this = Round{};
-        pars = setup;
+        pars = chosen;
+        firstHole = first;
         return true;
     }
-    int hole() const { return 10 + static_cast<int>(index); }
+    int hole() const { return firstHole + static_cast<int>(index); }
     // Switching holes restarts the selected hole, preserving other completed scores.
     bool selectHole(int number) {
-        if(number<10 || number>=10+static_cast<int>(Count))return false;
-        index=static_cast<std::size_t>(number-10);
+        if(number<firstHole || number>=firstHole+static_cast<int>(Count))return false;
+        index=static_cast<std::size_t>(number-firstHole);
         scores[index]=0;
         strokes=penalties=0;
         phase=RoundPhase::Playing;
@@ -52,7 +56,7 @@ struct Round {
         // After out-of-order play, advance to the next unplayed hole, wrapping.
         for(std::size_t offset=1;offset<Count;++offset){
             const auto candidate=(index+offset)%Count;
-            if(!scores[candidate])return selectHole(10+static_cast<int>(candidate));
+            if(!scores[candidate])return selectHole(firstHole+static_cast<int>(candidate));
         }
         return false;
     }

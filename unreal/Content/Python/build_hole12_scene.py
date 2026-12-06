@@ -60,7 +60,7 @@ else:
 if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
     water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
     water_module["build_water_scene"](landscape,MANIFEST)
-if m.get("course_id") != "augusta-back-nine":
+if m.get("course_id") not in ("augusta-back-nine","augusta-front-nine"):
     place_bridge(landscape)
 if os.environ.get("AIGOLFER_SKIP_AMBIENCE")!="1":
     audio_module=runpy.run_path(str(Path(__file__).with_name("place_hole12_ambience.py")))
@@ -86,3 +86,11 @@ if m.get("course_id")=="augusta-back-nine":
     details["place_details"](landscape,MANIFEST)
     stands=runpy.run_path(str(Path(__file__).with_name("place_grandstands.py")))
     stands["place_grandstands"](landscape,MANIFEST)
+
+if m.get("course_id")=="augusta-front-nine":
+    details=runpy.run_path(str(Path(__file__).with_name("place_back_nine_details.py")))
+    if not details["place_details"](landscape,MANIFEST):
+        raise RuntimeError("Front-nine detail files missing")
+    stands=runpy.run_path(str(Path(__file__).with_name("place_grandstands.py")))
+    if not stands["place_grandstands"](landscape,MANIFEST):
+        raise RuntimeError("Front-nine observation stands missing")

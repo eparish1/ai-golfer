@@ -50,4 +50,11 @@ if launch --play -- '-EXECcmds=stat gpu'; then exit 1; fi
 if launch --stats; then exit 1; fi
 if launch --play --profile typo; then exit 1; fi
 if bash scripts/setup-back-nine.sh --play; then exit 1; fi
+touch "$tmp/project/unreal/Content/Maps/AugustaFrontNine.umap"
+front="$(bash scripts/setup-front-nine.sh --play -- -Hole=6)"
+check "$front" /Game/Maps/AugustaFrontNine
+check "$front" -Hole=6
+check "$front" -ResX=1280
+if bash scripts/setup-front-nine.sh --play -- -Season; then exit 1; fi
+if bash scripts/setup-front-nine.sh; then exit 1; fi
 echo 'Back-nine launch profiles, diagnostics, and argument handling passed'

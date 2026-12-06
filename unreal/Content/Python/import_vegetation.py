@@ -38,7 +38,8 @@ roles={"pine":"AIGOLFER_TREE_MESH","rough":"AIGOLFER_ROUGH_GRASS_MESH","fringe":
        "azalea_white":"AIGOLFER_AZALEA_WHITE_MESH",
        "azalea_magenta":"AIGOLFER_AZALEA_MAGENTA_MESH",
        "camellia_rose":"AIGOLFER_CAMELLIA_ROSE_MESH"}
-hole_roles=("dogwood","goldenbell","chinesefir","firethorn","redbud","nandina","holly")
+hole_roles=("dogwood","goldenbell","chinesefir","firethorn","redbud","nandina","holly",
+            "teaolive","pinkdogwood","peach","crabapple","magnolia","juniper","pampas","jasmine","cherry")
 roles.update({role:"AIGOLFER_HOLE_"+role.upper()+"_MESH" for role in hole_roles})
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 mesh_editor=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)

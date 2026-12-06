@@ -48,5 +48,13 @@ int main(){
     const Ball onSlope=putt({0,0,Radius},1.,30,sloped);
     assert(std::abs(dot(onSlope.vel,sloped))<1.e-12);
     assert(round.start(pars)&&round.hole()==10&&round.total()==0);
+    assert(round.start(pars,1) && round.hole()==1);
+    assert(!round.selectHole(10));
+    for(int hole=1;hole<=9;++hole){
+        assert(round.hole()==hole&&round.strike()&&round.holeOut());
+        if(hole<9)assert(round.next());
+    }
+    assert(round.phase==RoundPhase::Finished && !round.next() && round.total()==9);
+    assert(round.start(round.pars,1) && round.pars==pars);
     std::cout<<"Nine-hole progression, scoring, hazard penalty, and cup capture passed\n";
 }

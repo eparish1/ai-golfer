@@ -94,7 +94,7 @@ private:
     void NextHoleChoice();
     bool bHoleSelector=false;
     int32 SelectedHole=10;
-    bool LoadBackNine();
+    bool LoadNine();
     bool SetUpCurrentHole();
     float ShotPower() const;
     bool IsAtBall() const;
@@ -103,7 +103,7 @@ private:
     struct FHole {
         FString Name;
         int32 Par=0;
-        FVector Tee, Green;
+        FVector Tee, Green, SundayOffset=FVector::ZeroVector;
         double Yaw=0;
     };
     TArray<FHole> Holes;

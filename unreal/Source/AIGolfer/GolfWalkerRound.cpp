@@ -33,10 +33,13 @@ bool ReadPoint(const TSharedPtr<FJsonObject>& Obj,const TCHAR* Field,FVector& Ou
 }
 }
 
-bool AGolfWalker::LoadBackNine()
+bool AGolfWalker::LoadNine()
 {
     // The same manifest drives Landscape import, surfaces and this runtime round.
-    const TCHAR* Folder=BackNineFolder(GetWorld()->GetMapName());
+    const FString MapName=GetWorld()->GetMapName();
+    const bool bFront=IsFrontNine(MapName);
+    const int32 First=bFront?1:10;
+    const TCHAR* Folder=NineFolder(MapName);
     if(!Folder)return false;
     const FString Path=FPaths::ConvertRelativePathToFull(
         FPaths::ProjectDir()/TEXT("../data/unreal")/Folder/TEXT("landscape.json"));
@@ -48,7 +51,7 @@ bool AGolfWalker::LoadBackNine()
     double Version=0.;
     FString Identifier;
     const TArray<TSharedPtr<FJsonValue>>* Entries=nullptr;
-    if(!Layout->TryGetStringField(TEXT("course_id"),Identifier)||Identifier!=TEXT("augusta-back-nine")
+    if(!Layout->TryGetStringField(TEXT("course_id"),Identifier)||Identifier!=(bFront?TEXT("augusta-front-nine"):TEXT("augusta-back-nine"))
         || !Layout->TryGetNumberField(TEXT("schema_version"),Version)||Version!=1.
         || !Layout->TryGetArrayField(TEXT("holes"),Entries)||!Entries||Entries->Num()!=int32(golf::Round::Count))return false;
     TActorIterator<ALandscapeProxy> It(GetWorld());
@@ -63,7 +66,7 @@ bool AGolfWalker::LoadBackNine()
         double Number=0.,Par=0.;
         FHole H;
         if(!(*Entries)[N]->TryGetObject(Record)||!Record||!Record->IsValid()
-            || !(*Record)->TryGetNumberField(TEXT("number"),Number)||Number!=10.+N
+            || !(*Record)->TryGetNumberField(TEXT("number"),Number)||Number!=First+N
             || !(*Record)->TryGetNumberField(TEXT("par"),Par)||(Par!=3.&&Par!=4.&&Par!=5.)
             || !(*Record)->TryGetStringField(TEXT("name"),H.Name)||H.Name.IsEmpty()||H.Name.Len()>75
             || !(*Record)->TryGetObjectField(TEXT("tee"),Tee)||!Tee||!Tee->IsValid()
@@ -73,18 +76,20 @@ bool AGolfWalker::LoadBackNine()
             return FMath::Abs(P.X)+100.<Extent.X && FMath::Abs(P.Y)+100.<Extent.Y && FMath::Abs(P.Z)<30000.;
         };
         if(!InBounds(H.Tee)||!InBounds(H.Green)||FVector::Dist2D(H.Tee,H.Green)<6000.)return false;
+        if(bFront && (!ReadPoint(*Record,TEXT("sunday_pin_delta_cm"),H.SundayOffset) ||
+                       H.SundayOffset.Size2D()>6500. || H.SundayOffset.Z!=0.))return false;
         H.Par=int32(Par);
         H.Tee+=Center;
         H.Green+=Center;
         Pars[N]=H.Par;
         Parsed.Add(MoveTemp(H));
     }
-    if(!Round.start(Pars))return false;
-    int32 StartHole=10;
-    bSeasonMode=FParse::Param(FCommandLine::Get(),TEXT("Season")) && LoadSeason();
+    if(!Round.start(Pars,First))return false;
+    int32 StartHole=First;
+    bSeasonMode=!bFront && FParse::Param(FCommandLine::Get(),TEXT("Season")) && LoadSeason();
     bShowLeaderboard=bSeasonMode && Season.complete();
     if(!bSeasonMode && FParse::Value(FCommandLine::Get(),TEXT("Hole="),StartHole)&&!Round.selectHole(StartHole))
-        UE_LOG(LogTemp,Warning,TEXT("Invalid -Hole=%d; starting on hole 10."),StartHole);
+        UE_LOG(LogTemp,Warning,TEXT("Invalid -Hole=%d; starting on hole %d."),StartHole,First);
     Holes=MoveTemp(Parsed);
     return true;
 }
@@ -117,7 +122,7 @@ bool AGolfWalker::SetUpCurrentHole()
     if(bSeasonMode || !FParse::Param(FCommandLine::Get(),TEXT("PracticePins"))){
         static_assert(UE_ARRAY_COUNT(golf::Sunday2026)==golf::Round::Count);
         const auto& Offset=golf::Sunday2026[Round.index];
-        bUseSunday=FindCup(H.Green+FVector(Offset.x,Offset.y,0),Best);
+        bUseSunday=FindCup(H.Green+(Round.firstHole==1?H.SundayOffset:FVector(Offset.x,Offset.y,0)),Best);
         if(!bUseSunday){
             Best=FHitResult();
             UE_LOG(LogTemp,Warning,TEXT("Sunday pin for hole %d did not fit this map; using practice pin."),Round.hole());
@@ -172,11 +177,11 @@ void AGolfWalker::ToggleHoleSelector()
 }
 void AGolfWalker::PreviousHoleChoice()
 {
-    if(bHoleSelector)SelectedHole=SelectedHole==10?18:SelectedHole-1;
+    if(bHoleSelector)SelectedHole=SelectedHole==Round.firstHole?Round.firstHole+8:SelectedHole-1;
 }
 void AGolfWalker::NextHoleChoice()
 {
-    if(bHoleSelector)SelectedHole=SelectedHole==18?10:SelectedHole+1;
+    if(bHoleSelector)SelectedHole=SelectedHole==Round.firstHole+8?Round.firstHole:SelectedHole+1;
 }
 void AGolfWalker::AdvanceRound()
 {
@@ -216,7 +221,7 @@ void AGolfWalker::AdvanceRound()
             Round=Previous;
             return;
         }
-    }else Round.start(Previous.pars);
+    }else Round.start(Previous.pars,Previous.firstHole);
     if(!SetUpCurrentHole()){
         Round=Previous;
         Season=PreviousSeason;

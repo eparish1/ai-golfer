@@ -1,0 +1,15 @@
+{
+  "label": "2026 Masters Sunday, front nine",
+  "source": "https://thegolfnewsnet.com/wp-content/uploads/2026/04/2026-masters-sunday-round-4-pin-sheet.jpg",
+  "holes": [
+    {"hole":1,"depth":35.5,"from_front":19,"side":"R","from_side":5},
+    {"hole":2,"depth":38,"from_front":30,"side":"R","from_side":4},
+    {"hole":3,"depth":29,"from_front":11,"side":"L","from_side":5},
+    {"hole":4,"depth":35,"from_front":29,"side":"L","from_side":8},
+    {"hole":5,"depth":41,"from_front":36,"side":"L","from_side":5},
+    {"hole":6,"depth":30.5,"from_front":18,"side":"R","from_side":4},
+    {"hole":7,"depth":19,"from_front":5,"side":"R","from_side":7},
+    {"hole":8,"depth":40,"from_front":31,"side":"L","from_side":5},
+    {"hole":9,"depth":38,"from_front":13,"side":"L","from_side":6}
+  ]
+}

@@ -30,15 +30,16 @@ def clubhouse_material(asset_root,name,color):
 
 def place_details(landscape, manifest):
     manifest=Path(manifest)
-    details=manifest.with_name("back-nine-detail.json")
+    m=json.loads(manifest.read_text())
+    front=m.get("course_id")=="augusta-front-nine"
+    details=manifest.with_name("front-nine-detail.json" if front else "back-nine-detail.json")
     if not details.is_file():
         return False
-    m=json.loads(manifest.read_text())
     d=json.loads(details.read_text())
-    expected={n*10+i for n in range(11,19) for i in (0,1,2)}
+    expected={n*10+i for n in (range(1,10) if front else range(11,19)) for i in (0,1,2)}
     views=d.get("views",[])
-    if (m.get("course_id")!="augusta-back-nine" or d.get("schema_version")!=1
-        or d.get("revision")!="hole_detail_v1"
+    if (m.get("course_id") not in ("augusta-back-nine","augusta-front-nine") or d.get("schema_version")!=1
+        or d.get("revision")!=("front_detail_v1" if front else "hole_detail_v1")
         or len(views)!=len(expected) or {v["tag"] for v in views}!=expected
         or d.get("layout_sha256")!=hashlib.sha256(manifest.read_bytes()).hexdigest()
         or d.get("height_sha256")!=hashlib.sha256((manifest.parent/m["heightmap_raw"]).read_bytes()).hexdigest()):
@@ -47,7 +48,7 @@ def place_details(landscape, manifest):
     if any(abs(2*e-x)>max(200,x*.01) for e,x in zip((extent.x,extent.y),m["extent_cm"])):
         raise RuntimeError("Detail bounds do not match the landscape")
     groups=defaultdict(list)
-    stem="AI Golfer - Back Nine Detail - "
+    stem="AI Golfer - "+("Front" if front else "Back")+" Nine Detail - "
     for p in d["plants"]:
         groups[p["role"]].append(p)
     planned={stem+k for k in groups}|{stem+v["name"] for v in views}|{stem+b["name"] for b in d["landmarks"]}
@@ -58,7 +59,7 @@ def place_details(landscape, manifest):
         return True
     if existing:
         raise RuntimeError("Partial detail installation. No saved actors were changed.")
-    opts={"AIGOLFER_VEGETATION_MANIFEST":str(manifest.parent/"hole-details/assets.json"),
+    opts={"AIGOLFER_VEGETATION_MANIFEST":str(manifest.parent/("front-hole-details" if front else "hole-details")/"assets.json"),
           "AIGOLFER_SKIP_GENERATED_TURF":"1"}
     prior={k:os.environ.get(k) for k in opts}
     try:
@@ -92,7 +93,7 @@ def place_details(landscape, manifest):
         bridge=runpy.run_path(str(ROOT/"build_hole12_bridge.py"))["place_bridge"]
         for b in d["landmarks"]:
             material=None
-            if b["kind"]=="clubhouse":
+            if b["kind"] in ("clubhouse","cabin"):
                 dest=os.environ["AIGOLFER_GENERATED_ROOT"]
                 material=(clubhouse_material(dest,"M_ClubhouseWalls",(.78,.79,.72)),
                           clubhouse_material(dest,"M_ClubhouseRoof",(.135,.146,.138)))

@@ -76,8 +76,8 @@ void AGolfWalker::BeginPlay()
     Super::BeginPlay();
     TeeLocation = GetActorLocation();
     TeeRotation = GetActorRotation();
-    if (BackNineFolder(GetWorld()->GetMapName()) && !LoadBackNine())
-        UE_LOG(LogTemp,Error,TEXT("Back-nine course data missing or invalid; prepare it with setup-back-nine.sh."));
+    if (NineFolder(GetWorld()->GetMapName()) && !LoadNine())
+        UE_LOG(LogTemp,Error,TEXT("Nine-hole course data missing or invalid; prepare the matching front- or back-nine map."));
 }
 void AGolfWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
@@ -129,10 +129,13 @@ void AGolfWalker::CycleReferenceView()
     TArray<ACameraActor*> Views;
     // Hole 12 has three reference cameras; the back nine has one per hole.
     // Keep the tour on the current hole. Old maps still have a single overview.
-    const bool bBackNine=BackNineFolder(GetWorld()->GetMapName())!=nullptr;
-    const int32 Hole=bRoundReady ? FMath::Clamp(Round.hole(),10,18) : 10;
+    const FString Map=GetWorld()->GetMapName();
+    const bool bFront=IsFrontNine(Map);
+    const bool bBackNine=!bFront && NineFolder(Map)!=nullptr;
+    const int32 Hole=bRoundReady?Round.hole():(bFront?1:10);
     TArray<int32> Indices{0,1,2};
-    if(bBackNine)
+    if(bFront)Indices={10*Hole,10*Hole+1,10*Hole+2};
+    else if(bBackNine)
     {
         if(Hole==10) Indices={9,10,11,0};
         else Indices={10*Hole,10*Hole+1,10*Hole+2,Hole-10};
@@ -604,7 +607,7 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         if(!LastStrike.IsEmpty()&&!bCharging)Lines.Add(LastStrike);
         return;
     }
-    if(!bRoundReady){Lines.Add(TEXT("Loading back nine…"));return;}
+    if(!bRoundReady){Lines.Add(TEXT("Loading Augusta…"));return;}
     if(bShowLeaderboard){
         Power=-1.f;
         AddSeasonLeaderboard(Lines);
@@ -612,10 +615,10 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
     }
     if(bHoleSelector){
         Power=-1.f;
-        Lines.Add(TEXT("SELECT HOLE  |  AUGUSTA BACK NINE"));
+        Lines.Add(Round.firstHole==1?TEXT("SELECT HOLE  |  AUGUSTA FRONT NINE"):TEXT("SELECT HOLE  |  AUGUSTA BACK NINE"));
         Lines.Add(TEXT("Left / Right: choose  |  Enter: play  |  H: cancel"));
         for(int32 I=0;I<Holes.Num();++I){
-            const int32 Number=10+I;
+            const int32 Number=Round.firstHole+I;
             const FString Score=Round.scores[I]?FString::Printf(TEXT("  |  %d strokes"),Round.scores[I]):TEXT("");
             Lines.Add(FString::Printf(TEXT("%s %d  |  %s  |  Par %d%s"),
                 Number==SelectedHole?TEXT(">>"):TEXT("  "),Number,*Holes[I].Name,Holes[I].Par,*Score));
@@ -684,7 +687,7 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         Lines.Add(TEXT("Enter: next tee"));
         break;
     case golf::RoundPhase::Finished:
-        Lines.Add(FString::Printf(TEXT("BACK NINE COMPLETE  |  %d strokes  |  %+d to par"),Round.total(),Round.total()-Round.totalPar()));
+        Lines.Add(FString::Printf(TEXT("%s NINE COMPLETE  |  %d strokes  |  %+d to par"),Round.firstHole==1?TEXT("FRONT"):TEXT("BACK"),Round.total(),Round.total()-Round.totalPar()));
         Lines.Add(!bSeasonMode?TEXT("Enter: new round"):
             Season.complete()?TEXT("Enter: start a new season"):TEXT("Enter: next event"));
         break;
@@ -693,7 +696,7 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         Lines.Add(TEXT("Hole     Par     Strokes"));
         for(std::size_t idx=0;idx<golf::Round::Count;++idx){
             const FString Value=Round.scores[idx]?FString::FromInt(Round.scores[idx]):TEXT("–");
-            Lines.Add(FString::Printf(TEXT(" %2d        %d         %s"),10+int(idx),Round.pars[idx],*Value));
+            Lines.Add(FString::Printf(TEXT(" %2d        %d         %s"),Round.firstHole+int(idx),Round.pars[idx],*Value));
         }
         Lines.Add(FString::Printf(TEXT("Completed: %d strokes / %+d to par"),Round.total(),Round.total()-Round.completedPar()));
     }else Lines.Add(TEXT("Tab: scorecard"));

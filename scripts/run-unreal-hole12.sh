@@ -4,7 +4,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 project="$root/unreal/AIGolfer.uproject"
 map="${AIGOLFER_MAP_TARGET:-/Game/Maps/Hole12}"
-case "$map" in /Game/Maps/Hole12|/Game/Maps/Hole12_Lidar|/Game/Maps/Hole12_Lidar_Polygon|/Game/Maps/Hole12_Lidar_Turf|/Game/Maps/Hole12_Lidar_Flowers|/Game/Maps/Hole12_Lidar_Flowers_V2|/Game/Maps/AugustaBackNine|/Game/Maps/AugustaBackNineSmooth) ;; *) echo "Unsupported map target" >&2; exit 2;; esac
+case "$map" in /Game/Maps/Hole12|/Game/Maps/Hole12_Lidar|/Game/Maps/Hole12_Lidar_Polygon|/Game/Maps/Hole12_Lidar_Turf|/Game/Maps/Hole12_Lidar_Flowers|/Game/Maps/Hole12_Lidar_Flowers_V2|/Game/Maps/AugustaBackNine|/Game/Maps/AugustaBackNineSmooth|/Game/Maps/AugustaFrontNine) ;; *) echo "Unsupported map target" >&2; exit 2;; esac
 map_file="$root/unreal/Content/${map#/Game/}.umap"
 mode="${1:-editor}"
 if [[ $# -gt 0 ]]; then shift; fi
@@ -43,6 +43,9 @@ if [[ "${UNREAL_SKIP_BUILD:-0}" != 1 || "$mode" == build ]]; then
   fi
 fi
 if [[ "$mode" == generate ]]; then
+  if [[ "$map" == /Game/Maps/AugustaFrontNine ]]; then
+    echo "Use bash scripts/setup-front-nine.sh to generate AugustaFrontNine." >&2; exit 2
+  fi
   if [[ "$map" == /Game/Maps/AugustaBackNine* ]]; then
     echo "Use bash scripts/setup-back-nine.sh to generate AugustaBackNine." >&2; exit 2
   fi
@@ -69,6 +72,7 @@ if [[ "$mode" == generate ]]; then
   exec "$editor" "$project" "-ExecutePythonScript=$root/unreal/Content/Python/generate_hole12_map.py" -log "$@"
 elif [[ "$mode" == play ]]; then
   surface_dir=hole12
+  if [[ "$map" == /Game/Maps/AugustaFrontNine ]]; then surface_dir=front-nine; fi
   if [[ "$map" == /Game/Maps/Hole12_Lidar* ]]; then surface_dir=hole12-lidar; fi
   if [[ "$map" == /Game/Maps/AugustaBackNine ]]; then surface_dir=back-nine; fi
   if [[ "$map" == /Game/Maps/AugustaBackNineSmooth ]]; then surface_dir=back-nine-smooth; fi

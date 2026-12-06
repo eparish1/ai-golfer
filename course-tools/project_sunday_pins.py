@@ -37,8 +37,9 @@ def project(layout, features, source):
     origin=np.array([geo["origin_easting_m"],geo["origin_northing_m"]])
     greens=[shape(transform_geom("EPSG:4326",geo["crs_wkt"],f["geometry"]))
             for f in features["features"] if f["properties"]["surface"]=="green"]
-    if [r["hole"] for r in source["holes"]]!=list(range(10,19)):
-        raise ValueError("Sunday sheet must include holes 10 through 18 in order")
+    numbering=[r["hole"] for r in source["holes"]]
+    if numbering not in (list(range(1,10)),list(range(10,19))):
+        raise ValueError("Sunday sheet must include a complete nine in order")
     records=[]
     for manifest,hole in zip(layout["holes"],source["holes"],strict=True):
         if manifest["number"]!=hole["hole"]:

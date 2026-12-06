@@ -8,8 +8,10 @@ import unreal
 target=os.environ.get("AIGOLFER_MAP_TARGET","/Game/Maps/Hole12")
 back_nine_maps={"/Game/Maps/AugustaBackNine":"bilinear",
                 "/Game/Maps/AugustaBackNineSmooth":"monotone-cubic"}
+front_nine = target == "/Game/Maps/AugustaFrontNine"
 back_nine = target in back_nine_maps
-if not back_nine and target not in ("/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12_Lidar_Polygon","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar_Flowers","/Game/Maps/Hole12_Lidar_Flowers_V2"):
+generated_nine = front_nine or back_nine
+if not generated_nine and target not in ("/Game/Maps/Hole12","/Game/Maps/Hole12_Lidar","/Game/Maps/Hole12_Lidar_Polygon","/Game/Maps/Hole12_Lidar_Turf","/Game/Maps/Hole12_Lidar_Flowers","/Game/Maps/Hole12_Lidar_Flowers_V2"):
     raise RuntimeError("Unsupported generated map target")
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 if unreal.EditorAssetLibrary.does_asset_exist(target):
@@ -24,11 +26,15 @@ if back_nine:
         raise RuntimeError("AugustaBackNine requires a validated manifest with all nine holes")
     if data.get("terrain_interpolation","bilinear") != back_nine_maps[target]:
         raise RuntimeError("Back-nine manifest interpolation does not match map variant")
-generated = "/Game/AIGolfer/Generated/" + (target.rsplit("/",1)[1] if back_nine else "Hole12")
+if front_nine:
+    data=json.loads(manifest.read_text())
+    if data.get("course_id")!="augusta-front-nine" or [h["number"] for h in data.get("holes",[])]!=list(range(1,10)):
+        raise RuntimeError("AugustaFrontNine requires a validated front-nine manifest")
+generated = "/Game/AIGolfer/Generated/" + (target.rsplit("/",1)[1] if generated_nine else "Hole12")
 os.environ["AIGOLFER_GENERATED_ROOT"] = generated
 if not hasattr(unreal,"GolfLandscapeLibrary"):
     raise RuntimeError("Compile AIGolferEditor first")
-if back_nine:
+if generated_nine:
     trees=runpy.run_path(str(Path(__file__).with_name("back_nine_trees.py")))
     selected=trees["source_meshes"]()
     os.environ["AIGOLFER_BENCHMARK_TREE_PATHS"]=json.dumps({role:[m.get_path_name().split(".")[0] for m in meshes] for role,meshes in selected.items()})
@@ -44,7 +50,7 @@ vegetation=Path(os.environ.get("AIGOLFER_VEGETATION_MANIFEST",str(root/"data/veg
 if vegetation.is_file() or (root/"data/vegetation/assets.generated.json").is_file():
     runpy.run_path(str(Path(__file__).with_name("import_vegetation.py")),run_name="__main__")
 runpy.run_path(str(Path(__file__).with_name("build_hole12_scene.py")),run_name="__main__")
-if back_nine and os.environ.get("AIGOLFER_KEEP_LIGHTING") != "1":
+if generated_nine and os.environ.get("AIGOLFER_KEEP_LIGHTING") != "1":
     lighting = runpy.run_path(str(Path(__file__).with_name("back_nine_afternoon.py")))
     lighting["apply_afternoon"](target, required=True)
 # Save only content owned by the generated scene and vegetation imports.
@@ -54,6 +60,6 @@ for folder in (generated, "/Game/AIGolfer/Vegetation"):
             raise RuntimeError("Failed to save generated assets in "+folder)
 if not levels.save_current_level():
     raise RuntimeError("Failed to save generated map: "+target)
-if back_nine and os.environ.get("AIGOLFER_SETUP_MARKER"):
+if generated_nine and os.environ.get("AIGOLFER_SETUP_MARKER"):
     Path(os.environ["AIGOLFER_SETUP_MARKER"]).write_text(target+"\n")
 unreal.log("AI Golfer: generated and saved "+target)

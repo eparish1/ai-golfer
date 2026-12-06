@@ -39,7 +39,8 @@ def place_grandstands(landscape,manifest):
         return False
     m=json.loads(manifest.read_text())
     d=json.loads(path.read_text())
-    if (m.get("course_id")!="augusta-back-nine" or d.get("schema_version")!=1
+    front=m.get("course_id")=="augusta-front-nine"
+    if (m.get("course_id") not in ("augusta-front-nine","augusta-back-nine") or d.get("schema_version")!=1
         or d.get("revision")!="vintage_stands_v1"
         or d.get("layout_sha256")!=hashlib.sha256(manifest.read_bytes()).hexdigest()
         or d.get("height_sha256")!=hashlib.sha256((manifest.parent/m["heightmap_raw"]).read_bytes()).hexdigest()):
@@ -49,7 +50,7 @@ def place_grandstands(landscape,manifest):
         raise RuntimeError("Observation stand placement does not match landscape bounds")
     actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     planned=[PREFIX+b["name"] for b in d["stands"]]
-    if len(planned)!=7 or len(set(planned))!=len(planned):
+    if len(planned)!=(4 if front else 7) or len(set(planned))!=len(planned):
         raise RuntimeError("Invalid observation stands manifest")
     existing=[a.get_actor_label() for a in actors.get_all_level_actors()
         if a.get_actor_label().startswith(PREFIX)]

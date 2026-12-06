@@ -30,7 +30,7 @@ def named_way(osm, identifier, name):
     return {**way,"geometry":[by_id[i] for i in way["nodes"]]}
 
 
-def clubhouse_mesh(poly, z, source):
+def clubhouse_mesh(poly, z, source, *, cabin=False):
     """White exterior, roof and shaded two-story porch, not interior geometry."""
     cx,cy=poly.centroid.coords[0]
     bounds=poly.bounds
@@ -57,30 +57,58 @@ def clubhouse_mesh(poly, z, source):
             quad([*a,z0],[*b,z0],[*b,z1],[*a,z1],dest,[b[1]-a[1],a[0]-b[0],0.])
     from shapely.geometry.polygon import orient
     poly=orient(poly,sign=1.)
-    wallring(list(poly.exterior.coords),-270.,690.,wall)
+    eave=465. if cabin else 690.
+    wallring(list(poly.exterior.coords),-270.,eave,wall)
     for ring in poly.interiors:
-        wallring(list(ring.coords),-270.,690.,wall)
-    for face in constrained_delaunay_triangles(poly).geoms:
-        xy=list(face.exterior.coords)[:3]
-        tri(*[[x-cx,y-cy,705.] for x,y in xy],roof,[0,0,1])
+        wallring(list(ring.coords),-270.,eave,wall)
+    if cabin:
+        # Form a pitched ridge along the long axis of the mapped footprint.
+        from shapely import affinity
+        rect=np.asarray(poly.minimum_rotated_rectangle.exterior.coords)[:4]
+        dirs=np.roll(rect,-1,axis=0)-rect
+        d=dirs[np.argmax(np.linalg.norm(dirs,axis=1))]
+        angle=float(np.degrees(np.arctan2(d[1],d[0])))
+        local=affinity.rotate(poly,-angle,origin=(cx,cy))
+        x0,y0,x1,y1=local.bounds
+        mid=.5*(y0+y1)
+        rise=lambda y: 220.*max(0.,1.-abs(y-mid)/max(1.,.5*(y1-y0)))
+        co,si=np.cos(np.radians(angle)),np.sin(np.radians(angle))
+        def world(x,y,z):
+            a,b=x-cx,y-cy
+            return [co*a-si*b,si*a+co*b,z]
+        for lo,hi in ((y0-1.,mid),(mid,y1+1.)):
+            half=local.intersection(box(x0-1.,lo,x1+1.,hi))
+            for face in constrained_delaunay_triangles(half).geoms:
+                xy=list(face.exterior.coords)[:3]
+                tri(*[world(x,y,eave+rise(y)) for x,y in xy],roof,[0,0,1])
+            for part in (list(half.geoms) if half.geom_type=="MultiPolygon" else [half]):
+                if part.geom_type!="Polygon":continue
+                for a,b in zip(part.exterior.coords,list(part.exterior.coords)[1:]):
+                    if abs(a[1]-mid)<1e-6 and abs(b[1]-mid)<1e-6:continue
+                    quad(world(*a,eave),world(*b,eave),world(*b,eave+rise(b[1])),world(*a,eave+rise(a[1])),wall)
+    else:
+        for face in constrained_delaunay_triangles(poly).geoms:
+            xy=list(face.exterior.coords)[:3]
+            tri(*[[x-cx,y-cy,705.] for x,y in xy],roof,[0,0,1])
     # Authored south-facing gallery with evenly spaced columns. This is a
     # view-facing silhouette; source footprint does not specify architecture.
     from shapely.geometry import LineString
-    y=bounds[3]-500.
+    y=bounds[3]-(210. if cabin else 500.)
     segments=poly.intersection(LineString([(bounds[0],y),(bounds[2],y)]))
     ranges=list(segments.geoms) if hasattr(segments,"geoms") else [segments]
-    spans=[s for s in ranges if isinstance(s,LineString) and s.length>1200.]
+    spans=[s for s in ranges if isinstance(s,LineString) and s.length>(800. if cabin else 1200.)]
     if spans:
         x0,_,x1,_=max(spans,key=lambda s:s.length).bounds
-        y0,y1=y-cy,y-cy+565.
+        y0,y1=y-cy,y-cy+(330. if cabin else 565.)
         x0,x1=x0-cx,x1-cx
-        for level in (285.,550.):
+        for level in ((255.,) if cabin else (285.,550.)):
             quad([x0,y0,level],[x1,y0,level],[x1,y1,level],[x0,y1,level],wall,[0,0,1])
             quad([x0,y1,level-40],[x1,y1,level-40],[x1,y1,level],[x0,y1,level],wall,[0,1,0])
         for x in np.linspace(x0+30,x1-30,max(3,int((x1-x0)/260.))):
             a=x+22;b=x-22;c=y1-62;d=y1-18
             for k,l in zip([(b,c),(a,c),(a,d),(b,d)],[(a,c),(a,d),(b,d),(b,c)]):
-                quad([*k,-25.],[*l,-25.],[*l,550.],[*k,550.],wall,
+                top=255. if cabin else 550.
+                quad([*k,-25.],[*l,-25.],[*l,top],[*k,top],wall,
                      [l[1]-k[1],k[0]-l[0],0.])
     return {"schema_version":1,"name":"Clubhouse backdrop","center_cm":[cx,cy,z],
             "yaw_deg":0.,"source":source,"vertices_cm":vertices,"normals":normals,"uv":uv,

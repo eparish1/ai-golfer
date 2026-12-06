@@ -1,4 +1,4 @@
-"""Prepare one georeferenced Unreal landscape for Augusta holes 10 through 18."""
+"""Prepare a georeferenced Unreal landscape for Augusta’s front or back nine."""
 import argparse
 from collections import Counter
 import json
@@ -35,7 +35,7 @@ def write(path, data):
     tmp.replace(path)
 
 
-def routes(data):
+def routes(data, holes=HOLES):
     """Reject lookalike hole refs from surrounding courses and incomplete ways."""
     nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
     found = {}
@@ -43,7 +43,7 @@ def routes(data):
         tags = e.get("tags", {})
         if (e["type"] != "way" or tags.get("golf") != "hole"
                 or tags.get("golf:course:name") != "Augusta National"
-                or tags.get("ref") not in {str(n) for n in HOLES}):
+                or tags.get("ref") not in {str(n) for n in holes}):
             continue
         number = int(tags["ref"])
         if number in found:
@@ -67,9 +67,9 @@ def routes(data):
         found[number] = dict(number=number, name=tags.get("name", f"Hole {number}"),
                              par=int(tags["par"]), osm_way=e["id"],
                              mapped_centerline_length_m=distance, projected=list(zip(x, y)))
-    if set(found) != set(HOLES):
-        raise ValueError(f"Missing Augusta routes: {sorted(set(HOLES)-set(found))}")
-    return [found[n] for n in HOLES]
+    if set(found) != set(holes):
+        raise ValueError(f"Missing Augusta routes: {sorted(set(holes)-set(found))}")
+    return [found[n] for n in holes]
 
 
 def bounds_for(lines, spacing):
@@ -82,7 +82,7 @@ def acquire_dem(path, bounds, spacing, reuse):
     w, s, e, n = bounds
     cols, rows = round((e-w)/spacing), round((n-s)/spacing)
     if cols*rows > MAX_VERTICES:
-        raise ValueError("Back-nine terrain exceeds the source grid budget")
+        raise ValueError("Augusta terrain exceeds the source grid budget")
     params = dict(bbox=",".join(map(str, bounds)), bboxSR=CRS, imageSR=CRS,
                   size=f"{cols},{rows}", format="tiff", pixelType="F32", noData=-9999,
                   renderingRule=json.dumps({"rasterFunction": "None"}),
@@ -98,11 +98,11 @@ def acquire_dem(path, bounds, spacing, reuse):
             raise ValueError("DEM does not match the requested metric crop, spacing and format")
         h = ds.read(1, masked=True)
         if np.ma.getmaskarray(h).any() or not np.isfinite(h).all() or not -50 < h.min() < h.max() < 300:
-            raise ValueError("Incomplete or implausible back-nine elevation")
+            raise ValueError("Incomplete or implausible Augusta elevation")
     return url
 
 
-def attach_routes(manifest, lines, sample):
+def attach_routes(manifest, lines, sample, nine="back"):
     g = manifest["georeference"]
     xe, yn = g["origin_easting_m"], g["origin_northing_m"]
     records, views = [], []
@@ -127,15 +127,18 @@ def attach_routes(manifest, lines, sample):
         records.append(record)
         views.append(dict(name=f"Hole {number} • {name} (tee overview)",
                           **pose(points[0],points[1],1000,60,72)))
-    manifest.update(course_id="augusta-back-nine", holes=records,
-                    player_start={"name": "Hole 10 Tee", **records[0]["tee"]},
+    manifest.update(course_id=f"augusta-{nine}-nine", holes=records,
+                    player_start={"name": f"Hole {records[0]['number']} Tee", **records[0]["tee"]},
                     reference_cameras=views, attribution=ATTRIBUTION)
     return records
 
 
-def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=2017, terrain_interpolation="bilinear"):
+def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=2017, terrain_interpolation="bilinear", nine="back"):
     from export_smooth_water import export as smooth_water, terrain_sampler
 
+    if nine not in ("front","back"):
+        raise ValueError("Expected front or back nine")
+    wanted=tuple(range(1,10)) if nine=="front" else HOLES
     raw_dir.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     if source is None:
@@ -144,16 +147,16 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
             url = OSM_MAP + "?" + urllib.parse.urlencode({"bbox": ",".join(map(str,OSM_BOUNDS))})
             data = read_json(urllib.request.Request(url, headers={
                 "Accept":"application/json","User-Agent":"AI-Golfer course research"}), timeout=75)
-            routes(data)
+            routes(data,wanted)
             write(cache, data)
         source = cache
     osm = json.loads(source.read_text())
-    lines = routes(osm)
+    lines = routes(osm,wanted)
     bounds = bounds_for(lines, spacing)
     dem = raw_dir/"terrain.tif"
     url = acquire_dem(dem,bounds,spacing,reuse_dem)
     course_path = raw_dir/"course.json"
-    course = export([dem],course_path,name="Augusta back nine",
+    course = export([dem],course_path,name=f"Augusta {nine} nine",
                     vertical_datum="USGS 3DEP service; source vertical datum unverified",
                     spacing=spacing,bounds=bounds)
     normalized = normalize_map(osm) if any(e.get("nodes") and not e.get("geometry")
@@ -163,7 +166,7 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
     write(fp,features)
     surface = raw_dir/"surface.png"
     counts = rasterize_surfaces(course_path,fp,surface,spacing=.5)
-    if not all(counts[k] for k in ("tee","green","fairway","bunker","water","woodland")):
+    if not all(counts[k] for k in ("tee","green","fairway","bunker","woodland")) or (nine=="back" and not counts["water"]):
         raise ValueError(f"Incomplete playing surface coverage: {counts}")
     plants = vegetation(course,surface,trees)
     scenery = raw_dir/"scenery.json"
@@ -173,7 +176,7 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
     m = unreal_export(course_path,out,landscape_size,surface,scenery,
         terrain_interpolation=terrain_interpolation)
     sample = terrain_sampler(m,(out/m["heightmap_raw"]).read_bytes())
-    records = attach_routes(m,lines,sample)
+    records = attach_routes(m,lines,sample,nine)
     with rasterio.open(surface) as ds:
         rgb = ds.read().transpose(1,2,0)
     w, h = m["surface_extent_cm"]
@@ -207,14 +210,33 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
         x,y,_ = t["location_cm"]
         t["role"] = "broadleaf" if (round(x)*31+round(y)*17)%10 < 3 else "pine"
     write(tree_file,instances)
+    if nine=="front":
+        from detail_front_nine import attach_sunday
+        attach_sunday(m,features)
+        # Mirror the runtime's green-mask clearance and steepness sanity gates.
+        for hole in records:
+            x,y,_=np.asarray(hole["green_cm"])+hole["sunday_pin_delta_cm"]
+            for dx,dy in ((0,0),(130,0),(-130,0),(0,130),(0,-130)):
+                row,col=int(((y+dy)/h+.5)*rgb.shape[0]),int(((x+dx)/w+.5)*rgb.shape[1])
+                if not (0<=row<rgb.shape[0] and 0<=col<rgb.shape[1]) or tuple(rgb[row,col])!=PALETTE["green"]:
+                    raise ValueError(f"Hole {hole['number']} projected pin fails green clearance")
+            grad=math.hypot((sample(x+60,y)-sample(x-60,y))/120, (sample(x,y+60)-sample(x,y-60))/120)
+            if not math.isfinite(grad) or grad>=.75:
+                raise ValueError(f"Hole {hole['number']} projected pin is on an invalid slope")
     mp = out/"landscape.json"
     write(mp,m)
     checked = validate(mp)
     water = smooth_water(mp,fp)
     play_surface(mp)
-    camellia = export_detail(mp,fp)
-    remaining = export_remaining_holes(mp,source)
-    stands = export_grandstands(mp)
+    if nine=="front":
+        from detail_front_nine import export_front
+        remaining=export_front(mp,osm)
+        camellia=None
+        stands=export_grandstands(mp)
+    else:
+        camellia = export_detail(mp,fp)
+        remaining = export_remaining_holes(mp,source)
+        stands = export_grandstands(mp)
     vdir = out/"vegetation"
     entries = flowering_turf(vdir)
     write(vdir/"assets.json",dict(schema_version=1,assets=entries))
@@ -229,7 +251,7 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
                   validation=checked, skipped_osm_fragments=skipped,
                   notes="Tee/green endpoints are mapped approximations. Water levels and woodland species are estimates; flowering placements are artistic.",
                   attribution=ATTRIBUTION)
-    write(out/"back-nine-report.json",report)
+    write(out/f"{nine}-nine-report.json",report)
     print(json.dumps(report,indent=2))
     return report
 
@@ -237,11 +259,12 @@ def prepare(source, raw_dir, out, spacing=1., reuse_dem=False, landscape_size=20
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--osm-json",type=Path,help="Use a cached full OSM map or Overpass extract with hole geometry")
-    p.add_argument("--source-dir",type=Path,default=Path("data/back-nine"))
-    p.add_argument("--output-dir",type=Path,default=Path("data/unreal/back-nine"))
+    p.add_argument("--nine",choices=("front","back"),default="back")
+    p.add_argument("--source-dir",type=Path)
+    p.add_argument("--output-dir",type=Path)
     p.add_argument("--reuse-dem",action="store_true")
     p.add_argument("--spacing",type=float,choices=(1.,2.),default=1.)
     p.add_argument("--landscape-size",type=int,choices=(1009,2017),default=2017)
     p.add_argument("--terrain-interpolation",choices=("bilinear","monotone-cubic"),default="bilinear")
     a = p.parse_args()
-    prepare(a.osm_json,a.source_dir,a.output_dir,a.spacing,a.reuse_dem,a.landscape_size,a.terrain_interpolation)
+    prepare(a.osm_json,a.source_dir or Path(f"data/{a.nine}-nine"),a.output_dir or Path(f"data/unreal/{a.nine}-nine"),a.spacing,a.reuse_dem,a.landscape_size,a.terrain_interpolation,a.nine)

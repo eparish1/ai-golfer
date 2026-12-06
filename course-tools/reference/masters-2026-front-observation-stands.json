@@ -1,0 +1,13 @@
+{
+  "map": "https://www.masters.com/pdf/2026%20Masters%20Course%20Map.pdf",
+  "image": "https://media.zenfs.com/en/aol_the_augusta_chronicle_276/95f4dcc854df874193109b7a2c48dc91",
+  "image_size": [1557,1587],
+  "notes": "Observation icons read from the illustrated map. Row counts and dimensions are not surveyed.",
+  "green_control_pixels": [[398,534],[698,943],[392,960],[230,1062],[520,1376],[429,1144],[782,1023],[436,621],[796,575]],
+  "sites": [
+    {"id":"tea_olive_finish","holes":[1],"pixel":[356,517],"aim":[1,"green"],"rows":5,"width_m":16,"front_m":0.7,"search_m":18},
+    {"id":"dogwood_jasmine_gallery","holes":[2,8],"pixel":[362,585],"aim":[8,"green"],"rows":5,"width_m":17,"front_m":0.7,"search_m":18},
+    {"id":"crab_apple_finish","holes":[4],"pixel":[232,1103],"aim":[4,"green"],"rows":5,"width_m":17,"front_m":0.7,"search_m":17},
+    {"id":"magnolia_finish","holes":[5],"pixel":[521,1429],"aim":[5,"green"],"rows":5,"width_m":17,"front_m":0.7,"search_m":18}
+  ]
+}

@@ -14,6 +14,20 @@ SPECIES = {
     "nandina":   ("cane", (.143,.135,.036), (.43,.071,.044),.13),
     "holly":     ("mound",(.025,.076,.023), (.47,.063,.043),.075),
 }
+# Appended so original back-nine geometry and deterministic seeds stay unchanged.
+FRONT_SPECIES = {
+    "teaolive": ("mound",(.035,.107,.027),(.87,.78,.54),.13),
+    "pinkdogwood": ("tree",(.048,.13,.039),(.74,.32,.43),.28),
+    "peach": ("tree",(.053,.141,.036),(.83,.24,.43),.32),
+    "crabapple": ("tree",(.047,.099,.028),(.83,.49,.58),.28),
+    "magnolia": ("tree",(.029,.091,.023),(.86,.80,.67),.16),
+    "juniper": ("spire",(.028,.089,.064),(.11,.18,.17),0.),
+    "pampas": ("grass",(.128,.147,.044),(.63,.48,.29),.22),
+    "jasmine": ("arch",(.055,.13,.036),(.93,.64,.041),.27),
+    "cherry": ("mound",(.044,.119,.038),(.82,.83,.66),.17),
+}
+FRONT_ROLES=tuple(FRONT_SPECIES)
+SPECIES.update(FRONT_SPECIES)
 REVISION="hole_botany_v1"
 
 
@@ -52,7 +66,7 @@ def foliage(role):
             tri(q,r,mid,col)
     def blossom(p,axis,r):
         u,v,n=plane(axis)
-        petals=4 if role=="dogwood" else 5
+        petals=4 if role in ("dogwood","pinkdogwood") else 5
         phase=rng.uniform(0,6.283)
         for i in range(petals):
             angle=phase+i*6.283185307/petals
@@ -84,22 +98,29 @@ def foliage(role):
         elif form=="arch":
             spread=rng.uniform(.29,.43); y=rng.uniform(.45,.73)
             base=up*0.; end=direction*spread+up*y; mid=direction*spread*.44+up*(y+.12)
+        elif form=="grass":
+            base=up*.025
+            end=direction*rng.uniform(.19,.39)+up*rng.uniform(.55,.91)
+            mid=end*.62+up*.08
         elif form=="cane":
             spread=rng.uniform(.18,.28); y=rng.uniform(.41,.89)
             base=direction*.045; end=direction*spread+up*y; mid=base+(end-base)*.62
         else:
             spread=rng.uniform(.27,.42)*np.sin(np.pi*(.20+.32*t)); y=.29+.49*t
             base=up*.04; end=direction*spread+up*y; mid=base+(end-base)*.56
-        limb(base,mid,.011 if tree else .007)
-        limb(mid,end,.006,end_scale=.27)
+        limb(base,mid,.011 if tree else .004 if form=="grass" else .007)
+        limb(mid,end,.005 if form=="grass" else .006,end_scale=.27)
+        if form=="grass":
+            for k in range(5):
+                blade(end+up*(k*.022),up,.15,.12,accent*(.81+.035*k))
         for j in range(16 if tree else 15):
             f=rng.uniform(.38,1.02)
             p=mid+(end-mid)*f+rng.uniform(-1,1,3)*([.042,.029,.042] if form=="spire" else [.063,.045,.063])
             axis=rng.uniform(-1,1,3)+direction*.22
             size=rng.uniform(.041,.084)*(1.25 if role=="holly" else 1.)
-            blade(p,axis,size,.085 if form=="spire" else .14 if form=="cane" else .25,
+            blade(p,axis,size*(2. if form=="grass" else 1.),.07 if form=="grass" else .085 if form=="spire" else .14 if form=="cane" else .25,
                   leaf*rng.uniform(.68,1.35))
-            if rng.random()<density:
+            if rng.random()<density and form!="grass":
                 where=p+up*.026
                 if role in ("firethorn","nandina","holly"):
                     for _ in range(3): berry(where+rng.uniform(-.013,.013,3),rng.uniform(.0035,.006))
@@ -112,10 +133,10 @@ def foliage(role):
             np.zeros((len(verts),2),np.float32),np.arange(len(verts),dtype=np.uint16).reshape(-1,3))
 
 
-def build_assets(folder):
+def build_assets(folder, roles=None):
     folder.mkdir(parents=True,exist_ok=True)
     out=[]
-    for role in SPECIES:
+    for role in (roles or (r for r in SPECIES if r not in FRONT_SPECIES)):
         geom=foliage(role)
         path=folder/(role+"_"+REVISION+".glb")
         glb(path,geom)

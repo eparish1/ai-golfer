@@ -4,7 +4,7 @@ from pathlib import Path
 
 import unreal
 
-TARGETS = ("/Game/Maps/AugustaBackNine", "/Game/Maps/AugustaBackNineSmooth")
+TARGETS = ("/Game/Maps/AugustaBackNine", "/Game/Maps/AugustaBackNineSmooth", "/Game/Maps/AugustaFrontNine")
 # Course coordinates: East +X, South +Y. From course-tools/solar_lighting.py
 # at Augusta (33.495 N, 82.020 W), April 12, 2026, 16:45 EDT.
 SUN_PITCH = -38.5067

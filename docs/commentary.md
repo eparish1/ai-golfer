@@ -13,8 +13,8 @@
   `bash scripts/setup-golf-live-voice.sh` to install the compact local Kokoro
   runtime. When AI is enabled, the same voice now speaks the fresh lines once
   the model has warmed up. Valid fresh captions appear immediately. For a
-  missed or slow voice response, the game keeps the fresh caption and speaks
-  the matching stock result instead. Only the text generation uses ChatGPT;
+  missed or slow voice response, the game keeps the fresh caption silent.
+  It never plays a different prerecorded line underneath it. Only the text generation uses ChatGPT;
   the voice makes no network requests. To use the previous macOS voice instead, pass
   `--commentary-system-voice`.
 - **AI** (optional): a local Python broker requests short rewrites for selected
@@ -54,10 +54,10 @@ bash scripts/play-full-course.sh -- --commentary=chatgpt
 The model and voice pack are about 115 MiB, plus the Python dependencies.
 They download only during setup and are checked against pinned hashes.
 The game warms up one CPU voice model in the background only when a
-remote commentary source is active. The stock clips remain available
-during warm-up. Each generated line gets at most one audio fetch. A new
-stroke cancels a pending network call and substitutes the prerecorded result;
-it never waits for the announcer. Fresh text does not require the local
+remote commentary source is active. Stock clips play only with their own
+local captions. Each generated line gets at most one audio fetch. A new
+stroke cancels a pending request; only a result whose text was not delivered
+can return to the local results queue. It never waits for the announcer. Fresh text does not require the local
 Kokoro runtime. `bash scripts/setup-golf-live-voice.sh
 status` checks the local voice without launching Unreal.
 
@@ -163,8 +163,8 @@ with `store: false` and no tools. API-key mode has a 48-output-token cap and use
 reasoning off.
 
 Unavailable, malformed, slow, or over-budget text responses fall back to
-the local caption and recording. Nothing retries. A new stroke switches a
-pending request to its local result; a tee change clears the old hole.
+the local caption and recording. A valid text response with unavailable
+speech stays silent. A tee change clears the old hole.
 Generated phrases may still be less accurate than local calls, so the score
 and result on the HUD remain authoritative.
 

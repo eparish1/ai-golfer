@@ -11,6 +11,14 @@ constexpr std::uint32_t recordingKey(std::string_view line) {
     for(unsigned char c:line)h=(h^c)*16777619u;
     return h;
 }
+// A recording may only accompany its own local line. Once we show a
+// generated line, a missing matching voice means captions only.
+enum class BroadcastVoiceRoute { Silent, System, LocalRecording, GeneratedVoice };
+constexpr BroadcastVoiceRoute broadcastVoiceRoute(bool spoken,bool generated,bool liveStarted) {
+    if(!spoken)return BroadcastVoiceRoute::Silent;
+    if(liveStarted)return BroadcastVoiceRoute::System;
+    return generated?BroadcastVoiceRoute::GeneratedVoice:BroadcastVoiceRoute::LocalRecording;
+}
 enum class BroadcastBeat { Quiet, Fairway, Green, Water, Out, Sand, Tight, LongPutt, Ace, Eagle, Birdie, Par, Bogey, Double, PuttClose, PuttLeft, PuttOffGreen, Rough, Woodland, Path, Settled };
 struct BroadcastShot {
     bool holed=false, putt=false, water=false, out=false, sand=false, green=false;

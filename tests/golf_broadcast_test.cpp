@@ -7,6 +7,15 @@ int main(){
     using B=BroadcastBeat;
     using R=BroadcastRead;
     static_assert(recordingKey("hello")==0x4f9f2cabu);
+    using Voice=BroadcastVoiceRoute;
+    static_assert(broadcastVoiceRoute(false,true,false)==Voice::Silent);
+    static_assert(broadcastVoiceRoute(false,false,false)==Voice::Silent);
+    static_assert(broadcastVoiceRoute(true,true,true)==Voice::System);
+    static_assert(broadcastVoiceRoute(true,false,true)==Voice::System);
+    // A generated caption can fetch only audio for its own line, or stay
+    // silent. Only a local caption can route to a prerecorded call.
+    static_assert(broadcastVoiceRoute(true,true,false)==Voice::GeneratedVoice);
+    static_assert(broadcastVoiceRoute(true,false,false)==Voice::LocalRecording);
     assert(std::string_view(readKey(BroadcastRead::Chip))=="read_chip");
     assert(std::string_view(beatKey(BroadcastBeat::PuttLeft))=="putt_left");
     assert(std::string_view(beatKey(BroadcastBeat::Fairway))=="fairway");

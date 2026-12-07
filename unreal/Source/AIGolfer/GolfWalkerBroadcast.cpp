@@ -225,36 +225,36 @@ bool AGolfWalker::PlayBroadcastPCM(const TArray<uint8>& PCM)
     return true;
 }
 
-void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated,bool AddressPlayer)
+golf::BroadcastVoiceRoute AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated,bool AddressPlayer)
 {
-    if(!SafeLine(Line))return;
-    BroadcastCaption=AddressPlayer?LocalAddress(Line):Line;
+    using Route=golf::BroadcastVoiceRoute;
+    if(!SafeLine(Line))return Route::Silent;
+    FString Caption=AddressPlayer?LocalAddress(Line):Line;
+    bool LiveStarted=false;
+#if PLATFORM_MAC
+    if(bBroadcastSpoken && (Generated || Caption!=Line) && !BroadcastVoicePath.IsEmpty()){
+        const FString Args=TEXT("speak \"")+Caption+TEXT("\"");
+        BroadcastVoice=FPlatformProcess::CreateProc(*BroadcastVoicePath,*Args,
+            false,true,true,nullptr,0,nullptr,nullptr);
+        LiveStarted=BroadcastVoice.IsValid();
+    }
+#endif
+    const auto RouteTaken=golf::broadcastVoiceRoute(bBroadcastSpoken,Generated,LiveStarted);
+    // The personalized caption is valid for live speech or captions-only.
+    // A stock recording is keyed to the original, unpersonalized line.
+    BroadcastCaption=RouteTaken==Route::LocalRecording?Line:MoveTemp(Caption);
     bBroadcastCaptionFromPlan=FromPlan;
     const double Now=FPlatformTime::Seconds();
     BroadcastUntil=Now+5.;
     BroadcastSpeechUntil=Now+1.65;
-    if(!bBroadcastSpoken)return;
-#if PLATFORM_MAC
-    if((Generated || (AddressPlayer && BroadcastCaption!=Line)) && !BroadcastVoicePath.IsEmpty()){
-        const FString Args=TEXT("speak \"")+BroadcastCaption+TEXT("\"");
-        BroadcastVoice=FPlatformProcess::CreateProc(*BroadcastVoicePath,*Args,
-            false,true,true,nullptr,0,nullptr,nullptr);
-        if(BroadcastVoice.IsValid())return;
-    }
-#endif
-    if(!Generated)PlayRecordedBroadcast(Line);
+    if(RouteTaken==Route::LocalRecording)PlayRecordedBroadcast(BroadcastCaption);
+    return RouteTaken;
 }
 
-void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial,FString Fallback)
+void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial)
 {
-    if(VoiceId.Len()!=32){
-        PlayRecordedBroadcast(Fallback);
-        return;
-    }
-    for(TCHAR C:VoiceId)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f'))){
-        PlayRecordedBroadcast(Fallback);
-        return;
-    }
+    if(VoiceId.Len()!=32)return;
+    for(TCHAR C:VoiceId)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f')))return;
     auto Request=FHttpModule::Get().CreateRequest();
     BroadcastPending=Request;
     Request->SetURL(BroadcastURL+TEXT("/voice/")+VoiceId);
@@ -263,18 +263,17 @@ void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial,FStri
     Request->SetTimeout(3.2f);
     const TWeakObjectPtr<AGolfWalker> Weak(this);
     Request->OnProcessRequestComplete().BindLambda(
-        [Weak,Serial,Fallback](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
+        [Weak,Serial](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
             auto* Self=Weak.Get();
             if(!Self || Self->BroadcastSerial!=Serial)return;
             Self->BroadcastPending.Reset();
-            if(!Success || !Response.IsValid() || Response->GetResponseCode()!=200 ||
-               !Self->PlayBroadcastPCM(Response->GetContent()))
-                Self->PlayRecordedBroadcast(Fallback);
+            // No stock clip here: the generated caption is already visible.
+            if(Success && Response.IsValid() && Response->GetResponseCode()==200)
+                Self->PlayBroadcastPCM(Response->GetContent());
         });
     if(!Request->ProcessRequest() && BroadcastPending){
         Request->OnProcessRequestComplete().Unbind();
         BroadcastPending.Reset();
-        PlayRecordedBroadcast(Fallback);
     }
 }
 
@@ -422,17 +421,15 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
                Response->GetContent().Num()<=512 &&
                FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Payload) &&
                Payload.IsValid() && Payload->TryGetStringField(TEXT("line"),Line) && SafeLine(Line)){
-                // A valid generated caption appears immediately, whether or
-                // not optional live speech is installed or ready in time.
-                Self->ShowBroadcast(MoveTemp(Line),Self->bBroadcastPlanSelected,true);
-                if(!Self->bBroadcastSpoken)return;
-#if PLATFORM_MAC
-                if(Self->BroadcastVoice.IsValid())return;
-#endif
+                // The result has been delivered. If the optional voice gets
+                // canceled by the next swing, don't queue a different local
+                // call for the same result a second time.
+                Self->BroadcastRemoteResult.reset();
+                const auto Route=Self->ShowBroadcast(MoveTemp(Line),Self->bBroadcastPlanSelected,true);
                 FString VoiceId;
-                if(Payload->TryGetStringField(TEXT("voice_id"),VoiceId))
-                    Self->FetchBroadcastVoice(VoiceId,Serial,Fallback);
-                else Self->PlayRecordedBroadcast(Fallback);
+                if(Route==golf::BroadcastVoiceRoute::GeneratedVoice &&
+                   Payload->TryGetStringField(TEXT("voice_id"),VoiceId))
+                    Self->FetchBroadcastVoice(VoiceId,Serial);
             }else Self->ShowBroadcast(Fallback,false,false,NameIt);
         });
     if(!Request->ProcessRequest() && BroadcastPending){

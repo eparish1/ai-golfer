@@ -95,9 +95,11 @@ def terrain(source, target, ocean, bounds, spacing, reuse):
     grid=from_origin(west,north,spacing,spacing)
     urls=[]
     parts=[]
-    for row in range(0,height,600):
-        for col in range(0,width,600):
-            win=Window(col,row,min(600,width-col),min(600,height-row))
+    # Use the directly verified front crop when it fits; tile wider crops.
+    chunk=900 if max(width,height)<=900 else 600
+    for row in range(0,height,chunk):
+        for col in range(0,width,chunk):
+            win=Window(col,row,min(chunk,width-col),min(chunk,height-row))
             tile_bounds=window_bounds(win,grid)
             q=dict(bbox=",".join(map(str,tile_bounds)),bboxSR=26910,imageSR=26910,
                    size=f"{win.width},{win.height}",format="tiff",pixelType="F32",noData=-9999,
@@ -251,8 +253,13 @@ def prepare(raw,out,side,osm=None,reuse=False):
     coast_path=work/"ocean.geojson"
     write(coast_path,coast)
     level=-100*course["georeference"]["origin_elevation_m"]
-    smooth_water(manifest,coast_path,levels={b["id"]:level for b in water_bodies(m,coast,sample)})
+    coast_bundle=smooth_water(manifest,coast_path,levels={b["id"]:level for b in water_bodies(m,coast,sample)})
+    bodies=coast_bundle["bodies"]
+    if not bodies or not any(body["visible_center_fraction"]>.85 for body in bodies):
+        (out/"water-smooth-install.json").unlink(missing_ok=True)
+        raise ValueError("Pacific export is empty or buried under terrain")
     stats=validate(manifest)
+    stats["water_bodies"]=len(bodies)
     print(f"Pebble {side}: {stats}; incomplete OSM elements {skipped}")
     return m
 

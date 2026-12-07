@@ -51,8 +51,8 @@ struct ClubhouseLayout {
     ClubhouseLayout(float w,float h)
         : scale(w/1280.f<h/720.f?w/1280.f:h/720.f),
           x((w-1280.f*scale)*.5f),y((h-720.f*scale)*.5f){}
-    static constexpr MenuRect play{88,476,323,68}, exit{88,563,174,44};
-    static constexpr MenuRect augusta{88,238,530,258}, pebble{662,238,530,258};
-    static constexpr MenuRect back{88,540,170,60}, tee{890,540,302,60};
+    static constexpr MenuRect play{72,468,282,60}, exit{72,546,148,42};
+    static constexpr MenuRect augusta{72,207,552,312}, pebble{656,207,552,312};
+    static constexpr MenuRect back{72,546,166,56}, tee{926,546,282,56};
 };
 }

@@ -171,7 +171,8 @@ bash scripts/play-golf.sh --player "Your Name"
 Choose **Stroke Play**, pick **Augusta National** or **Pebble Beach**, and select
 **Tee Off**. The menu works with a mouse or with the arrow keys, Enter and Esc.
 Each round starts on No. 1 and carries your score through the turn. The start
-screen doesn't load either course until you choose one.
+screen uses three lightweight illustrations, not a live 3D scene. Neither
+course loads until you choose one.
 
 If a course says **Course not installed**, close the game and run
 `bash scripts/play-golf.sh --install augusta` or

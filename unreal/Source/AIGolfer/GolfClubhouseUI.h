@@ -30,10 +30,18 @@ private:
     FTimerHandle TravelTimeout;
 };
 
+class UTexture2D;
+
 UCLASS()
 class AIGOLFER_API AGolfClubhouseHUD : public AHUD
 {
     GENERATED_BODY()
 public:
+    void BeginPlay() override;
     void DrawHUD() override;
+
+private:
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> TitleArt;
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> AugustaArt;
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> PebbleArt;
 };

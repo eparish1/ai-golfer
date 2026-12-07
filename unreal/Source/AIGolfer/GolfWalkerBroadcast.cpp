@@ -263,7 +263,7 @@ void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial,FStri
     Request->SetTimeout(3.2f);
     const TWeakObjectPtr<AGolfWalker> Weak(this);
     Request->OnProcessRequestComplete().BindLambda(
-        [Weak,Serial,Fallback,NameIt](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
+        [Weak,Serial,Fallback](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
             auto* Self=Weak.Get();
             if(!Self || Self->BroadcastSerial!=Serial)return;
             Self->BroadcastPending.Reset();

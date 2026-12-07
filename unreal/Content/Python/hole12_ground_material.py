@@ -73,10 +73,10 @@ def material():
         signature.update((DATA/filename).read_bytes())
     source=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
     if PEBBLE_VISUAL:
-        overlay=DATA/"pebble_visual_v1"
+        overlay=DATA/"pebble_visual_v2"
         info=json.loads((overlay/"manifest.json").read_text())
         weights=(overlay/"turf.png").read_bytes()
-        if (info.get("schema_version")!=1
+        if (info.get("schema_version")!=2
                 or info.get("layout_sha256")!=hashlib.sha256(MANIFEST.read_bytes()).hexdigest()
                 or info.get("surface_sha256")!=hashlib.sha256((DATA/m["surface_texture"]).read_bytes()).hexdigest()
                 or info.get("texture_sha256")!=hashlib.sha256(weights).hexdigest()):
@@ -108,7 +108,7 @@ def material():
         signature.update(str(m["player_start"]["yaw_deg"]).encode())
     if TEXTURED:
         signature.update(os.environ.get("AIGOLFER_FRINGE_GRASS_MESH","").encode())
-    name = ("M_PebbleGround_V1_" if PEBBLE_VISUAL else "M_GolfGround_V9_" if VISUAL else "M_GolfGround_V8_" if TEXTURED else "M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
+    name = ("M_PebbleGround_V2_" if PEBBLE_VISUAL else "M_GolfGround_V9_" if VISUAL else "M_GolfGround_V8_" if TEXTURED else "M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
@@ -186,12 +186,12 @@ def material():
         fairway,green,path=(edge((b,c)) for c in "RGB")
         palette=lerp(lerp(vector(.043,.092,.016),vector(.066,.143,.026),fairway),vector(.075,.157,.034),green)
     if PEBBLE_VISUAL:
-        weights=sample(import_texture(DATA/"pebble_visual_v1/turf.png","T_PebbleTurf",
+        weights=sample(import_texture(DATA/"pebble_visual_v2/turf.png","T_PebbleTurf",
                                       kind="distance",clamp=True),uv,"distance")
         fairway,green,wood=(weights,"R"),(weights,"G"),(weights,"B")
         # Linear color. Contrast comes primarily from mowing, not bright course-map patches.
-        palette=lerp(lerp(vector(.074,.114,.040),vector(.088,.139,.049),fairway),
-                     vector(.101,.154,.055),green)
+        palette=lerp(lerp(vector(.070,.109,.044),vector(.099,.160,.056),fairway),
+                     vector(.103,.158,.059),green)
     detail=sample(import_texture(DATA/"mask_detail.png","T_DetailMasks",kind="mask",clamp=True),uv,"mask")
     wet,collar,lip=(detail,"R"),(detail,"G"),(detail,"B")
     # Source photos are optional but are blended only into their intended terrain class.
@@ -242,30 +242,33 @@ def material():
         base=lerp(base,op(unreal.MaterialExpressionMultiply,palette,fine_factor),fairway)
         green_factor=lerp(const(1.0),fine_factor,const(.85 if VISUAL else .4))
         base=lerp(base,op(unreal.MaterialExpressionMultiply,palette,green_factor),green)
-    # Mowing pattern aligned with the mapped playing direction in the benchmark.
-    if BENCHMARK:
-        yaw=math.radians(m["player_start"]["yaw_deg"])
-        axis=node(unreal.MaterialExpressionDotProduct)
-        link(xy,axis,"A")
-        link(vec2(math.cos(yaw),math.sin(yaw)),axis,"B")
-    else:
-        axis=node(unreal.MaterialExpressionComponentMask,r=False,g=True,b=False,a=False)
-        link(xy,axis,"")
-    stripe=node(unreal.MaterialExpressionSine,period=1.0)
-    link(op(unreal.MaterialExpressionDivide,axis,const(900.0 if BENCHMARK else 450.0)),stripe,"")
-    base=op(unreal.MaterialExpressionMultiply,base,op(unreal.MaterialExpressionAdd,const(1.0),
-        op(unreal.MaterialExpressionMultiply,op(unreal.MaterialExpressionMultiply,stripe,const(.014 if PEBBLE_VISUAL else .065 if BENCHMARK else .045)),fairway)))
+    # Pebble mowing is baked into the existing weight texture.
+    if not PEBBLE_VISUAL:
+        # Mowing pattern aligned with the mapped playing direction in the benchmark.
+        if BENCHMARK:
+            yaw=math.radians(m["player_start"]["yaw_deg"])
+            axis=node(unreal.MaterialExpressionDotProduct)
+            link(xy,axis,"A")
+            link(vec2(math.cos(yaw),math.sin(yaw)),axis,"B")
+        else:
+            axis=node(unreal.MaterialExpressionComponentMask,r=False,g=True,b=False,a=False)
+            link(xy,axis,"")
+        stripe=node(unreal.MaterialExpressionSine,period=1.0)
+        link(op(unreal.MaterialExpressionDivide,axis,const(900.0 if BENCHMARK else 450.0)),stripe,"")
+        base=op(unreal.MaterialExpressionMultiply,base,op(unreal.MaterialExpressionAdd,const(1.0),
+            op(unreal.MaterialExpressionMultiply,op(unreal.MaterialExpressionMultiply,stripe,const(.014 if PEBBLE_VISUAL else .065 if BENCHMARK else .045)),fairway)))
     base=lerp(base,sand_color,sand)
     base=lerp(base,wood_color,wood)
     base=lerp(base,vector(.23,.20,.15),path)
-    # Broad low-contrast variations break repetitive ground texture tiling.
-    macro=node(unreal.MaterialExpressionDotProduct)
-    link(xy,macro,"A")
-    link(vec2(.00063,.00041),macro,"B")
-    slow=node(unreal.MaterialExpressionSine,period=1.0)
-    link(macro,slow,"")
-    macro_factor=op(unreal.MaterialExpressionAdd,const(1.0),op(unreal.MaterialExpressionMultiply,slow,const(.018 if PEBBLE_VISUAL else .035)))
-    base=op(unreal.MaterialExpressionMultiply,base,macro_factor)
+    if not PEBBLE_VISUAL:
+        # Broad low-contrast variations break repetitive ground texture tiling.
+        macro=node(unreal.MaterialExpressionDotProduct)
+        link(xy,macro,"A")
+        link(vec2(.00063,.00041),macro,"B")
+        slow=node(unreal.MaterialExpressionSine,period=1.0)
+        link(macro,slow,"")
+        macro_factor=op(unreal.MaterialExpressionAdd,const(1.0),op(unreal.MaterialExpressionMultiply,slow,const(.018 if PEBBLE_VISUAL else .035)))
+        base=op(unreal.MaterialExpressionMultiply,base,macro_factor)
     # Collar stays greener and smoother than adjacent rough; the wet bank
     # darkens subtly, rather than becoming an artificial hard-edged mud band.
     if not PEBBLE_VISUAL:

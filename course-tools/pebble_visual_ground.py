@@ -11,7 +11,7 @@ from PIL import Image
 from surface_palette import PALETTE
 
 COURSES = {"pebble-front-nine", "pebble-back-nine"}
-DIR = "pebble_visual_v1"
+DIR = "pebble_visual_v2"
 TEXTURE = "turf.png"
 ROLES = (("fairway", "tee"), ("green",), ("woodland",))
 SIGMA_M = (1.25, .67, 1.55)
@@ -81,7 +81,7 @@ def build(manifest_path):
     dest = manifest.parent / DIR
     dest.mkdir(exist_ok=True)
     meta, texture = dest / "manifest.json", dest / TEXTURE
-    identity = {"schema_version": 1, "layout_sha256": digest(manifest),
+    identity = {"schema_version": 2, "layout_sha256": digest(manifest),
                 "surface_sha256": digest(source), "roles": [list(roles) for roles in ROLES],
                 "sigma_m": list(SIGMA_M)}
     if meta.is_file() and texture.is_file():
@@ -94,6 +94,14 @@ def build(manifest_path):
             raise ValueError("Unexpected Pebble surface raster")
         weights=soften_roles(np.asarray(image),width_m,depth_m)
     _,rows,cols=weights.shape
+    if layout.get("holes"):
+        # Modulate the existing fairway channel instead of adding a sample.
+        # Green and woodland weights, and the far texture allocation, are unchanged.
+        from course_turf_polish import mowing, variation
+        stripe = mowing(layout, (rows,cols))
+        broad, tufts = variation(layout, (rows,cols))
+        gain = .84 + .13*stripe + .036*broad + .018*tufts
+        weights[0] = np.rint(weights[0]*np.clip(gain, .65, 1)).astype(np.uint8)
     tmp=dest/"turf.tmp.png"
     Image.fromarray(weights.transpose(1,2,0)).save(tmp)
     tmp.replace(texture)

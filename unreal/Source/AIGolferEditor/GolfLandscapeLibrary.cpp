@@ -124,10 +124,19 @@ int32 UGolfLandscapeLibrary::CountMeshTriangles(UStaticMesh* Mesh, int32 LODInde
 
 bool UGolfLandscapeLibrary::ReplaceTeaOliveSurface(UMaterial* Preview, const FString& SourceName, UTexture2D* Baked)
 {
-    const FString Folder=TEXT("/Game/AIGolfer/Generated/AugustaFrontNine/TurfPreview/");
-    if (!Preview || !Baked || !Preview->GetPathName().StartsWith(Folder+TEXT("M_TeaOlive_"))
-        || !Baked->GetPathName().StartsWith(Folder+TEXT("T_TeaOliveSurface_"))
-        || !SourceName.StartsWith(TEXT("T_Surface_"))) return false;
+    if (!Preview || !Baked || !SourceName.StartsWith(TEXT("T_Surface_"))) return false;
+    const FString Root=TEXT("/Game/AIGolfer/Generated/");
+    const FString Legacy=Root+TEXT("AugustaFrontNine/TurfPreview/");
+    bool Allowed=Preview->GetPathName().StartsWith(Legacy+TEXT("M_TeaOlive_"))
+        && Baked->GetPathName().StartsWith(Legacy+TEXT("T_TeaOliveSurface_"));
+    const TCHAR* Courses[]={TEXT("AugustaFrontNine"), TEXT("AugustaBackNine"), TEXT("AugustaBackNineSmooth")};
+    for (const TCHAR* Course : Courses)
+    {
+        const FString Folder=Root+Course+TEXT("/TurfPolish/");
+        Allowed |= Preview->GetPathName().StartsWith(Folder+TEXT("M_AugustaTurf_"))
+            && Baked->GetPathName().StartsWith(Folder+TEXT("T_AugustaAlbedo_"));
+    }
+    if (!Allowed) return false;
 
     UMaterialExpressionTextureSample* Match=nullptr;
     for (const auto& Expression : Preview->GetExpressions())

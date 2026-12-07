@@ -25,7 +25,7 @@ if any(abs(2*e-x)>max(200,x*.01) for e,x in zip((ext.x,ext.y),m["extent_cm"])):
     raise RuntimeError("Saved Pebble landscape does not match the prepared export")
 root="/Game/AIGolfer/Generated/"+target.rsplit("/",1)[1]
 old=terrain.get_editor_property("landscape_material")
-if not old or not old.get_path_name().startswith((root+"/M_GolfGround_",root+"/M_PebbleGround_V1_")):
+if not old or not old.get_path_name().startswith((root+"/M_GolfGround_",root+"/M_PebbleGround_V1_",root+"/M_PebbleGround_V2_")):
     raise RuntimeError("Refusing to replace an unrecognized Pebble landscape material")
 os.environ["AIGOLFER_GENERATED_ROOT"]=root
 os.environ["AIGOLFER_PEBBLE_VISUAL_GROUND"]="1"

@@ -41,3 +41,23 @@ cypress shapes on dry rough away from greens, tees, fairways, bunkers and ocean
 edges. Three instanced meshes share the existing CC0 Poly Haven bark and
 needle textures. Turf blends are a separate visual mask; they do not soften the
 gameplay boundaries. This pass does not add landscape grass instances.
+
+### Same-budget turf polish for both courses
+
+After pulling the preview branch, quit Unreal and run:
+
+```bash
+UNREAL_SKIP_BUILD=0 bash scripts/update-course-turf.sh
+UNREAL_SKIP_BUILD=1 bash scripts/play-golf.sh --player Eric
+```
+
+The updater targets installed Augusta and Pebble maps and backs them up first.
+Use `--augusta` or `--pebble` to restrict it to one course. Pebble-only updates
+can skip the build; Augusta uses an editor-only texture substitution helper.
+Augusta gets softer display-only turf edges and hole-specific mowing at the
+original albedo resolution. Pebble puts its mowing pattern into the existing
+visual weight texture and removes the corresponding live pattern math. Neither
+path changes terrain, lies, tree counts, render settings, or adds shader texture
+samples relative to the previous visual version. Actual Mac frame times should
+still be checked in-game with `--stats`. To revert, quit Unreal and restore the
+corresponding `.umap` from the backups printed by the updater.

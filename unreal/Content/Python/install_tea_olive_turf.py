@@ -29,9 +29,11 @@ if not isinstance(current,unreal.Material):
     raise RuntimeError("Refusing to overwrite a customized landscape material")
 is_preview=current.get_path_name().startswith(FOLDER+"/M_TeaOlive_")
 baseline_path=library.get_metadata_tag(current,TAG) if is_preview else current.get_path_name()
+if current.get_path_name().startswith(BASE_ROOT+"TurfPolish/M_AugustaTurf_"):
+    baseline_path=library.get_metadata_tag(current,"AIGolferTurfPolishBaseline")
 if not baseline_path.startswith(BASE_ROOT+"M_GolfGround_"):
     raise RuntimeError("No recognized original front-nine material")
-baseline=library.load_asset(baseline_path) if is_preview else current
+baseline=library.load_asset(baseline_path) if baseline_path!=current.get_path_name() else current
 if not isinstance(baseline,unreal.Material):
     raise RuntimeError("Original Augusta material was not found")
 

@@ -169,6 +169,16 @@ bool AGolfBall::SampleGreen(const FVector& Near,FVector& Point,FVector& Up) cons
     Point=Hit.ImpactPoint; Up=Hit.ImpactNormal;
     return true;
 }
+int32 AGolfBall::SampleTeeMarker(const FVector& Near,FVector& Point,FVector& Up) const {
+    FHitResult Hit;
+    if(!GroundAt(Near,Hit)||!Cast<ALandscapeProxy>(Hit.GetActor())||
+        Hit.ImpactNormal.Z<.9||FMath::Abs(Near.Z-Hit.ImpactPoint.Z)>36.)return 0;
+    const auto Surface=SurfaceAt(Hit.ImpactPoint);
+    if(Surface!=golf::Surface::Tee&&Surface!=golf::Surface::Fairway&&Surface!=golf::Surface::Rough)return 0;
+    Point=Hit.ImpactPoint;
+    Up=Hit.ImpactNormal;
+    return Surface==golf::Surface::Tee?2:1;
+}
 void AGolfBall::PreviewPutt(double SpeedMps,double Yaw,TArray<FVector>& Points) const {
     Points.Reset();
     if(!ReadyToStrike()||SpeedMps<=0)return;

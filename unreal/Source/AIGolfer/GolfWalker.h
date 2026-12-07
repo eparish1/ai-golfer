@@ -19,6 +19,7 @@ class IHttpRequest;
 
 class AStaticMeshActor;
 class AGolfPinVisual;
+class AGolfTeeMarkers;
 class ACameraActor;
 class UGolfRoundSession;
 
@@ -193,6 +194,9 @@ private:
     UPROPERTY()
     TObjectPtr<AGolfPinVisual> PinVisual;
     void PlaceFlag();
+    UPROPERTY()
+    TObjectPtr<AGolfTeeMarkers> TeeMarkers;
+    void PlaceTeeMarkers();
     void NextClub();
     void PreviousClub();
     void ResetBall();

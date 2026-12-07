@@ -115,7 +115,11 @@ wind, but is approximate. Use a chip when you can let it run, a pitch to
 land and stop it, or a splash to carry a bunker lip. With ball follow on
 (**B**), the camera is closer for short shots.
 
-### Flagstick and cup
+### Tee markers, flagstick, and cup
+
+The active tee has two small, course-styled blocks aligned with the starting
+line. Each block samples the ground separately; the markers do not affect
+where the ball starts, collisions, or scoring.
 
 The flag responds to course wind and the cup rim follows the green's local
 slope. Around the cup, the dark centre and liner are rendered over the solid

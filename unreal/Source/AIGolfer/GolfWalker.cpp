@@ -4,6 +4,7 @@
 #include "HAL/PlatformMisc.h"
 #include "GolfBall.h"
 #include "GolfPinVisual.h"
+#include "GolfTeeMarkers.h"
 #include "Engine/StaticMeshActor.h"
 #include "GolfConditions.h"
 #include "GolfGreenGrid.h"
@@ -98,6 +99,7 @@ void AGolfWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
     StopFollowCamera(false);
     if(IsValid(FollowCamera))FollowCamera->Destroy();
     if(IsValid(PinVisual))PinVisual->Destroy();
+    if(IsValid(TeeMarkers))TeeMarkers->Destroy();
     if(IsValid(FlagPole))FlagPole->Destroy();
     if(IsValid(PinFlag))PinFlag->Destroy();
     ClearBroadcast();
@@ -242,6 +244,7 @@ bool AGolfWalker::EnsureBall(){
     if(!Ball->PlaceAt(TeeLocation+TeeRotation.Vector()*100.)){
         Ball->Destroy();Ball=nullptr;GolfMessage(TEXT("No dry tee surface found"));return false;
     }
+    if(Holes.IsEmpty())PlaceTeeMarkers();
     return true;
 }
 golf::ShortStyle AGolfWalker::ActiveShortStyle() const {

@@ -195,6 +195,11 @@ Omit `--front` to refresh both nines. The updater backs up the maps, reuses tree
 positions and mapped specimen roles, and leaves unrelated scenery alone. The
 woodland mix changes only where the broadleaf groups use project-generated assets.
 
+For existing Augusta maps, run `bash scripts/update-augusta-lighting.sh --front`
+with Unreal closed to install the revised daylight look. Omit `--front` for all
+installed Augusta maps. It backs up each map, changes lighting only, and leaves
+any designer-authored post-process volume untouched.
+
 ### Play all 18 holes directly
 
 With Unreal closed, run:

@@ -1,5 +1,6 @@
-"""Install a static late-afternoon look on the two generated back-nine maps."""
+"""Install a static late-afternoon look on the generated Augusta maps."""
 import os
+import runpy
 from pathlib import Path
 
 import unreal
@@ -13,7 +14,7 @@ SUN_YAW = -17.5141
 
 def apply_afternoon(target, *, required=False):
     if target not in TARGETS:
-        raise RuntimeError("Afternoon lighting only supports generated back-nine maps")
+        raise RuntimeError("Afternoon lighting only supports generated Augusta maps")
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     scene = actors.get_all_level_actors()
 
@@ -29,7 +30,7 @@ def apply_afternoon(target, *, required=False):
         unreal.DirectionalLight, "AI Golfer - Sun", unreal.DirectionalLightComponent)
     _, skylight = generated_actor(
         unreal.SkyLight, "AI Golfer - Skylight", unreal.SkyLightComponent)
-    _, atmosphere = generated_actor(
+    sky_actor, atmosphere = generated_actor(
         unreal.SkyAtmosphere, "AI Golfer - Sky", unreal.SkyAtmosphereComponent)
     if sun is None or skylight is None or atmosphere is None:
         message = "Afternoon lighting skipped: expected the three generated outdoor lights with no replacements."
@@ -38,8 +39,10 @@ def apply_afternoon(target, *, required=False):
         unreal.log_warning(message)
         return False
 
-    # Preserve the existing map's exposure and direct-light intensity. Keep the
-    # tint mild and leave fog alone so water and the long views remain readable.
+    daylight=runpy.run_path(str(Path(__file__).with_name("augusta_daylight.py")))
+    if not daylight["apply_daylight"](actors,scene,sky_actor,atmosphere,required=required):
+        return False
+    # Keep the existing sun intensity, fog and shadow budget.
     sun.set_mobility(unreal.ComponentMobility.MOVABLE)
     sun_actor.set_actor_rotation(unreal.Rotator(roll=0, pitch=SUN_PITCH, yaw=SUN_YAW), False)
     sun.set_temperature(5450.0)
@@ -60,10 +63,10 @@ def apply_afternoon(target, *, required=False):
 if __name__ == "__main__":
     target = os.environ["AIGOLFER_MAP_TARGET"]
     if target not in TARGETS:
-        raise RuntimeError("Afternoon lighting only supports generated back-nine maps")
+        raise RuntimeError("Afternoon lighting only supports generated Augusta maps")
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(target):
-        raise RuntimeError("Could not load the existing back-nine map")
+        raise RuntimeError("Could not load the existing Augusta map")
     apply_afternoon(target, required=True)
     if not levels.save_current_level():
         raise RuntimeError("Could not save the afternoon lighting")

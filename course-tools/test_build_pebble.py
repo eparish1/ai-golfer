@@ -1,7 +1,10 @@
 """Offline Pebble routing and ocean geometry regression tests."""
 import unittest
-from shapely.geometry import Point
-from build_pebble import PARS, WAYS, ocean_polygon, routes
+from shapely.geometry import Point, mapping
+from rasterio.warp import transform
+import numpy as np
+from build_pebble import CRS, PARS, WAYS, ocean_polygon, routes
+from export_smooth_water import build as water_bodies
 
 
 class CourseGeometryTests(unittest.TestCase):
@@ -40,6 +43,25 @@ class CourseGeometryTests(unittest.TestCase):
         self.assertFalse(ocean.contains(Point(.5,2.5)))
         self.assertFalse(ocean.contains(Point(1.5,1.0)))  # island
 
+    def test_cropped_ocean_plane_has_visible_mesh_and_correct_level(self):
+        coords=[(-121.96,36.56),(-121.94,36.56)]
+        elements=[{"type":"node","id":i,"lon":xy[0],"lat":xy[1]} for i,xy in enumerate(coords)]
+        elements.append({"type":"way","id":101,"nodes":[0,1],"tags":{"natural":"coastline"}})
+        sea=ocean_polygon({"elements":elements},(-121.959,36.558,-121.941,36.562))
+        xe,yn=transform("EPSG:4326",CRS,[-121.95],[36.56])
+        layout={"extent_cm":[20000.,16000.],"georeference":{
+            "crs_wkt":CRS,"origin_easting_m":xe[0],"origin_northing_m":yn[0]}}
+        features={"type":"FeatureCollection","features":[{"type":"Feature",
+            "properties":{"surface":"water"},"geometry":mapping(sea)}]}
+        def ocean_floor(x,y):
+            return np.zeros_like(x,dtype=float)-725.
+        body=water_bodies(layout,features,ocean_floor,levels={"polygon_000":-225.})[0]
+        self.assertGreater(body["area_m2"],12000.)
+        self.assertLess(body["area_m2"],19000.)
+        self.assertGreater(len(body["triangles"]),0)
+        self.assertEqual(body["level_cm"],-225.)
+        self.assertEqual(body["visible_center_fraction"],1.)
+        self.assertTrue(all(v[2]==-225. for v in body["vertices_cm"]))
 
 if __name__=="__main__":
     unittest.main()

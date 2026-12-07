@@ -23,7 +23,7 @@ from build_osm_scenery import OSM_MAP, extract, normalize_map, read_json
 from export_dem import export, sha256
 from export_play_surface import export as play_surface
 from export_smooth_water import build as water_bodies, export as smooth_water, terrain_sampler
-from export_unreal import build as unreal_export
+from export_unreal import SIZES, build as unreal_export
 from surface_map import PALETTE, build as rasterize_surfaces
 from validate_unreal_export import validate
 
@@ -238,7 +238,10 @@ def prepare(raw,out,side,osm=None,reuse=False):
         raise ValueError(f"Missing required playing surfaces: {counts}")
     scenery=work/"scenery.json"
     write(scenery,dict(schema_version=1,attribution=ATTRIBUTION,trees=[]))
-    m=unreal_export(course_path,out,1009,surface,scenery,terrain_interpolation="monotone-cubic",raster_water=False)
+    # The back-nine crop is slightly wider than 1009 source samples. Pick
+    # the smallest legal Landscape that doesn't downsample either axis.
+    size=next(size for size in SIZES if size>=max(course["width"],course["depth"]))
+    m=unreal_export(course_path,out,size,surface,scenery,terrain_interpolation="monotone-cubic",raster_water=False)
     sample=terrain_sampler(m,(out/m["heightmap_raw"]).read_bytes())
     localize_holes(lines,m,surface,sample)
     attach_routes(m,lines,sample,side)

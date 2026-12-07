@@ -181,8 +181,11 @@ This only builds missing maps and validates the local course data; already
 installed maps do not need a rebuild. See [Pebble Beach setup](docs/pebble-beach.md)
 for Python prerequisites.
 
-The Clubhouse defaults to Air graphics while retaining the maps' authored
-tree density and draw distances, with normal tree LOD transitions. Use
+The Clubhouse defaults to **Balanced**: a 1600×900 window, 85% render scale,
+30 FPS cap, shadow quality 2 with 1536-pixel sun shadow maps, and screen-space
+reflections instead of Lumen. It retains authored tree density and draw distances.
+Use `--profile air` for the older lighter profile or `--profile standard`
+without `--stats` if passing custom Unreal `-ExecCmds`. Use
 `--trees thinned` for fewer trees without shortening their draw distance or
 `--trees light` for the previous performance preset. Explicit `--profile air-lite`
 defaults to light trees unless you override it. ChatGPT commentary is enabled at

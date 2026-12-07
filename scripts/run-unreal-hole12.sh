@@ -13,7 +13,7 @@ case "$mode" in
   *) echo "Usage: bash scripts/run-unreal-hole12.sh [editor|generate|play|build] [Unreal arguments...]" >&2; exit 2 ;;
 esac
 profile="${AIGOLFER_QUALITY_PROFILE:-standard}"
-case "$profile" in air|air-lite|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
+case "$profile" in balanced|air|air-lite|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
 stats="${AIGOLFER_SHOW_FRAME_STATS:-0}"
 commentary=local
 commentary_density=highlights
@@ -115,7 +115,12 @@ elif [[ "$mode" == play ]]; then
   fi
   resolution=(-ResX=1600 -ResY=900)
   cmds=""
-  if [[ "$profile" != standard ]]; then
+  if [[ "$profile" == balanced ]]; then
+    # Keep the Standard window size and authored trees. This is the approved
+    # baseline; do not mix in the Air overrides (AA, grass, or foliage LOD).
+    cmds="sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage 85,t.MaxFPS 30"
+    echo "Graphics: balanced (1600x900, 85% render scale, screen-space reflections, Lumen off, 30 FPS cap)."
+  elif [[ "$profile" != standard ]]; then
     # Apply scalability groups first, then session-only overrides.
     resolution=(-ResX=1280 -ResY=720)
     percent=75

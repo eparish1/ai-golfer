@@ -13,10 +13,11 @@
   `bash scripts/setup-golf-live-voice.sh` to install the compact local Kokoro
   runtime. When AI is enabled, the same voice now speaks the fresh lines once
   the model has warmed up. Valid fresh captions appear immediately. For a
-  missed or slow voice response, the game keeps the fresh caption silent.
+  missed or slow neural voice response, the installed macOS narrator reads
+  that exact caption. Without either voice the generated line stays silent.
   It never plays a different prerecorded line underneath it. Only the text generation uses ChatGPT;
-  the voice makes no network requests. To use the previous macOS voice instead, pass
-  `--commentary-system-voice`.
+  the voice makes no network requests. Pass `--commentary-system-voice` to
+  use macOS speech without starting the neural voice.
 - **AI** (optional): a local Python broker requests short rewrites for selected
   highlights. Ordinary outcomes are local. Start with an API project key
   supplied via the environment as `AIGOLFER_OPENAI_API_KEY`; do not add a key
@@ -67,7 +68,9 @@ status` checks the local voice without launching Unreal.
 bash scripts/golf-voice.sh demo
 ```
 
-If no compatible voice is installed, open **System Settings → Accessibility →
+The narrator prefers an installed Enhanced or Premium English male voice,
+and can use a compact English male voice if needed. If no compatible voice
+is installed, open **System Settings → Accessibility →
 Read & Speak** (called **Spoken Content** in older macOS releases), then
 **System Voice → Manage Voices**. Download an Enhanced or Premium male
 English (US) voice. You do not have to select it as the system default.

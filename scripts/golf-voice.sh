@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a tiny local AVFoundation helper for the opt-in commentary voice.
+# Build a tiny local AVFoundation helper for the macOS commentary voice.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ "$(uname -s)" != Darwin ]]; then

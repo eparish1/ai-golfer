@@ -240,6 +240,13 @@ class CommentaryTest(unittest.TestCase):
             server.server_close()
             worker.join()
 
+    def test_accepts_full_caption_audio_past_the_old_limit(self):
+        audio=b"\x00\x05"*(16000*8)
+        voice=LiveVoice(lambda:lambda _line: audio)
+        self.assertTrue(voice.loaded.wait(1.))
+        key=voice.submit("That putt starts uphill before it slips away toward the back of the green.")
+        self.assertEqual(voice.take(key),audio)
+
     def test_slow_or_invalid_speech_keeps_text(self):
         voice=LiveVoice(lambda:lambda _line:b"too short")
         self.assertTrue(voice.loaded.wait(1.))

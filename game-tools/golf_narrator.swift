@@ -1,14 +1,19 @@
 import AVFoundation
 import Foundation
 
-// Use installed voices only. No sign-in, service requests, or changes to the
-// system default. A voice must be both US English male and high quality.
+// Use installed English male voices only. Prefer the original US
+// Enhanced/Premium options, then another higher-quality English voice,
+// then a compact male voice. Never fall through to the system default.
 func eligible(_ voice: AVSpeechSynthesisVoice) -> Bool {
-    voice.language == "en-US" && voice.gender == .male && voice.quality != .default
+    voice.language.hasPrefix("en-") && voice.gender == .male
 }
 
 func selectedVoice() -> AVSpeechSynthesisVoice? {
-    AVSpeechSynthesisVoice.speechVoices().filter(eligible).sorted { a, b in
+    func rank(_ voice: AVSpeechSynthesisVoice) -> Int {
+        (voice.language == "en-US" ? 1 : 0) + (voice.quality == .default ? 0 : 2)
+    }
+    return AVSpeechSynthesisVoice.speechVoices().filter(eligible).sorted { a, b in
+        if rank(a) != rank(b) { return rank(a) > rank(b) }
         if a.quality != b.quality { return a.quality.rawValue > b.quality.rawValue }
         return a.identifier < b.identifier
     }.first
@@ -29,12 +34,12 @@ final class SpeechStatus: NSObject, AVSpeechSynthesizerDelegate {
 let args = CommandLine.arguments
 if args.dropFirst().first == "select" && args.count == 2 {
     guard let voice = selectedVoice() else {
-        diagnostic("Golf commentary: no Enhanced or Premium US English male voice installed. Captions only.")
+        diagnostic("Golf commentary: no English male voice installed.")
         diagnostic("To enable speech, download a voice in System Settings > Accessibility > Read & Speak > System Voice > Manage Voices.")
         exit(1)
     }
-    let tier = voice.quality == .enhanced ? "Enhanced" : "Premium"
-    diagnostic("Golf commentary voice: \(voice.name) [\(tier), en-US].")
+    let tier = voice.quality == .default ? "Compact" : voice.quality == .enhanced ? "Enhanced" : "Premium"
+    diagnostic("Golf commentary voice: \(voice.name) [\(tier), \(voice.language)].")
     print(voice.identifier)
 } else if args.dropFirst().first == "speak" && args.count == 3 {
     guard args[2].utf8.count <= 125,

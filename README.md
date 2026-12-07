@@ -344,8 +344,9 @@ Prefer to use your ChatGPT plan without an API key? On your Mac, run
 To speak fresh lines in the same voice, install the local speech model once
 with `bash scripts/setup-golf-live-voice.sh`, then launch with
 `-- --commentary=chatgpt`. Or pass `--commentary-system-voice` after `--`
-to read fresh lines with a macOS voice. Without matching speech, fresh
-captions stay silent; prerecorded calls play only with their own captions. See [commentary setup and limits](docs/commentary.md).
+to prefer macOS speech. By default, macOS reads the same caption whenever
+local neural speech is unavailable. If neither voice can speak, fresh
+captions stay silent; stock clips only play with their own captions. See [commentary setup and limits](docs/commentary.md).
 No map rebuild is needed. `bash scripts/play-full-course.sh` requests fresh
 ChatGPT writing for routine shots, upcoming shots, and color as well as
 highlights. Use `-- --commentary=local` to skip ChatGPT entirely.

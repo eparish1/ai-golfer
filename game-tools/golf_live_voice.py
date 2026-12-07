@@ -8,7 +8,7 @@ import time
 
 RATE = 16000
 MIN_BYTES = 8000
-MAX_BYTES = 176000  # 5.5 seconds, mono s16le
+MAX_BYTES = RATE * 2 * 9  # mono s16le; room for a full short caption
 AUDIO_WAIT = 2.8
 VOICE_TTL = 7.
 MODEL = "kokoro-v1.0.int8.onnx"
@@ -36,7 +36,7 @@ class LiveVoice:
             try:
                 self.speak = factory()
             except Exception as error:
-                print(f"Golf neural voice unavailable ({type(error).__name__}); using captions for fresh lines.",
+                print(f"Golf neural voice unavailable ({type(error).__name__}); falling back to macOS speech when available.",
                       file=sys.stderr, flush=True)
             finally:
                 self.loaded.set()
@@ -94,7 +94,7 @@ def load_voice(directory):
 
     def synth(line):
         signal, sr = tts.create(line, voice=style, speed=.93, lang="en-us")
-        if len(signal) <= 0 or len(signal) > 5.25 * sr or not np.isfinite(signal).all():
+        if len(signal) <= 0 or len(signal) > 8.75 * sr or not np.isfinite(signal).all():
             return None
         active = np.flatnonzero(abs(signal) > .004)
         if not len(active):

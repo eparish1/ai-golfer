@@ -145,6 +145,7 @@ void AGolfWalker::SetupBroadcast()
                      !FParse::Param(FCommandLine::Get(),TEXT("NoGolfCommentaryAudio"));
 #if PLATFORM_MAC
     BroadcastVoicePath=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_NARRATOR_PATH"));
+    bBroadcastDeferSystemVoice=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_NARRATOR_DEFER"))==TEXT("1");
 #endif
     // Only a per-launch loopback secret reaches the game, never the API key.
     const FString Port=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_COMMENTARY_PORT"));
@@ -207,7 +208,7 @@ bool AGolfWalker::PlayRecordedBroadcast(const FString& Text)
 
 bool AGolfWalker::PlayBroadcastPCM(const TArray<uint8>& PCM)
 {
-    constexpr int32 Rate=16000, MaxBytes=192000;
+    constexpr int32 Rate=16000, MaxBytes=Rate*2*9;
     const int32 Size=PCM.Num();
     if(!bBroadcastSpoken || Size<8000 || Size>MaxBytes || Size%2!=0)return false;
     auto* Wave=NewObject<USoundWaveProcedural>(this);
@@ -225,6 +226,26 @@ bool AGolfWalker::PlayBroadcastPCM(const TArray<uint8>& PCM)
     return true;
 }
 
+bool AGolfWalker::TrySpeakBroadcast(const FString& Line)
+{
+#if PLATFORM_MAC
+    if(!bBroadcastSpoken || !SafeLine(Line) || BroadcastVoicePath.IsEmpty() || BroadcastVoice.IsValid())
+        return false;
+    const FString Args=TEXT("speak \"")+Line+TEXT("\"");
+    BroadcastVoice=FPlatformProcess::CreateProc(*BroadcastVoicePath,*Args,
+        false,true,true,nullptr,0,nullptr,nullptr);
+    if(BroadcastVoice.IsValid()){
+        // A neural GET may finish near caption expiry. Give fallback speech
+        // a full display interval from when it actually starts.
+        BroadcastUntil=FMath::Max(BroadcastUntil,FPlatformTime::Seconds()+5.);
+        return true;
+    }
+#else
+    (void)Line;
+#endif
+    return false;
+}
+
 golf::BroadcastVoiceRoute AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated,bool AddressPlayer)
 {
     using Route=golf::BroadcastVoiceRoute;
@@ -232,12 +253,8 @@ golf::BroadcastVoiceRoute AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,
     FString Caption=AddressPlayer?LocalAddress(Line):Line;
     bool LiveStarted=false;
 #if PLATFORM_MAC
-    if(bBroadcastSpoken && (Generated || Caption!=Line) && !BroadcastVoicePath.IsEmpty()){
-        const FString Args=TEXT("speak \"")+Caption+TEXT("\"");
-        BroadcastVoice=FPlatformProcess::CreateProc(*BroadcastVoicePath,*Args,
-            false,true,true,nullptr,0,nullptr,nullptr);
-        LiveStarted=BroadcastVoice.IsValid();
-    }
+    if((Generated && !bBroadcastDeferSystemVoice) || (!Generated && Caption!=Line))
+        LiveStarted=TrySpeakBroadcast(Caption);
 #endif
     const auto RouteTaken=golf::broadcastVoiceRoute(bBroadcastSpoken,Generated,LiveStarted);
     // The personalized caption is valid for live speech or captions-only.
@@ -253,8 +270,10 @@ golf::BroadcastVoiceRoute AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,
 
 void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial)
 {
-    if(VoiceId.Len()!=32)return;
-    for(TCHAR C:VoiceId)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f')))return;
+    if(VoiceId.Len()!=32){TrySpeakBroadcast(BroadcastCaption);return;}
+    for(TCHAR C:VoiceId)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f'))){
+        TrySpeakBroadcast(BroadcastCaption);return;
+    }
     auto Request=FHttpModule::Get().CreateRequest();
     BroadcastPending=Request;
     Request->SetURL(BroadcastURL+TEXT("/voice/")+VoiceId);
@@ -267,13 +286,16 @@ void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial)
             auto* Self=Weak.Get();
             if(!Self || Self->BroadcastSerial!=Serial)return;
             Self->BroadcastPending.Reset();
-            // No stock clip here: the generated caption is already visible.
-            if(Success && Response.IsValid() && Response->GetResponseCode()==200)
-                Self->PlayBroadcastPCM(Response->GetContent());
+            // If neural speech missed its window, use macOS to read the
+            // current caption verbatim. Never substitute a stock recording.
+            if(!(Success && Response.IsValid() && Response->GetResponseCode()==200 &&
+                 Self->PlayBroadcastPCM(Response->GetContent())))
+                Self->TrySpeakBroadcast(Self->BroadcastCaption);
         });
     if(!Request->ProcessRequest() && BroadcastPending){
         Request->OnProcessRequestComplete().Unbind();
         BroadcastPending.Reset();
+        TrySpeakBroadcast(BroadcastCaption);
     }
 }
 
@@ -427,9 +449,11 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
                 Self->BroadcastRemoteResult.reset();
                 const auto Route=Self->ShowBroadcast(MoveTemp(Line),Self->bBroadcastPlanSelected,true);
                 FString VoiceId;
-                if(Route==golf::BroadcastVoiceRoute::GeneratedVoice &&
-                   Payload->TryGetStringField(TEXT("voice_id"),VoiceId))
-                    Self->FetchBroadcastVoice(VoiceId,Serial);
+                if(Route==golf::BroadcastVoiceRoute::GeneratedVoice){
+                    if(Payload->TryGetStringField(TEXT("voice_id"),VoiceId))
+                        Self->FetchBroadcastVoice(VoiceId,Serial);
+                    else Self->TrySpeakBroadcast(Self->BroadcastCaption);
+                }
             }else Self->ShowBroadcast(Fallback,false,false,NameIt);
         });
     if(!Request->ProcessRequest() && BroadcastPending){

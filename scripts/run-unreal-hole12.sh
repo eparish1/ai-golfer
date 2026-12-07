@@ -160,20 +160,12 @@ elif [[ "$mode" == play ]]; then
   if [[ -n "$cmds" ]]; then set -- "-ExecCmds=$cmds" "$@"; fi
   if [[ "$commentary" == off ]]; then set -- -NoGolfCommentary "$@"; fi
   if [[ "$commentary_captions_only" == 1 ]]; then set -- -NoGolfCommentaryAudio "$@"; fi
-  unset AIGOLFER_NARRATOR_PATH AIGOLFER_NARRATOR_VOICE
+  unset AIGOLFER_NARRATOR_PATH AIGOLFER_NARRATOR_VOICE AIGOLFER_NARRATOR_DEFER
   audio=1
   for arg in "$@"; do
     case "$arg" in -[Nn][Oo][Ss][Oo][Uu][Nn][Dd]|-NoGolfCommentaryAudio) audio=0;; esac
   done
   if [[ "$commentary_voice" == 1 && "$commentary" != off ]]; then set -- -GolfCommentaryVoice "$@"; fi
-  if [[ "$audio" == 1 && "$commentary_system_voice" == 1 && ( "$commentary" == ai || "$commentary" == chatgpt ) ]]; then
-    if narrator="$(bash scripts/golf-voice.sh binary)" &&
-       voice="$("$narrator" select)" && [[ -n "$voice" ]]; then
-      export AIGOLFER_NARRATOR_PATH="$narrator" AIGOLFER_NARRATOR_VOICE="$voice"
-    else
-      echo "macOS speech unavailable; fresh lines will be captions." >&2
-    fi
-  fi
   command=("$editor" "$project" "$map" -game -log -windowed "${resolution[@]}" "$@")
   if [[ "$commentary" == ai || "$commentary" == chatgpt ]]; then
     source=api
@@ -184,13 +176,25 @@ elif [[ "$mode" == play ]]; then
     broker_python="$py"
     if ! command -v "$broker_python" >/dev/null 2>&1; then broker_python=python3; fi
     voice_options=()
-    if [[ "$audio" == 1 && "$commentary_system_voice" == 0 && "$calls" != 0 ]]; then
-      cache="$root/unreal/Saved/GolfLiveVoice"
-      if [[ -x "$cache/venv/bin/python" && -s "$cache/kokoro-v1.0.int8.onnx" && -s "$cache/voices-v1.0.bin" ]]; then
-        broker_python="$cache/venv/bin/python"
-        voice_options=(--voice-assets "$cache")
-      else
-        echo "For spoken fresh lines: bash scripts/setup-golf-live-voice.sh (one-time local install)." >&2
+    if [[ "$audio" == 1 && "$calls" != 0 ]]; then
+      if [[ "$commentary_system_voice" == 0 ]]; then
+        cache="$root/unreal/Saved/GolfLiveVoice"
+        if [[ -x "$cache/venv/bin/python" && -s "$cache/kokoro-v1.0.int8.onnx" && -s "$cache/voices-v1.0.bin" ]]; then
+          broker_python="$cache/venv/bin/python"
+          voice_options=(--voice-assets "$cache")
+          export AIGOLFER_NARRATOR_DEFER=1
+        fi
+      fi
+      if narrator="$(bash scripts/golf-voice.sh binary)" &&
+         voice="$("$narrator" select)" && [[ -n "$voice" ]]; then
+        export AIGOLFER_NARRATOR_PATH="$narrator" AIGOLFER_NARRATOR_VOICE="$voice"
+        if [[ "${AIGOLFER_NARRATOR_DEFER:-0}" == 1 ]]; then
+          echo "Fresh commentary speech: Kokoro with macOS fallback."
+        else
+          echo "Fresh commentary speech: macOS."
+        fi
+      elif [[ "${AIGOLFER_NARRATOR_DEFER:-0}" != 1 ]]; then
+        echo "macOS speech unavailable; fresh lines will be captions. Run bash scripts/golf-voice.sh demo to check speech." >&2
       fi
     fi
     if command -v "$broker_python" >/dev/null 2>&1; then

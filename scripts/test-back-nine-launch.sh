@@ -17,7 +17,7 @@ cat > "$editor" <<'STUB'
 [[ -z "${AIGOLFER_OPENAI_API_KEY+x}" ]] || exit 70
 printf '%s\n' "$@"
 if [[ -n "${AIGOLFER_NARRATOR_PATH:-}" ]]; then
-  printf 'Narrator path: %s\nNarrator voice: %s\n' "$AIGOLFER_NARRATOR_PATH" "$AIGOLFER_NARRATOR_VOICE"
+  printf 'Narrator path: %s\nNarrator voice: %s\nNarrator defer: %s\n'     "$AIGOLFER_NARRATOR_PATH" "$AIGOLFER_NARRATOR_VOICE" "${AIGOLFER_NARRATOR_DEFER:-0}"
 fi
 STUB
 chmod +x "$editor"
@@ -96,6 +96,9 @@ check "$api" 'at most 6 API calls'
 check "$api" -GolfCommentaryAI
 check "$api" -GolfCommentaryVoice
 check "$api" "Narrator voice: test.en-US.male.premium"
+default_speech="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt)"
+check "$default_speech" "Fresh commentary speech: macOS."
+check "$default_speech" "Narrator defer: 0"
 if bash scripts/setup-front-nine.sh --play -- --commentary=invalid; then exit 1; fi
 plan="$(AIGOLFER_COMMENTARY_CALLS=0 AIGOLFER_OPENAI_API_KEY=mock-key bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt)"
 check "$plan" 'ChatGPT plan commentary budget is zero'
@@ -110,6 +113,10 @@ STUB
 chmod +x unreal/Saved/GolfLiveVoice/venv/bin/python
 neural="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt)"
 check "$neural" --voice-assets
+check "$neural" "Kokoro with macOS fallback"
+system="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-system-voice)"
+check "$system" 'Fresh commentary speech: macOS.'
+if check "$system" --voice-assets; then exit 1; fi
 check "$neural" "chatgpt"
 neural_muted="$(bash scripts/setup-front-nine.sh --play -- --commentary=chatgpt --commentary-captions-only)"
 if check "$neural_muted" --voice-assets; then exit 1; fi

@@ -125,6 +125,7 @@ private:
     void WelcomeBroadcast();
     golf::BroadcastVoiceRoute ShowBroadcast(FString Line,bool FromPlan=false,bool Generated=false,
                                            bool AddressPlayer=false);
+    bool TrySpeakBroadcast(const FString& Line);
     bool PlayRecordedBroadcast(const FString& Text);
     bool PlayBroadcastPCM(const TArray<uint8>& PCM);
     void FetchBroadcastVoice(const FString& VoiceId,uint64 Serial);
@@ -139,6 +140,7 @@ private:
 #if PLATFORM_MAC
     FProcHandle BroadcastVoice;
     FString BroadcastVoicePath;
+    bool bBroadcastDeferSystemVoice=false;
 #endif
     bool LoadSeason();
     bool SaveSeason(const golf::Season& Card);

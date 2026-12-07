@@ -23,3 +23,5 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/golf-short-game-test"
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Iunreal/Source/AIGolfer tests/golf_tree_density_test.cpp -o "$tmp/golf-tree-density-test"
 "$tmp/golf-tree-density-test"
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Iunreal/Source/AIGolfer tests/golf_club_flight_test.cpp -o "$tmp/golf-club-flight-test"
+"$tmp/golf-club-flight-test"

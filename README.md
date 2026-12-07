@@ -84,6 +84,21 @@ bash scripts/setup-back-nine.sh --smooth --upgrade
 bash scripts/setup-back-nine.sh --smooth --play
 ```
 
+### Clubs and flight
+
+**Q/E** cycle the 14-club bag. For full swings, press **J** to cycle Stock,
+Low, and High. Low keeps the ball under the wind and usually releases more;
+High adds launch and spin for a steeper approach. The HUD shows club loft and
+flight choice, then the actual launch angle and spin from your last full swing.
+Short-shot and putting controls are unchanged.
+
+On a flat, still range at full power, a clean stock driver carries about 253 yd,
+a 7 iron 187 yd, and a pitching wedge 136 yd. These are deliberate gameplay
+calibrations, not measured distances for a particular golfer. The model uses
+delivered loft, attack angle, lie and face-to-path to vary launch and spin;
+see Trackman's explanations of [spin loft](https://www.trackman.com/blog/spin-loft)
+and [face to path](https://www.trackman.com/blog/face-to-path).
+
 ### Chipping, pitching, and greenside sand
 
 The game picks a chip from a clean lie within 18 yards, a pitch out to 42

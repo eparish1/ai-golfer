@@ -27,6 +27,12 @@ grep -Fxq -- '-ResX=1600' <<<"$launch"
 grep -Fxq -- '-ResY=900' <<<"$launch"
 recipe='-ExecCmds=sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage 85,t.MaxFPS 30'
 grep -Fxq -- "$recipe" <<<"$launch"
+lumen="$(bash scripts/play-golf.sh --profile lumen-lite --stats -- --commentary=off)"
+grep -Fxq 'PROFILE=lumen-lite' <<<"$lumen"
+grep -Fxq -- '-ResX=1600' <<<"$lumen"
+grep -Fxq -- '-ResY=900' <<<"$lumen"
+grep -Fxq -- '-ExecCmds=sg.GlobalIlluminationQuality 2,sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.DynamicGlobalIlluminationMethod 1,r.Lumen.HardwareRayTracing 0,r.Lumen.DiffuseIndirect.Allow 1,r.Lumen.ScreenProbeGather.DownsampleFactor 32,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage 85,t.MaxFPS 30,stat fps,stat unit' <<<"$lumen"
+! grep -Fq -- -GolfLightTrees <<<"$lumen"
 stats="$(bash scripts/play-golf.sh --stats -- --commentary=off)"
 grep -Fxq -- "$recipe,stat fps,stat unit" <<<"$stats"
 if bash scripts/play-golf.sh -- '-ExecCmds=stat fps' --commentary=off; then exit 1; fi

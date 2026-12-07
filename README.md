@@ -201,7 +201,12 @@ woodland mix changes only where the broadleaf groups use project-generated asset
 For existing Augusta maps, run `bash scripts/update-augusta-lighting.sh --front`
 with Unreal closed to install the revised daylight look. Omit `--front` for all
 installed Augusta maps. It backs up each map, changes lighting only, and leaves
-any designer-authored post-process volume untouched.
+any designer-authored post-process volume untouched. Add `--raking` to try a
+lower sun that makes green slopes more visible, or `--afternoon` to revert.
+Separately, `bash scripts/play-golf.sh --profile lumen-lite --stats` compares
+software Lumen bounce light against Balanced. It keeps reflections, trees,
+output resolution and the shadow settings the same. Omit the profile to
+return to Balanced.
 
 Augusta commentary calls the shot, explains a course feature on each tee,
 and adds an occasional strategy beat if you pause over an approach. The

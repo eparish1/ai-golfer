@@ -13,7 +13,7 @@ case "$mode" in
   *) echo "Usage: bash scripts/run-unreal-hole12.sh [editor|generate|play|build] [Unreal arguments...]" >&2; exit 2 ;;
 esac
 profile="${AIGOLFER_QUALITY_PROFILE:-standard}"
-case "$profile" in balanced|air|air-lite|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
+case "$profile" in balanced|lumen-lite|air|air-lite|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
 stats="${AIGOLFER_SHOW_FRAME_STATS:-0}"
 commentary=local
 commentary_density=highlights
@@ -120,6 +120,10 @@ elif [[ "$mode" == play ]]; then
     # baseline; do not mix in the Air overrides (AA, grass, or foliage LOD).
     cmds="sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage 85,t.MaxFPS 30"
     echo "Graphics: balanced (1600x900, 85% render scale, screen-space reflections, Lumen off, 30 FPS cap)."
+  elif [[ "$profile" == lumen-lite ]]; then
+    # Change bounce lighting only for an A/B against Balanced.
+    cmds="sg.GlobalIlluminationQuality 2,sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.DynamicGlobalIlluminationMethod 1,r.Lumen.HardwareRayTracing 0,r.Lumen.DiffuseIndirect.Allow 1,r.Lumen.ScreenProbeGather.DownsampleFactor 32,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage 85,t.MaxFPS 30"
+    echo "Graphics: lumen-lite (software Lumen bounce light only, fewer lighting probes, 30 FPS cap)."
   elif [[ "$profile" != standard ]]; then
     # Apply scalability groups first, then session-only overrides.
     resolution=(-ResX=1280 -ResY=720)

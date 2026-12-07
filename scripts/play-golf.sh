@@ -8,7 +8,7 @@ trees=auto
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
-      echo 'Usage: bash scripts/play-golf.sh [--profile balanced|air|air-lite|standard] [--trees light|thinned|full] [--player "Name"] [--stats] [-- commentary flags]'
+      echo 'Usage: bash scripts/play-golf.sh [--profile balanced|lumen-lite|air|air-lite|standard] [--trees light|thinned|full] [--player "Name"] [--stats] [-- commentary flags]'
       echo 'Balanced graphics and full trees by default; air-lite defaults to light trees.'
       echo 'One-time course setup: bash scripts/play-golf.sh --install augusta|pebble|all'
       exit 0;;
@@ -24,7 +24,7 @@ while [[ $# -gt 0 ]]; do
     --profile|--trees|--player)
       [[ $# -ge 2 && -n "${2//[[:space:]]/}" && "$2" != --* ]] || { echo "Missing $1 value." >&2; exit 2; }
       case "$1:$2" in
-        --profile:balanced|--profile:air|--profile:air-lite|--profile:standard) profile="$2";;
+        --profile:balanced|--profile:lumen-lite|--profile:air|--profile:air-lite|--profile:standard) profile="$2";;
         --trees:light|--trees:thinned|--trees:full) trees="$2";;
         --player:*) export AIGOLFER_PLAYER_NAME="$2";;
         *) echo "Invalid $1 value: $2" >&2; exit 2;;

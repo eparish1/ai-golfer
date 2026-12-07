@@ -10,9 +10,17 @@ TARGETS = ("/Game/Maps/AugustaBackNine", "/Game/Maps/AugustaBackNineSmooth", "/G
 # at Augusta (33.495 N, 82.020 W), April 12, 2026, 16:45 EDT.
 SUN_PITCH = -38.5067
 SUN_YAW = -17.5141
+# Raking is a visual alternative, not a claim about actual tournament time.
+LOOKS={
+    "afternoon":(SUN_PITCH,5450.,.38),
+    "raking":(-24.,5200.,.32),
+}
 
 
-def apply_afternoon(target, *, required=False):
+def apply_afternoon(target, *, required=False, look="afternoon"):
+    if look not in LOOKS:
+        raise RuntimeError("Unsupported Augusta lighting look: "+look)
+    sun_pitch,temperature,sky_fill=LOOKS[look]
     if target not in TARGETS:
         raise RuntimeError("Afternoon lighting only supports generated Augusta maps")
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -44,8 +52,8 @@ def apply_afternoon(target, *, required=False):
         return False
     # Keep the existing sun intensity, fog and shadow budget.
     sun.set_mobility(unreal.ComponentMobility.MOVABLE)
-    sun_actor.set_actor_rotation(unreal.Rotator(roll=0, pitch=SUN_PITCH, yaw=SUN_YAW), False)
-    sun.set_temperature(5450.0)
+    sun_actor.set_actor_rotation(unreal.Rotator(roll=0, pitch=sun_pitch, yaw=SUN_YAW), False)
+    sun.set_temperature(temperature)
     sun.set_use_temperature(True)
     sun.set_light_source_angle(0.5357)
     sun.set_editor_property("atmosphere_sun_light", True)
@@ -53,10 +61,10 @@ def apply_afternoon(target, *, required=False):
     # Capture the updated sky once, not during play. Leave a cool fill in shade.
     skylight.set_mobility(unreal.ComponentMobility.MOVABLE)
     skylight.set_real_time_capture(False)
-    skylight.set_intensity(0.38)
+    skylight.set_intensity(sky_fill)
     skylight.set_visibility(True, True)
     skylight.recapture_sky()
-    unreal.log("AI Golfer: applied Augusta 4:45 p.m. afternoon lighting")
+    unreal.log(f"Augusta light: {look}, sun {-sun_pitch:.1f} degrees above horizon, skylight {sky_fill:.2f}")
     return True
 
 
@@ -67,7 +75,7 @@ if __name__ == "__main__":
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(target):
         raise RuntimeError("Could not load the existing Augusta map")
-    apply_afternoon(target, required=True)
+    apply_afternoon(target, required=True, look=os.environ.get("AIGOLFER_AUGUSTA_LIGHT_LOOK","afternoon"))
     if not levels.save_current_level():
         raise RuntimeError("Could not save the afternoon lighting")
     Path(os.environ["AIGOLFER_SETUP_MARKER"]).write_text(target + "\n")

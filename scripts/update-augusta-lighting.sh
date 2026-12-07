@@ -3,21 +3,36 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-if [[ $# -gt 1 ]]; then echo "Pick one Augusta map, or omit the option for all." >&2; exit 2; fi
-case "${1:-}" in
-  --help) echo "Usage: bash scripts/update-augusta-lighting.sh [--front|--back|--smooth]"; exit 0;;
+selection=""
+look=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help)
+      echo "Usage: bash scripts/update-augusta-lighting.sh [--front|--back|--smooth] [--raking|--afternoon]"
+      exit 0;;
+    --front|--back|--smooth)
+      [[ -z "$selection" ]] || { echo 'Choose only one Augusta map.' >&2; exit 2; }
+      selection="$1";;
+    --raking|--afternoon)
+      [[ -z "$look" ]] || { echo 'Choose only one lighting look.' >&2; exit 2; }
+      look="${1#--}";;
+    *) echo "Unknown lighting option: $1" >&2; exit 2;;
+  esac
+  shift
+done
+case "$selection" in
   --front) maps=(AugustaFrontNine);;
   --back) maps=(AugustaBackNine);;
   --smooth) maps=(AugustaBackNineSmooth);;
   "") maps=(AugustaFrontNine AugustaBackNineSmooth AugustaBackNine);;
-  *) echo "Unknown map selection: $1" >&2; exit 2;;
 esac
+export AIGOLFER_AUGUSTA_LIGHT_LOOK="${look:-afternoon}"
 
 present=()
 for name in "${maps[@]}"; do
   if [[ -f "unreal/Content/Maps/$name.umap" ]]; then
     present+=("$name")
-  elif [[ $# == 1 ]]; then
+  elif [[ -n "$selection" ]]; then
     echo "No existing $name map; no changes made." >&2; exit 1
   fi
 done
@@ -42,7 +57,7 @@ for name in "${present[@]}"; do
     echo "Unreal did not confirm the lighting update for $name. Log: $editor_log" >&2
     exit 1
   fi
-  grep -F 'Augusta daylight:' "$editor_log" | tail -n 1 || true
+  grep -F 'Augusta light:' "$editor_log" | tail -n 1 || true
   need_build=1
   echo "Ready: $AIGOLFER_MAP_TARGET"
 done

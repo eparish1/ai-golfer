@@ -9,6 +9,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here=dirname(fileURLToPath(import.meta.url));
 const runtime=join(here,"..","data","commentary-runtime");
 const usageURL="https://chatgpt.com/settings/usage";
+// Leave headroom for helper startup/keychain and Python loopback overhead.
+export const commentaryDeadlineMs=6000;
 export const allowedModels=["gpt-6-luna","gpt-5.6-luna"];
 
 export function pickModel(entries) {
@@ -51,11 +53,13 @@ export async function boundedComment(client,config) {
     if(!(await client.getSession()).sharing)return {line:null,disabled:"not_authorized"};
     let model=config.model;
     const controller=new AbortController();
-    const signal=AbortSignal.any([AbortSignal.timeout(3800),controller.signal]);
+    const signal=AbortSignal.any([AbortSignal.timeout(commentaryDeadlineMs),controller.signal]);
     let length=0;
+    let phase="model_discovery";
     try {
         if(model===null)model=pickModel(await client.listModels({signal}));
         if(model===null)return {line:null,disabled:"no_model"};
+        phase="model_response";
         const result=await client.streamResponse({
             model,
             instructions:config.instructions,
@@ -74,7 +78,8 @@ export async function boundedComment(client,config) {
            error?.status===401 || error?.status===403)
             return {line:null,model,disabled:"not_authorized"};
         if(error?.status===429)return {line:null,model,reason:"rate_limit"};
-        return {line:null,model,reason:length>125?"too_long":signal.aborted?"deadline":"request_error"};
+        if(signal.aborted && length<=125)return {line:null,model,reason:"deadline",phase};
+        return {line:null,model,reason:length>125?"too_long":"request_error"};
     }
 }
 

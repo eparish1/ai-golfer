@@ -399,7 +399,9 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
     Request->SetVerb(TEXT("POST"));
     Request->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
     Request->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+BroadcastToken);
-    Request->SetTimeout(5.f);
+    // The signed-in model gets six seconds; leave room for starting its
+    // local helper and checking credentials. Swing input can still cancel.
+    Request->SetTimeout(bBroadcastPlanSelected?8.f:5.f);
     FString Body=FString::Printf(TEXT("{\"hole\":%d,\"event\":\"%s\""),Hole,UTF8_TO_TCHAR(Event));
     const int32 Stroke=Result ? Result->stroke : Round.strokes;
     const int32 Feet=Result ? Result->feetToCup : FeetToCup;

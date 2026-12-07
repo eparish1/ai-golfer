@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {boundedComment,pickModel} from "./golf_chatgpt.mjs";
+import {boundedComment,pickModel,commentaryDeadlineMs} from "./golf_chatgpt.mjs";
 
+assert.equal(commentaryDeadlineMs,6000);
 const payload={model:null,input:"Hole 7. The ball finished in water.",instructions:"One short golf call."};
 
 test("only discovers supported low-cost models from the signed-in user's catalog",()=>{

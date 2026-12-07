@@ -382,6 +382,7 @@ class PlanCommentary:
     def __call__(self,unused_key,hole,event,context=None):
         if not self.ready():
             return None
+        started=self.now()
         info=self.helper("comment",{
             "model":self.model,"instructions":INSTRUCTIONS,
             "input":cue_input(hole,event,context),
@@ -410,6 +411,12 @@ class PlanCommentary:
                 reason={"deadline":"response timed out","too_long":"response too long",
                         "helper_error":"local sign-in helper unavailable","request_error":"request failed"}.get(
                             reason_code if isinstance(reason_code,str) else "", "no usable line returned")
+                if reason_code=="deadline":
+                    reported_phase=info.get("phase")
+                    phase={"model_discovery":"looking up the model","model_response":"waiting for the model",
+                           }.get(reported_phase if isinstance(reported_phase,str) else "",
+                                 "waiting for the local helper")
+                    reason+=f" after {self.now()-started:.1f}s ({phase})"
                 print(f"ChatGPT commentary, hole {hole} ({event}): {reason}; used local call. "
                       "The next eligible cue can still use ChatGPT.",file=sys.stderr,flush=True)
         return line

@@ -1,3 +1,4 @@
+from io import StringIO
 import json
 import os
 import subprocess
@@ -257,6 +258,17 @@ class CommentaryTest(unittest.TestCase):
         self.assertTrue(plan.disabled)
         self.assertIsNone(plan("not-a-secret",8,"birdie"))
         self.assertEqual(len(observed),2)
+
+    def test_plan_deadline_logs_the_phase_without_disabling_later_cues(self):
+        now=[0.]
+        def slow(*args):
+            now[0]=6.3
+            return {"reason":"deadline","phase":"model_response"}
+        plan=PlanCommentary(slow,lambda:now[0])
+        with patch("sys.stderr",new_callable=StringIO) as logged:
+            self.assertIsNone(plan("unused",2,"sand"))
+        self.assertIn("after 6.3s (waiting for the model)",logged.getvalue())
+        self.assertTrue(plan.ready())
 
     def test_plan_helper_uses_project_node_without_shell_setup(self):
         with patch("pathlib.Path.is_file",return_value=True), \

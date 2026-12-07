@@ -15,13 +15,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_bounds
 from rasterio.warp import transform_geom
 
-PALETTE = {
-    "rough": (73, 104, 42), "woodland": (46, 73, 33),
-    "fairway": (100, 144, 59), "tee": (109, 155, 67),
-    "green": (124, 169, 70), "bunker": (209, 196, 157),
-    "path": (151, 142, 121), "water": (63, 102, 112),
-}
-
+from surface_palette import PALETTE
 
 def build(course, geojson, output, spacing=1.0):
     data = json.loads(Path(course).read_text())

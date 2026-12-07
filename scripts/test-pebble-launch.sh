@@ -6,6 +6,7 @@ t="$(mktemp -d)"
 trap 'rm -rf "$t"' EXIT
 mkdir -p "$t/scripts" "$t/course-tools" "$t/unreal/Content/Maps"
 cp scripts/play-pebble-beach.sh "$t/scripts/"
+echo 'echo "visual bake fixture $1"' > "$t/scripts/prepare-pebble-visuals.sh"
 cp course-tools/validate_full_round_inputs.py "$t/course-tools/"
 py="${PYTHON_BIN:-python3}"
 export PYTHON_BIN="$(command -v "$py")"
@@ -57,6 +58,7 @@ practice="$(bash scripts/play-pebble-beach.sh --hole 7 --player 'Pebble Test')"
 grep -Fxq 'editor /Game/Maps/PebbleBeachFrontNine Pebble Test' <<<"$practice"
 grep -Fxq 'play /Game/Maps/PebbleBeachFrontNine Pebble Test' <<<"$practice"
 grep -Fxq -- '-Hole=7' <<<"$practice"
+grep -Fq 'visual bake fixture' <<<"$practice"
 ! grep -Fxq -- '-GolfFullRound' <<<"$practice"
 if FAIL_SAVE=1 bash scripts/play-pebble-beach.sh --hole 18; then exit 1; fi
 rm unreal/Content/Maps/PebbleBeachBackNine.umap

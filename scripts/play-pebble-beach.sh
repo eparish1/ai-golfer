@@ -79,6 +79,7 @@ validate(sys.argv[1],int(sys.argv[2]),"pebble")
 CHECK
   if [[ "$prepare" == 1 || -e "$map" ]]; then continue; fi
   "$py" course-tools/validate_unreal_export.py "$out/landscape.json"
+  bash scripts/prepare-pebble-visuals.sh "$out/landscape.json"
   rm -f "$AIGOLFER_SETUP_MARKER"
   UNREAL_SKIP_BUILD="$need_build" bash scripts/run-unreal-hole12.sh editor -unattended -nosound \
     "-ExecutePythonScript=$root/unreal/Content/Python/generate_hole12_map.py"

@@ -124,6 +124,11 @@ for entry,source_root in entries:
             raise RuntimeError("Invalid flowering shrub mesh revision")
         module=runpy.run_path(str(Path(__file__).with_name("azalea_material.py")))
         mesh.set_material(0,module["material"](revision))
+    if entry.get("pebble_cypress"):
+        if role!="pine" or preview or revision not in tuple("pebble_cypress_v1_"+form
+                for form in ("swept","spreading","upright")) or triangles>3000:
+            raise RuntimeError("Invalid Pebble cypress asset")
+        runpy.run_path(str(Path(__file__).with_name("augusta_pine_materials.py")))["apply"](mesh,source_root)
     if entry.get("augusta_pine_needles"):
         if role!="pine" or preview or revision not in tuple(
                 prefix+form for prefix in ("augusta_pine_v2_","augusta_pine_v2_stable_","augusta_pine_v3_crown_")
@@ -165,7 +170,7 @@ for entry,source_root in entries:
             raise RuntimeError("Automatic LODs require a versioned tree or flower asset")
         # Preserve more of the needle cards and delay the far switch until
         # the crown covers fewer pixels. The close geometry/material are unchanged.
-        stable_pine=entry.get("augusta_pine_needles") and revision.startswith(("augusta_pine_v2_stable_","augusta_pine_v3_crown_"))
+        stable_pine=entry.get("augusta_pine_needles") and revision.startswith(("augusta_pine_v2_stable_","augusta_pine_v3_crown_")) or entry.get("pebble_cypress")
         options=unreal.StaticMeshReductionOptions(auto_compute_lod_screen_size=False,
             reduction_settings=[unreal.StaticMeshReductionSettings(percent_triangles=p,screen_size=d)
                 for p,d in (((1.,1.),(.32,.19),(.11,.07)) if entry.get("augusta_pine")

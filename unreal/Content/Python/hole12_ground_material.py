@@ -13,9 +13,11 @@ MANIFEST = Path(os.environ.get("AIGOLFER_LANDSCAPE_MANIFEST",
 DATA = MANIFEST.parent
 m = json.loads(MANIFEST.read_text())
 ASSET_ROOT = os.environ.get("AIGOLFER_GENERATED_ROOT", "/Game/AIGolfer/Generated/Hole12")
-BENCHMARK = os.environ.get("AIGOLFER_BENCHMARK_TURF") == "1"
+PEBBLE_VISUAL = (m.get("course_id") in {"pebble-front-nine", "pebble-back-nine"}
+                 and os.environ.get("AIGOLFER_PEBBLE_VISUAL_GROUND") == "1")
+BENCHMARK = not PEBBLE_VISUAL and os.environ.get("AIGOLFER_BENCHMARK_TURF") == "1"
 TEXTURED = BENCHMARK and os.environ.get("AIGOLFER_TEXTURED_TURF") == "1"
-VISUAL = os.environ.get("AIGOLFER_VISUAL_GROUND") == "1"
+VISUAL = not PEBBLE_VISUAL and os.environ.get("AIGOLFER_VISUAL_GROUND") == "1"
 # Foreground-only geometric grass; PBR ground supplies all distant detail.
 VISUAL_GRASS = {"Rough":(180.,800,1200),"Fairway":(90.,300,500),"Fringe":(140.,500,800)}
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -70,6 +72,16 @@ def material():
     for filename in (m["surface_texture"],"mask_non_turf.png","mask_turf.png","mask_detail.png"):
         signature.update((DATA/filename).read_bytes())
     source=Path(os.environ.get("AIGOLFER_MATERIALS_DIR",str(ROOT/"data/materials")))
+    if PEBBLE_VISUAL:
+        overlay=DATA/"pebble_visual_v1"
+        info=json.loads((overlay/"manifest.json").read_text())
+        weights=(overlay/"turf.png").read_bytes()
+        if (info.get("schema_version")!=1
+                or info.get("layout_sha256")!=hashlib.sha256(MANIFEST.read_bytes()).hexdigest()
+                or info.get("surface_sha256")!=hashlib.sha256((DATA/m["surface_texture"]).read_bytes()).hexdigest()
+                or info.get("texture_sha256")!=hashlib.sha256(weights).hexdigest()):
+            raise RuntimeError("Pebble visual weights do not match the terrain export")
+        signature.update(weights)
     if VISUAL:
         # Force a new generated material, leaving the old material and its grass assets intact.
         signature.update(json.dumps(VISUAL_GRASS,sort_keys=True).encode())
@@ -96,7 +108,7 @@ def material():
         signature.update(str(m["player_start"]["yaw_deg"]).encode())
     if TEXTURED:
         signature.update(os.environ.get("AIGOLFER_FRINGE_GRASS_MESH","").encode())
-    name = ("M_GolfGround_V9_" if VISUAL else "M_GolfGround_V8_" if TEXTURED else "M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
+    name = ("M_PebbleGround_V1_" if PEBBLE_VISUAL else "M_GolfGround_V9_" if VISUAL else "M_GolfGround_V8_" if TEXTURED else "M_GolfGround_V7_" if BENCHMARK else "M_GolfGround_V6_")+signature.hexdigest()[:12]
     target = ASSET_ROOT + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(target):
         # Never overwrite artist-edited material.
@@ -151,7 +163,8 @@ def material():
     link(world,xy,"")
     width,depth=m["surface_extent_cm"]
     uv=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionDivide,xy,vec2(width,depth)),vec2(.5,.5))
-    palette=sample(import_texture(DATA/m["surface_texture"],"T_Surface",clamp=True),uv,"color")
+    if not PEBBLE_VISUAL:
+        palette=sample(import_texture(DATA/m["surface_texture"],"T_Surface",clamp=True),uv,"color")
     mask_files=m.get("material_masks",{})
     if "mask_non_turf.png" not in mask_files or "mask_turf.png" not in mask_files:
         raise RuntimeError("Regenerate landscape export with scripts/prepare-unreal-hole12.sh")
@@ -172,6 +185,13 @@ def material():
         sand,wood,water=(edge((a,c)) for c in "RGB")
         fairway,green,path=(edge((b,c)) for c in "RGB")
         palette=lerp(lerp(vector(.043,.092,.016),vector(.066,.143,.026),fairway),vector(.075,.157,.034),green)
+    if PEBBLE_VISUAL:
+        weights=sample(import_texture(DATA/"pebble_visual_v1/turf.png","T_PebbleTurf",
+                                      kind="distance",clamp=True),uv,"distance")
+        fairway,green,wood=(weights,"R"),(weights,"G"),(weights,"B")
+        # Linear color. Contrast comes primarily from mowing, not bright course-map patches.
+        palette=lerp(lerp(vector(.074,.114,.040),vector(.088,.139,.049),fairway),
+                     vector(.101,.154,.055),green)
     detail=sample(import_texture(DATA/"mask_detail.png","T_DetailMasks",kind="mask",clamp=True),uv,"mask")
     wet,collar,lip=(detail,"R"),(detail,"G"),(detail,"B")
     # Source photos are optional but are blended only into their intended terrain class.
@@ -199,13 +219,17 @@ def material():
     sand_normal=lerp(sand_normal,vector(0,0,1),const(.25 if VISUAL else .65))
     sand_rough=lerp(sand_rough,const(.86),const(.65))
     wood_color,wood_normal,wood_rough=maps("woodland",250,.96,vector(.11,.075,.035))
+    if PEBBLE_VISUAL:
+        wood_color=lerp(vector(.083,.087,.047),wood_color,const(.27))
     # Preserve the mapped turf tint; modulate it by photographic luminance.
     base=palette
     if local("grass_diff"):
         dot=node(unreal.MaterialExpressionDotProduct)
         link(grass_color,dot,"A")
         link(vector(.2126,.7152,.0722),dot,"B")
-        factor=op(unreal.MaterialExpressionAdd,op(unreal.MaterialExpressionMultiply,dot,const(2.7 if VISUAL else 2.0)),const(.42 if VISUAL else .65))
+        factor=op(unreal.MaterialExpressionAdd,
+            op(unreal.MaterialExpressionMultiply,dot,const(.34 if PEBBLE_VISUAL else 2.7 if VISUAL else 2.0)),
+            const(.9 if PEBBLE_VISUAL else .42 if VISUAL else .65))
         base=op(unreal.MaterialExpressionMultiply,palette,factor)
     # Benchmark uses finer-scale photographic detail on closely mown turf.
     if BENCHMARK and local("grass_diff"):
@@ -230,7 +254,7 @@ def material():
     stripe=node(unreal.MaterialExpressionSine,period=1.0)
     link(op(unreal.MaterialExpressionDivide,axis,const(900.0 if BENCHMARK else 450.0)),stripe,"")
     base=op(unreal.MaterialExpressionMultiply,base,op(unreal.MaterialExpressionAdd,const(1.0),
-        op(unreal.MaterialExpressionMultiply,op(unreal.MaterialExpressionMultiply,stripe,const(.065 if BENCHMARK else .045)),fairway)))
+        op(unreal.MaterialExpressionMultiply,op(unreal.MaterialExpressionMultiply,stripe,const(.014 if PEBBLE_VISUAL else .065 if BENCHMARK else .045)),fairway)))
     base=lerp(base,sand_color,sand)
     base=lerp(base,wood_color,wood)
     base=lerp(base,vector(.23,.20,.15),path)
@@ -240,11 +264,12 @@ def material():
     link(vec2(.00063,.00041),macro,"B")
     slow=node(unreal.MaterialExpressionSine,period=1.0)
     link(macro,slow,"")
-    macro_factor=op(unreal.MaterialExpressionAdd,const(1.0),op(unreal.MaterialExpressionMultiply,slow,const(.035)))
+    macro_factor=op(unreal.MaterialExpressionAdd,const(1.0),op(unreal.MaterialExpressionMultiply,slow,const(.018 if PEBBLE_VISUAL else .035)))
     base=op(unreal.MaterialExpressionMultiply,base,macro_factor)
     # Collar stays greener and smoother than adjacent rough; the wet bank
     # darkens subtly, rather than becoming an artificial hard-edged mud band.
-    base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.93,.99,.88) if TEXTURED else vector(.88,.99,.79)),collar)
+    if not PEBBLE_VISUAL:
+        base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.93,.99,.88) if TEXTURED else vector(.88,.99,.79)),collar)
     if not VISUAL:
         base=lerp(base,op(unreal.MaterialExpressionMultiply,base,const(.83)),lip)
     base=lerp(base,op(unreal.MaterialExpressionMultiply,base,vector(.64,.70,.65)),wet)
@@ -256,7 +281,8 @@ def material():
         short_normal=lerp(detail_normal,vector(0,0,1),const(.55 if VISUAL else .88))
         grass_normal=lerp(grass_normal,lerp(detail_normal,vector(0,0,1),const(.25 if VISUAL else .55)),fairway)
     normal=lerp(grass_normal,short_normal,green)
-    normal=lerp(normal,lerp(grass_normal,short_normal,const(.65)) if TEXTURED else short_normal,collar)
+    if not PEBBLE_VISUAL:
+        normal=lerp(normal,lerp(grass_normal,short_normal,const(.65)) if TEXTURED else short_normal,collar)
     normal=lerp(normal,sand_normal,sand)
     normal=lerp(normal,wood_normal,wood)
     normal=lerp(normal,vector(0,0,1),path)
@@ -274,6 +300,10 @@ def material():
     assign(base,unreal.MaterialProperty.MP_BASE_COLOR)
     assign(normal,unreal.MaterialProperty.MP_NORMAL)
     assign(rough,unreal.MaterialProperty.MP_ROUGHNESS)
+    if PEBBLE_VISUAL:
+        # Ground-only shading: no geometry, grass outputs or instances.
+        mel.recompile_material(mat)
+        return mat
     # Optional artist-provided LandscapeGrassType assets; the engine streams
     # instances according to each asset's density, mesh LODs and cull distances.
     grass_specs=[]

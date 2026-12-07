@@ -19,3 +19,25 @@ data and bake maps. Saved Pebble maps and Augusta maps are not overwritten.
 - Real-world hole order and par are checked against the [course scorecard](https://www.pebblebeach.com/content/uploads/PebbleBeach-Scorecard.pdf). Tees and green centers come from playable mapped cells; not an official tournament tee/pin setup.
 - Offshore bottoms and sea level are visual approximations, not surveyed bathymetry, tides, or an ocean simulation. No Pebble-specific landmarks, cypress art, season events, or commentary yet.
 - Native Unreal/macOS play and frame time still require verification.
+
+### Refresh the visuals on an installed course
+
+With Unreal closed, run:
+
+```bash
+UNREAL_SKIP_BUILD=1 bash scripts/update-pebble-visuals.sh
+```
+
+Use `--front` or `--back` to update only one nine. The updater uses the prepared
+data you already have, backs up the installed maps, and replaces only the
+generated landscape material and adds versioned coastal tree groups. Terrain,
+the water mesh, ball lies and yardages are unchanged. A new map install includes
+this pass automatically. Pillow and NumPy are reused or installed into a
+project-local graphics environment when needed.
+
+Tree species and exact individual placements are illustrative, not surveyed.
+The baker places denser groves in mapped woodland, and more widely spaced
+cypress shapes on dry rough away from greens, tees, fairways, bunkers and ocean
+edges. Three instanced meshes share the existing CC0 Poly Haven bark and
+needle textures. Turf blends are a separate visual mask; they do not soften the
+gameplay boundaries. This pass does not add landscape grass instances.

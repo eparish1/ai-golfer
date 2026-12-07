@@ -61,6 +61,10 @@ vegetation=Path(os.environ.get("AIGOLFER_VEGETATION_MANIFEST",str(root/"data/veg
 if not pebble_nine and (vegetation.is_file() or (root/"data/vegetation/assets.generated.json").is_file()):
     runpy.run_path(str(Path(__file__).with_name("import_vegetation.py")),run_name="__main__")
 runpy.run_path(str(Path(__file__).with_name("build_hole12_scene.py")),run_name="__main__")
+if pebble_nine:
+    landscapes=[a for a in actors.get_all_level_actors() if isinstance(a,unreal.Landscape)]
+    if len(landscapes)!=1: raise RuntimeError("Expected one Pebble landscape")
+    runpy.run_path(str(Path(__file__).with_name("pebble_coastal_trees.py")))["install"](landscapes[0],manifest)
 if (front_nine or back_nine) and os.environ.get("AIGOLFER_KEEP_LIGHTING") != "1":
     lighting = runpy.run_path(str(Path(__file__).with_name("back_nine_afternoon.py")))
     lighting["apply_afternoon"](target, required=True)

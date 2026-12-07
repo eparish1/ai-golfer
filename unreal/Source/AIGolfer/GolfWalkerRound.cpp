@@ -168,7 +168,8 @@ bool AGolfWalker::SetUpCurrentHole()
     ResetToTee();
     bHasPriorLie=bWasMoving=bCharging=bShowScorecard=bLastStrokeWasPutt=false;
     PuttRange=golf::PuttRange::Touch;
-    ClubIndex=H.Par==3?2:0;
+    ClubIndex=H.Par==3?golf::Iron7:golf::Driver;
+    FlightWindow=golf::FlightWindow::Stock;
     ShortChoice=golf::ShortChoice::Auto;
     PreviewStyle=golf::ShortStyle::Full;
     PlaceFlag();

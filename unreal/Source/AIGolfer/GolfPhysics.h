@@ -41,9 +41,12 @@ struct Ball { Vec pos{},vel{},spin{}; Phase phase=Phase::Rest; };
 inline Ball launch(Vec pos,Launch l){
     double e=l.elevation*Pi/180,y=l.yawDeg*Pi/180,a=l.axisDeg*Pi/180;
     Vec f{std::cos(y),std::sin(y),0}, r{-std::sin(y),std::cos(y),0};
-    Vec vel=(f*std::cos(e)+Vec{0,0,std::sin(e)})*(l.mph*.44704);
-    // Negative lateral axis gives upward Magnus lift. Positive tilt curves right.
-    Vec spin=(r*(-std::cos(a))+Vec{0,0,std::sin(a)})*(l.rpm*2*Pi/60);
+    Vec direction=f*std::cos(e)+Vec{0,0,std::sin(e)};
+    Vec vel=direction*(l.mph*.44704);
+    // Tilt the spin axis about the launch direction, not world vertical.
+    // Negative lateral gives upward Magnus lift; positive tilt curves right.
+    Vec liftAxis=cross(direction,r);
+    Vec spin=(r*(-std::cos(a))+liftAxis*std::sin(a))*(l.rpm*2*Pi/60);
     return {pos,vel,spin,Phase::Flight};
 }
 inline Ball putt(Vec pos, double speed, double yawDeg, Vec normal) {
@@ -85,9 +88,12 @@ inline Vec acceleration(Vec vel,Vec spin,const Air& air,double z=0.){
     double ratio=Radius*norm(spin)/speed;
     // Initial engineering fit only, not fitted to a particular commercial ball.
     double cd=.23+.11*std::clamp(ratio,0.,1.);
-    double cl=std::clamp(1.2*ratio,0.,.32);
+    const Vec magnus=cross(spin,u);
+    // Spin parallel to the air-relative velocity does not produce lift.
+    const double spinCross=norm(magnus);
+    const double liftScale=spinCross>1e-12?std::min(1.2*Radius/(speed*speed),.32/spinCross):0.;
     double q=.5*air.density*Pi*Radius*Radius*speed*speed/Mass;
-    return a-u*(q*cd/speed)+unit(cross(spin,u))*(q*cl);
+    return a-u*(q*cd/speed)+magnus*(q*liftScale);
 }
 inline void flight(Ball& b,const Air& air,double dt=Dt){
     // Explicit midpoint: second order position, velocity and spin evolution.

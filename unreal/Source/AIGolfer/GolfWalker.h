@@ -6,6 +6,7 @@
 #include "HAL/PlatformProcess.h"
 #include "GolfPutting.h"
 #include "GolfSwing.h"
+#include "GolfClubs.h"
 #include "GolfShortGame.h"
 #include "GolfBall.h"
 #include "GolfSeason.h"
@@ -194,7 +195,9 @@ private:
     void ResetBall();
     void ShowShot();
     void GoToBall();
-    int32 ClubIndex=2;
+    int32 ClubIndex=golf::Iron7;
+    golf::FlightWindow FlightWindow=golf::FlightWindow::Stock;
+    void CycleFlightWindow();
     UPROPERTY()
     TObjectPtr<AGolfBall> Ball;
     bool EnsureBall();

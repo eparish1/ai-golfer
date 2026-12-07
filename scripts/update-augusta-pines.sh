@@ -65,11 +65,14 @@ for index in "${!maps[@]}"; do
   export AIGOLFER_PINE_UPDATE_STAGE="$setup/stage"
   printf '%s\n' "Start Unreal Editor" > "$AIGOLFER_PINE_UPDATE_STAGE"
   rm -f "$AIGOLFER_SETUP_MARKER"
+  editor_log="$backup/${maps[index]}.editor.log"
   if ! UNREAL_SKIP_BUILD="$need_build" bash scripts/run-unreal-hole12.sh editor -unattended -nosound \
-      "-ExecutePythonScript=$root/unreal/Content/Python/install_augusta_pines.py" ||
+      "-ExecutePythonScript=$root/unreal/Content/Python/install_augusta_pines.py" 2>&1 | tee "$editor_log" ||
       [[ ! -f "$AIGOLFER_SETUP_MARKER" || "$(cat "$AIGOLFER_SETUP_MARKER")" != "$AIGOLFER_MAP_TARGET" ]]; then
+    grep -Ei 'LogPython: Error|Traceback|NameError:|RuntimeError:|TypeError:|Fatal error:' "$editor_log" | tail -n 16 >&2 || true
     echo "Last pine update stage: $(cat "$AIGOLFER_PINE_UPDATE_STAGE")" >&2
     echo "Editor did not confirm pine update for $AIGOLFER_MAP_TARGET. Map backups: $backup" >&2
+    echo "Editor log: $editor_log" >&2
     exit 1
   fi
   need_build=1

@@ -12,7 +12,7 @@ cat > scripts/run-unreal-hole12.sh <<'STUB'
 #!/usr/bin/env bash
 set -eu
 echo "stub update $AIGOLFER_MAP_TARGET build=${UNREAL_SKIP_BUILD:-?}"
-if [[ "${FAIL_FOR:-}" == "$AIGOLFER_MAP_TARGET" ]]; then exit 0; fi
+if [[ "${FAIL_FOR:-}" == "$AIGOLFER_MAP_TARGET" ]]; then echo "LogPython: Error: simulated placement error"; exit 0; fi
 printf '%s\n' "$AIGOLFER_MAP_TARGET" > "$AIGOLFER_SETUP_MARKER"
 STUB
 export PYTHON_BIN=python3
@@ -51,4 +51,7 @@ grep -q "AugustaBackNineSmooth build=0" <<<"$result"
 if FAIL_FOR=/Game/Maps/AugustaBackNineSmooth bash scripts/update-augusta-pines.sh >failed.log 2>&1; then exit 1; fi
 grep -q "Last pine update stage: Start Unreal Editor" failed.log
 grep -q "did not confirm pine update for /Game/Maps/AugustaBackNineSmooth" failed.log
+grep -q 'LogPython: Error: simulated placement error' failed.log
+editor_log="$(sed -n 's/^Editor log: //p' failed.log)"
+grep -q 'LogPython: Error: simulated placement error' "$editor_log"
 echo 'Pine upgrade backups, early manifest guards, target selection and editor confirmation passed.'

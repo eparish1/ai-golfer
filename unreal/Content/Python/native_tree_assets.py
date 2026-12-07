@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import unreal
 
 ROLES=("pine","broadleaf")

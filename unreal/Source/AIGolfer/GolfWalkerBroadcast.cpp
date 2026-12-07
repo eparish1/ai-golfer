@@ -113,9 +113,11 @@ const TCHAR* ApproachColor(golf::BroadcastRead Read)
     }
 }
 
+constexpr int32 MaxSpokenChars=1200;
+
 bool SafeLine(const FString& Line)
 {
-    if(Line.IsEmpty() || Line.Len()>125 || !FChar::IsAlpha(Line[0]))return false;
+    if(Line.IsEmpty() || Line.Len()>MaxSpokenChars || !FChar::IsAlnum(Line[0]))return false;
     for(TCHAR C:Line){
         if((C>='a'&&C<='z')||(C>='A'&&C<='Z')||(C>='0'&&C<='9')||C==' '||C=='.'||C==','||C=='\''||C=='?'||C=='-')continue;
         return false;
@@ -129,7 +131,7 @@ FString LocalAddress(const FString& Line)
     const auto Letter=[](TCHAR Ch){return (Ch>='a' && Ch<='z') || (Ch>='A' && Ch<='Z');};
     if(!Letter(Name[0]))return Line;
     for(TCHAR Ch:Name)if(!Letter(Ch) && Ch!=' ' && Ch!='-' && Ch!='\'')return Line;
-    if(Line.Len()+Name.Len()+2>125)return Line;
+    if(Line.Len()+Name.Len()+2>MaxSpokenChars)return Line;
     return Name+TEXT(", ")+Line.Left(1).ToLower()+Line.Mid(1);
 }
 
@@ -182,6 +184,7 @@ void AGolfWalker::ClearBroadcast()
         BroadcastPending.Reset();
     }
     BroadcastCaption.Reset();
+    bBroadcastAddressCue=false;
     BroadcastSpeechUntil=0.;
     if(IsValid(BroadcastAudio))BroadcastAudio->Stop();
     BroadcastAudio=nullptr;
@@ -208,7 +211,7 @@ bool AGolfWalker::PlayRecordedBroadcast(const FString& Text)
 
 bool AGolfWalker::PlayBroadcastPCM(const TArray<uint8>& PCM)
 {
-    constexpr int32 Rate=16000, MaxBytes=Rate*2*9;
+    constexpr int32 Rate=16000, MaxBytes=Rate*2*30;
     const int32 Size=PCM.Num();
     if(!bBroadcastSpoken || Size<8000 || Size>MaxBytes || Size%2!=0)return false;
     auto* Wave=NewObject<USoundWaveProcedural>(this);
@@ -262,8 +265,8 @@ golf::BroadcastVoiceRoute AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,
     BroadcastCaption=RouteTaken==Route::LocalRecording?Line:MoveTemp(Caption);
     bBroadcastCaptionFromPlan=FromPlan;
     const double Now=FPlatformTime::Seconds();
-    BroadcastUntil=Now+5.;
-    BroadcastSpeechUntil=Now+1.65;
+    BroadcastUntil=Now+FMath::Max(5.,double(BroadcastCaption.Len())/12.);
+    BroadcastSpeechUntil=Now+(Generated?FMath::Clamp(double(BroadcastCaption.Len())/24.,1.65,7.):1.65);
     if(RouteTaken==Route::LocalRecording)PlayRecordedBroadcast(BroadcastCaption);
     return RouteTaken;
 }
@@ -301,7 +304,14 @@ void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial)
 
 void AGolfWalker::AddBroadcastCaption(TArray<FString>& Lines) const
 {
-    if(BroadcastCaption.IsEmpty() || FPlatformTime::Seconds()>=BroadcastUntil)return;
+    if(BroadcastCaption.IsEmpty())return;
+    if(FPlatformTime::Seconds()>=BroadcastUntil){
+#if PLATFORM_MAC
+        if(!BroadcastVoice.IsValid() || !FPlatformProcess::IsProcRunning(BroadcastVoice))return;
+#else
+        return;
+#endif
+    }
     TArray<FString> Words;
     BroadcastCaption.ParseIntoArrayWS(Words);
     Lines.Add(bBroadcastCaptionFromPlan?TEXT("ON THE COURSE  |  CHATGPT"):TEXT("ON THE COURSE"));
@@ -323,6 +333,9 @@ void AGolfWalker::BroadcastStrike()
     // Keep its factual, local call at the front of the result queue instead.
     if(BroadcastPending){
         if(BroadcastRemoteResult)BroadcastFlow.results.push_front(*BroadcastRemoteResult);
+        ClearBroadcast();
+    }else if(bBroadcastAddressCue){
+        // Longer advice at address should not keep playing over the swing.
         ClearBroadcast();
     }
     BroadcastFlow.strike();
@@ -405,6 +418,7 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
     const double Now=FPlatformTime::Seconds();
     ClearBroadcast();
     const std::string_view Key=Event?Event:"";
+    bBroadcastAddressCue=Key.rfind("read_",0)==0 || Key=="color" || Key=="follow_color";
     const bool NameIt=Key=="welcome" || Key=="turn" || Key=="ace" || Key=="eagle"
         || (Key=="birdie" && (Hole==9 || Hole==18));
     const double Cooldown=bBroadcastAll?0.1:45.;
@@ -440,7 +454,7 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
             FString Line;
             TSharedPtr<FJsonObject> Payload;
             if(Success && Response.IsValid() && Response->GetResponseCode()==200 &&
-               Response->GetContent().Num()<=512 &&
+               Response->GetContent().Num()<=4096 &&
                FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Payload) &&
                Payload.IsValid() && Payload->TryGetStringField(TEXT("line"),Line) && SafeLine(Line)){
                 // The result has been delivered. If the optional voice gets

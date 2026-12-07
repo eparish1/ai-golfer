@@ -11,7 +11,7 @@ const runtime=join(here,"..","data","commentary-runtime");
 const usageURL="https://chatgpt.com/settings/usage";
 // Leave headroom for helper startup/keychain and Python loopback overhead.
 export const commentaryDeadlineMs=6000;
-const maxDraftLength=180;
+const maxDraftLength=2400;
 export const allowedModels=["gpt-6-luna","gpt-5.6-luna"];
 
 export function pickModel(entries) {
@@ -93,7 +93,9 @@ export async function boundedComment(client,config,deadlineMs=commentaryDeadline
         if(signal?.aborted){
             // If a usable thought arrived before the cutoff, keep it. Never
             // accept partial text on permission, usage or rate-limit errors.
-            const complete=draft.trim().match(/^.*?[.?!](?=\s|$)/s)?.[0];
+            const text=draft.trim();
+            const cut=[...text.matchAll(/(?<!\b(?:No|Mr|Ms|St))[.?!](?=\s|$)/gi)].at(-1);
+            const complete=cut?text.slice(0,cut.index+1):"";
             if(complete)return {line:complete,model};
             if(length<=maxDraftLength)return {line:null,model,reason:"deadline",phase,gotText};
         }

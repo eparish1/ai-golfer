@@ -312,11 +312,12 @@ void AGolfRoundHUD::DrawHUD()
     if(!Captions.IsEmpty()){
         // The scorecard can extend off screen on a MacBook Air. Keep captions
         // in their own bottom-center panel rather than beneath its last row.
-        const float CaptionRow=20.f*Scale, Pad=10.f*Scale;
+        const float CaptionScale=FMath::Min(Scale,ScreenH*.36f/(20.f*Captions.Num()+10.f));
+        const float CaptionRow=20.f*CaptionScale, Pad=10.f*CaptionScale;
         float Width=0.f;
         for(const FString& Line:Captions){
             float TW=0.f,TH=0.f;
-            GetTextSize(Line,TW,TH,nullptr,Scale);
+            GetTextSize(Line,TW,TH,nullptr,CaptionScale);
             Width=FMath::Max(Width,TW);
         }
         Width+=2.f*Pad;
@@ -325,6 +326,6 @@ void AGolfRoundHUD::DrawHUD()
         DrawRect(FLinearColor(.017f,.034f,.022f,.94f),Left,Top,Width,Height);
         for(int32 I=0; I<Captions.Num(); ++I)
             DrawText(Captions[I],I==0?FLinearColor(.93f,.86f,.55f):FLinearColor::White,
-                Left+Pad,Top+Pad*.5f+I*CaptionRow,nullptr,Scale);
+                Left+Pad,Top+Pad*.5f+I*CaptionRow,nullptr,CaptionScale);
     }
 }

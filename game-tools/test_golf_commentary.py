@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from golf_live_voice import LiveVoice, MIN_BYTES
 from augusta_commentary import HOLES
-from golf_commentary import address_player, checked_player_name, RoundContext, Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper
+from golf_commentary import address_player, checked_player_name, RoundContext, Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper, clean_line, MAX_SPOKEN_CHARS
 
 class CommentaryTest(unittest.TestCase):
     def test_prompt_is_bounded_and_grounded(self):
@@ -89,7 +89,7 @@ class CommentaryTest(unittest.TestCase):
             return {"status":"completed","output":[{"type":"message","role":"assistant",
                 "content":[{"type":"output_text","text":line}]}]}
         self.assertEqual(model_line(payload("That will be hard work from there.")),"That will be hard work from there.")
-        for line in ('Use $(bad).',"Twenty words "*12,' `script` ','A command! | nope.'):
+        for line in ('Use $(bad).',"Twenty words "*120,' `script` ','A command! | nope.'):
             self.assertIsNone(model_line(payload(line)))
         self.assertEqual(model_line(payload('“It leaves 18 feet!”')),"It leaves 18 feet.")
         self.assertEqual(model_line(payload("That finds the rough. The angle gets tighter.")),
@@ -97,6 +97,25 @@ class CommentaryTest(unittest.TestCase):
         self.assertEqual(model_line(payload("Leaves a shorter putt")),"Leaves a shorter putt.")
         self.assertEqual(model_line(payload("That’s well placed.")),"That's well placed.")
         self.assertIsNone(model_line({**payload("That finds water."),"status":"incomplete"}))
+
+    def test_natural_and_long_commentary_is_not_rejected(self):
+        play="150 yards left, but the rough could take spin off it."
+        self.assertEqual(clean_line(play),play)
+        self.assertEqual(clean_line('Analyst: **150 yards** (and a flyer lie) at No. 1.'),
+                         "150 yards, and a flyer lie, at No. 1.")
+        self.assertEqual(clean_line('It takes a “flyer” at 50% power.'),
+                         "It takes a flyer at 50 percent power.")
+        self.assertEqual(clean_line("Résumé with a 45° wedge!"),"Resume with a 45 degrees wedge.")
+        sentences=("The rough takes spin off the ball, so that front flag is a much less inviting target than it looks. "
+                   "There is plenty of green behind it, and leaving an uphill putt is a better result than chasing the perfect yardage. "
+                   "That right bunker also makes a useful target if the player is trying to shape a shot away from the trouble. "
+                   "The center is still the safer play if there is any doubt about how the ball will come out.")
+        self.assertGreater(len(sentences),350)
+        self.assertEqual(clean_line(sentences),sentences)
+        self.assertEqual(clean_line(sentences+" "+("This tangential thought never ends "*80)),sentences)
+        self.assertEqual(clean_line("No. 7 leaves 17.5 yards."),"No. 7 leaves 17.5 yards.")
+        self.assertIsNone(clean_line("Look at https://example.com before you hit."))
+        self.assertIsNone(clean_line("a"*(MAX_SPOKEN_CHARS+1)))
 
     def test_real_loopback_path_and_fallback_without_upstream(self):
         requests=[]

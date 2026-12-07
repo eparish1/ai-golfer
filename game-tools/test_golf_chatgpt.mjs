@@ -38,7 +38,7 @@ test("streams one stateless prompt and reuses the selected model",async()=>{
 
 test("overlong stream is cancelled; plan usage limit clearly disables remote calls",async()=>{
     const client={getSession:async()=>({sharing:true}),listModels:async()=>[{slug:"gpt-6-luna"}],
-        async streamResponse(o){o.onDelta("a".repeat(181));o.signal.throwIfAborted();}};
+        async streamResponse(o){o.onDelta("a".repeat(2401));assert.ok(o.signal.aborted);o.signal.throwIfAborted();}};
     assert.equal((await boundedComment(client,payload)).line,null);
     client.streamResponse=async()=>{throw {code:"subscription_sharing_usage_limit_exceeded"};};
     assert.equal((await boundedComment(client,payload)).disabled,"usage_limit");
@@ -72,12 +72,12 @@ test("an empty model reply and a denied session have distinct diagnostics",async
 test("keeps only a completed thought when the stream deadline is reached",async()=>{
     const client={getSession:async()=>({sharing:true}),listModels:async()=>[{slug:"gpt-6-luna"}],
         async streamResponse(o){
-            o.onDelta("Into the short grass. That opens");
+            o.onDelta("Into the short grass. No. 7 opens up from here. That leaves");
             await new Promise(resolve=>setTimeout(resolve,20));
             o.signal.throwIfAborted();
         }};
     const result=await boundedComment(client,payload,5);
-    assert.equal(result.line,"Into the short grass.");
+    assert.equal(result.line,"Into the short grass. No. 7 opens up from here.");
     client.streamResponse=async o=>{
         o.onDelta("Into the short");
         await new Promise(resolve=>setTimeout(resolve,20));
@@ -86,4 +86,11 @@ test("keeps only a completed thought when the stream deadline is reached",async(
     const partial=await boundedComment(client,payload,5);
     assert.equal(partial.reason,"deadline");
     assert.equal(partial.gotText,true);
+});
+
+test("keeps finished commentary longer than the old stream limit",async()=>{
+    const line="There is quite a bit in that lie. ".repeat(12).trim();
+    const client={getSession:async()=>({sharing:true}),listModels:async()=>[{slug:"gpt-6-luna"}],
+        async streamResponse(o){o.onDelta(line);assert.ok(!o.signal.aborted);return {text:line};}};
+    assert.equal((await boundedComment(client,payload)).line,line);
 });

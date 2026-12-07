@@ -13,11 +13,13 @@ import sys
 import threading
 import time
 import urllib.request
+import unicodedata
 
 from augusta_commentary import HOLES
 
 MODEL="gpt-6-luna"
-MAX_OUTPUT=48
+MAX_OUTPUT=384
+MAX_SPOKEN_CHARS=1200
 MAX_CALLS=12
 DEFAULT_CALLS=6
 MIN_INTERVAL=45.
@@ -25,14 +27,12 @@ MAX_FULL_CALLS=220
 DEFAULT_FULL_CALLS=180
 FULL_INTERVAL=0.1
 API="https://api.openai.com/v1/responses"
-INSTRUCTIONS=("Write one original golf broadcast sentence, fifteen words at most. "
-              "Be a perceptive analyst, not a scoreboard. Say what the last shot changes, "
-              "where the next decision is, or why the hole asks a particular question. "
-              "Use concrete golf language, contractions, and varied openings. "
-              "Use a short reaction only for a remarkable result. No generic praise or repeated openings. "
+INSTRUCTIONS=("Write natural golf broadcast commentary in a few sentences. "
+              "Simple shots can get one line; give an interesting lie, hole feature, or decision room to breathe. "
+              "Be a perceptive analyst, not a scoreboard. Explain what the shot changes or what comes next. "
+              "Use concrete golf language, contractions, and varied openings. Skip generic praise. "
               "Course layout gives general strategy, never the ball's location or today's pin. "
-              "Do not invent a shot shape, wind, history, score, or player name. "
-              "Numbers as words. No labels, quotes, or exclamation marks.")
+              "Do not invent shot shape, wind, history, score, or player names. Return spoken prose only.")
 
 FACTS={
     "water":"The ball finished in water.",
@@ -111,7 +111,7 @@ def address_player(line,name,hole,event):
             event in ("ace","eagle") or (event=="birdie" and hole in (9,18))):
         return line
     addressed=f"{name}, {line[0].lower()+line[1:]}"
-    return addressed if clean_line(addressed) else line
+    return clean_line(addressed) if len(addressed)<=MAX_SPOKEN_CHARS else line
 
 
 def distance_note(feet):
@@ -181,30 +181,39 @@ def model_line(data):
 
 
 def clean_line(line):
-    if not isinstance(line,str) or len(line)>512:
+    if not isinstance(line,str) or len(line)>8192:
         return None
+    # Drop code, links and control syntax rather than trying to narrate them.
+    if re.search(r"(?:[`$|<>\\]|://|www\.)",line,re.I):
+        return None
+    line=unicodedata.normalize("NFKD",line)
+    line="".join(c for c in line if not unicodedata.combining(c))
     line=line.translate(str.maketrans({
-        "’":"'","‘":"'","“":'"',"”":'"',"–":"-","—":" - ","…":".",
-        "\u00a0":" ","!":".",";":",",":":",",
+        "’":"'","‘":"'","“":"","”":"","–":"-","—":" - ","…":".",
+        "!":".",";":",",":":",",'"':"","(":", ",")":", ",
+        "%":" percent","°":" degrees","&":" and ","+":" plus ","−":"-",
     }))
-    line=" ".join(line.split()).strip().strip('"').strip()
-    # Never send punctuation outside the game's voice-safe alphabet to Unreal.
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9 ,.'?-]*",line):
-        return None
+    # Unwrap decoration and read the words, not the formatting marks.
+    line=re.sub(r"(?m)^\s*(?:[-*] |\d+[)] )","",line)
+    line=re.sub(r"(?i)^\s*(?:commentary|announcer|analyst),\s*","",line)
+    line=re.sub(r"(\*{1,2}|_{1,2})(\w(?:[^*_]*?\w)?)\1",r"\2",line)
+    line=" ".join(line.split()).lstrip(" ,")
+    line=re.sub(r"\s+,",",",line)
+    line=re.sub(r"(?:,\s*){2,}",", ",line)
+    line=re.sub(r",\s*([.?])",r"\1",line).rstrip(" ,")
     line=re.sub(r"\.{2,}",".",line)
-    def fits(text):
-        words=text.split()
-        return 4<=len(text)<=125 and 1<=len(words)<=21 and all(len(w)<=22 for w in words)
-    sentences=re.findall(r"^.*?[.?](?=\s|$)|(?<=[.?] )[^ .?].*?[.?](?=\s|$)",line)
-    # Prefer a whole complete sentence to clipping the final words of a call.
-    if sentences:
-        first=sentences[0].strip()
-        if not fits(first):
-            return None
-        pair=" ".join(x.strip() for x in sentences[:2])
-        return pair if fits(pair) else first
-    line=line+"."
-    return line if fits(line) else None
+    # Safe to pass as a single quoted argv item. Leading yardages are valid.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ,.'?-]*",line):
+        return None
+    if not line.endswith((".", "?")):
+        line+="."
+    if len(line)<=MAX_SPOKEN_CHARS:
+        return line
+    # An unusually large response may still contain usable whole sentences.
+    # Leave decimal distances and "No. 7" together when choosing the prefix.
+    stop=re.compile(r"(?<!\bNo)(?<!\bMr)(?<!\bMs)(?<!\bSt)[.?](?=\s|$)",re.I)
+    cutoff=max((m.end() for m in stop.finditer(line) if m.end()<=MAX_SPOKEN_CHARS),default=0)
+    return line[:cutoff] or None
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

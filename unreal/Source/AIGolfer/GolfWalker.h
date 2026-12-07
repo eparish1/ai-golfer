@@ -135,6 +135,7 @@ private:
     double LastRemoteBroadcastAt=-1000., BroadcastUntil=0., BroadcastSpeechUntil=0.;
     uint64 BroadcastSerial=0;
     bool bBroadcastMuted=false, bBroadcastSpoken=false, bBroadcastWelcomed=false;
+    bool bBroadcastAddressCue=false;
     bool bBroadcastPlanSelected=false, bBroadcastCaptionFromPlan=false, bBroadcastAll=false;
     TSharedPtr<IHttpRequest,ESPMode::ThreadSafe> BroadcastPending;
 #if PLATFORM_MAC

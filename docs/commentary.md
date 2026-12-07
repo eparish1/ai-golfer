@@ -161,9 +161,13 @@ during offline play. Online requests use the course card and bounded game
 context described above, not player names, scorecards, microphone audio,
 images, account identifiers, or ChatGPT conversation history. The broker adds a fixed style
 instruction and uses the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
-with `store: false` and no tools. API-key mode has a 48-output-token cap and uses
+with `store: false` and no tools. API-key mode has a 384-output-token safety ceiling and uses
 [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) with
 reasoning off.
+
+The prompt asks for a few natural sentences. Digits and ordinary punctuation
+are accepted or normalized. Only unusually large replies are bounded to
+1,200 characters, using complete sentences where possible.
 
 Unavailable, malformed, slow, or over-budget text responses fall back to
 the local caption and recording. A valid text response with unavailable

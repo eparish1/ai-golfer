@@ -42,7 +42,7 @@ if args.dropFirst().first == "select" && args.count == 2 {
     diagnostic("Golf commentary voice: \(voice.name) [\(tier), \(voice.language)].")
     print(voice.identifier)
 } else if args.dropFirst().first == "speak" && args.count == 3 {
-    guard args[2].utf8.count <= 125,
+    guard args[2].utf8.count <= 1200,
           let id = ProcessInfo.processInfo.environment["AIGOLFER_NARRATOR_VOICE"],
           let voice = AVSpeechSynthesisVoice(identifier: id), eligible(voice) else {
         exit(1)
@@ -54,7 +54,7 @@ if args.dropFirst().first == "select" && args.count == 2 {
     utterance.voice = voice
     utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.93
     synth.speak(utterance)
-    let deadline = Date().addingTimeInterval(14)
+    let deadline = Date().addingTimeInterval(min(130, max(14, Double(args[2].utf8.count) / 9 + 5)))
     while !state.finished && Date() < deadline {
         RunLoop.current.run(until: Date().addingTimeInterval(0.06))
     }

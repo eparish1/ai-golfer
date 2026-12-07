@@ -304,14 +304,7 @@ void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial)
 
 void AGolfWalker::AddBroadcastCaption(TArray<FString>& Lines) const
 {
-    if(BroadcastCaption.IsEmpty())return;
-    if(FPlatformTime::Seconds()>=BroadcastUntil){
-#if PLATFORM_MAC
-        if(!BroadcastVoice.IsValid() || !FPlatformProcess::IsProcRunning(BroadcastVoice))return;
-#else
-        return;
-#endif
-    }
+    if(BroadcastCaption.IsEmpty() || FPlatformTime::Seconds()>=BroadcastUntil)return;
     TArray<FString> Words;
     BroadcastCaption.ParseIntoArrayWS(Words);
     Lines.Add(bBroadcastCaptionFromPlan?TEXT("ON THE COURSE  |  CHATGPT"):TEXT("ON THE COURSE"));
@@ -366,7 +359,17 @@ void AGolfWalker::TickBroadcast()
     const double Now=FPlatformTime::Seconds();
     bool ChannelReady=!BroadcastPending && !bCharging && Now>=BroadcastSpeechUntil;
 #if PLATFORM_MAC
-    ChannelReady=ChannelReady && (!BroadcastVoice.IsValid() || !FPlatformProcess::IsProcRunning(BroadcastVoice));
+    // macOS queries a non-const process handle. Keep that lifecycle in
+    // the game update; the const HUD just reads the caption expiration.
+    if(BroadcastVoice.IsValid()){
+        if(FPlatformProcess::IsProcRunning(BroadcastVoice)){
+            ChannelReady=false;
+            BroadcastUntil=FMath::Max(BroadcastUntil,Now+.25);
+        }else{
+            FPlatformProcess::CloseProc(BroadcastVoice);
+            BroadcastVoice=FProcHandle();
+        }
+    }
 #endif
     golf::BroadcastResult Next{};
     if(BroadcastFlow.popResult(ChannelReady,Next)){

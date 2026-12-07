@@ -30,7 +30,9 @@ bool AGolfWalker::LoadFullRoundNine(const std::array<int,golf::Round::Count>& Pa
     const bool NewRound=SwitchingCourse || (First==1 && FullSession->bResetAtFrontTee && Card.complete());
     if(NewRound)Card={};
     if(!Card.enterNine(Round,Pars,First)){
-        RoundNotice(TEXT("The 18-hole round must start from the correct tee. Use scripts/play-full-course.sh."));
+        RoundNotice(Pebble
+            ? TEXT("Start at the correct Pebble tee using scripts/play-pebble-beach.sh.")
+            : TEXT("Start at the correct Augusta tee using scripts/play-full-course.sh."));
         return false;
     }
     FullSession->Card=Card;
@@ -70,11 +72,8 @@ void AGolfWalker::TravelFullRound()
     const bool AtTurn=Round.firstHole==1 && Card.atTurn();
     const bool Finished=Round.firstHole==10 && Card.complete();
     if(!AtTurn && !Finished)return;
-    const FString Target=FullSession->bPebble
-        ? (Finished?TEXT("/Game/Maps/PebbleBeachFrontNine"):TEXT("/Game/Maps/PebbleBeachBackNine"))
-        : Finished?TEXT("/Game/Maps/AugustaFrontNine"):
-        FParse::Param(FCommandLine::Get(),TEXT("GolfBackOriginal"))?
-        TEXT("/Game/Maps/AugustaBackNine"):TEXT("/Game/Maps/AugustaBackNineSmooth");
+    const bool bOriginalBack=FParse::Param(FCommandLine::Get(),TEXT("GolfBackOriginal"));
+    const FString Target=UTF8_TO_TCHAR(golf::fullRoundDestination(FullSession->bPebble,Finished,bOriginalBack));
     if(!FPackageName::DoesPackageExist(Target,nullptr,false)){
         RoundNotice(TEXT("Next map is missing. The scorecard is still here."));
         return;

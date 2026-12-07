@@ -1,6 +1,7 @@
 #include "GolfFullRound.h"
 #include <cassert>
 #include <iostream>
+#include <string_view>
 
 int main() {
     using namespace golf;
@@ -53,5 +54,30 @@ int main() {
     changedPar[0]=5;
     assert(!copy.enterNine(reload,changedPar,1));
     assert(copy.posted==1 && copy.pars[0]==4);
-    std::cout<<"Eighteen-hole scoring, front-to-back handoff, penalty retention and fresh-round reset passed\n";
+    // Pebble’s turn and replay use separate maps, even if the Augusta back map flag is set.
+    assert(std::string_view(fullRoundDestination(true,false,false))=="/Game/Maps/PebbleBeachBackNine");
+    assert(std::string_view(fullRoundDestination(true,false,true))=="/Game/Maps/PebbleBeachBackNine");
+    assert(std::string_view(fullRoundDestination(true,true,false))=="/Game/Maps/PebbleBeachFrontNine");
+    assert(std::string_view(fullRoundDestination(false,false,false))=="/Game/Maps/AugustaBackNineSmooth");
+    assert(std::string_view(fullRoundDestination(false,false,true))=="/Game/Maps/AugustaBackNine");
+    assert(std::string_view(fullRoundDestination(false,true,true))=="/Game/Maps/AugustaFrontNine");
+    constexpr std::array<int,Round::Count> pebbleFront{4,5,4,4,3,5,3,4,4};
+    constexpr std::array<int,Round::Count> pebbleBack{4,4,3,4,5,4,4,3,5};
+    FullRound pebble;
+    assert(pebble.enterNine(player,pebbleFront,1));
+    for(int hole=1;hole<=9;++hole){
+        for(int s=0;s<pebbleFront[hole-1];++s)assert(player.strike());
+        if(hole==7)assert(player.penalty());
+        assert(player.holeOut() && pebble.post(player));
+        if(hole<9)assert(player.next());
+    }
+    assert(pebble.atTurn() && pebble.enterNine(back,pebbleBack,10));
+    assert(back.hole()==10 && pebble.scores[6]==4 && scoreToPar(back,&pebble).relative==1);
+    for(int hole=10;hole<=18;++hole){
+        for(int s=0;s<pebbleBack[hole-10]-(hole==12);++s)assert(back.strike());
+        assert(back.holeOut() && pebble.post(back));
+        if(hole<18)assert(back.next());
+    }
+    assert(pebble.complete() && pebble.completedPar()==72 && scoreToPar(back,&pebble).relative==0);
+    std::cout<<"Augusta and Pebble full-round scoring, map handoff, penalty retention and replay passed\n";
 }

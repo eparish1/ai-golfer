@@ -48,6 +48,13 @@ struct FullRound {
     }
 };
 
+// Kept in the portable round layer so both venues' map handoffs are tested.
+inline constexpr const char* fullRoundDestination(bool pebble,bool replay,bool originalBack) {
+    if(pebble)return replay?"/Game/Maps/PebbleBeachFrontNine":"/Game/Maps/PebbleBeachBackNine";
+    if(replay)return "/Game/Maps/AugustaFrontNine";
+    return originalBack?"/Game/Maps/AugustaBackNine":"/Game/Maps/AugustaBackNineSmooth";
+}
+
 struct ScoreToPar {
     int relative;
     int holes;

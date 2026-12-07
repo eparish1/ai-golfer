@@ -8,10 +8,10 @@ import sys
 HEADER=struct.Struct("<4sIIdd")
 
 
-def validate(path,first):
+def validate(path,first,course="augusta"):
     path=Path(path)
     manifest=json.loads((path/"landscape.json").read_text())
-    matching="augusta-front-nine" if first==1 else "augusta-back-nine"
+    matching=f"{course}-front-nine" if first==1 else f"{course}-back-nine"
     if (manifest.get("course_id")!=matching or manifest.get("schema_version")!=1
             or [h.get("number") for h in manifest.get("holes",[])]!=list(range(first,first+9))):
         raise ValueError(f"{path} does not contain the required nine-hole layout")

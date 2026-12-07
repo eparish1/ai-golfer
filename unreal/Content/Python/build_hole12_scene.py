@@ -60,7 +60,7 @@ else:
 if os.environ.get("AIGOLFER_SKIP_WATER")!="1":
     water_module=runpy.run_path(str(Path(__file__).with_name("build_hole12_water.py")))
     water_module["build_water_scene"](landscape,MANIFEST)
-if m.get("course_id") not in ("augusta-back-nine","augusta-front-nine"):
+if not m.get("holes"):
     place_bridge(landscape)
 if os.environ.get("AIGOLFER_SKIP_AMBIENCE")!="1":
     audio_module=runpy.run_path(str(Path(__file__).with_name("place_hole12_ambience.py")))

@@ -1,4 +1,5 @@
 #include "GolfWalker.h"
+#include "GolfCoursePaths.h"
 #include "GolfRoundSession.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -23,13 +24,17 @@ bool AGolfWalker::LoadFullRoundNine(const std::array<int,golf::Round::Count>& Pa
     if(!FullSession)return false;
 
     auto Card=FullSession->Card;
-    const bool NewRound=First==1 && FullSession->bResetAtFrontTee && Card.complete();
+    const bool Pebble=IsPebbleNine(GetWorld()->GetMapName());
+    const bool SwitchingCourse=FullSession->bPebble!=Pebble;
+    if(SwitchingCourse && First!=1)return false;
+    const bool NewRound=SwitchingCourse || (First==1 && FullSession->bResetAtFrontTee && Card.complete());
     if(NewRound)Card={};
     if(!Card.enterNine(Round,Pars,First)){
         RoundNotice(TEXT("The 18-hole round must start from the correct tee. Use scripts/play-full-course.sh."));
         return false;
     }
     FullSession->Card=Card;
+    FullSession->bPebble=Pebble;
     if(NewRound)FullSession->bResetAtFrontTee=false;
     return true;
 }
@@ -65,7 +70,9 @@ void AGolfWalker::TravelFullRound()
     const bool AtTurn=Round.firstHole==1 && Card.atTurn();
     const bool Finished=Round.firstHole==10 && Card.complete();
     if(!AtTurn && !Finished)return;
-    const FString Target=Finished?TEXT("/Game/Maps/AugustaFrontNine"):
+    const FString Target=FullSession->bPebble
+        ? (Finished?TEXT("/Game/Maps/PebbleBeachFrontNine"):TEXT("/Game/Maps/PebbleBeachBackNine"))
+        : Finished?TEXT("/Game/Maps/AugustaFrontNine"):
         FParse::Param(FCommandLine::Get(),TEXT("GolfBackOriginal"))?
         TEXT("/Game/Maps/AugustaBackNine"):TEXT("/Game/Maps/AugustaBackNineSmooth");
     if(!FPackageName::DoesPackageExist(Target,nullptr,false)){

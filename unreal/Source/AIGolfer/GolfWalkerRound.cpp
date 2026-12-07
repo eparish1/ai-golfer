@@ -37,7 +37,11 @@ bool AGolfWalker::LoadNine()
 {
     // The same manifest drives Landscape import, surfaces and this runtime round.
     const FString MapName=GetWorld()->GetMapName();
-    const bool bFront=IsFrontNine(MapName);
+    const bool bFront=IsCourseFrontNine(MapName);
+    const bool bPebble=IsPebbleNine(MapName);
+    const TCHAR* CourseId=bPebble
+        ? (bFront?TEXT("pebble-front-nine"):TEXT("pebble-back-nine"))
+        : (bFront?TEXT("augusta-front-nine"):TEXT("augusta-back-nine"));
     const int32 First=bFront?1:10;
     const TCHAR* Folder=NineFolder(MapName);
     if(!Folder)return false;
@@ -51,7 +55,7 @@ bool AGolfWalker::LoadNine()
     double Version=0.;
     FString Identifier;
     const TArray<TSharedPtr<FJsonValue>>* Entries=nullptr;
-    if(!Layout->TryGetStringField(TEXT("course_id"),Identifier)||Identifier!=(bFront?TEXT("augusta-front-nine"):TEXT("augusta-back-nine"))
+    if(!Layout->TryGetStringField(TEXT("course_id"),Identifier)||Identifier!=CourseId
         || !Layout->TryGetNumberField(TEXT("schema_version"),Version)||Version!=1.
         || !Layout->TryGetArrayField(TEXT("holes"),Entries)||!Entries||Entries->Num()!=int32(golf::Round::Count))return false;
     TActorIterator<ALandscapeProxy> It(GetWorld());
@@ -76,7 +80,7 @@ bool AGolfWalker::LoadNine()
             return FMath::Abs(P.X)+100.<Extent.X && FMath::Abs(P.Y)+100.<Extent.Y && FMath::Abs(P.Z)<30000.;
         };
         if(!InBounds(H.Tee)||!InBounds(H.Green)||FVector::Dist2D(H.Tee,H.Green)<6000.)return false;
-        if(bFront && (!ReadPoint(*Record,TEXT("sunday_pin_delta_cm"),H.SundayOffset) ||
+        if(bFront && !bPebble && (!ReadPoint(*Record,TEXT("sunday_pin_delta_cm"),H.SundayOffset) ||
                        H.SundayOffset.Size2D()>6500. || H.SundayOffset.Z!=0.))return false;
         H.Par=int32(Par);
         H.Tee+=Center;
@@ -87,7 +91,7 @@ bool AGolfWalker::LoadNine()
     bFullRound=FParse::Param(FCommandLine::Get(),TEXT("GolfFullRound"));
     if(bFullRound ? !LoadFullRoundNine(Pars,First) : !Round.start(Pars,First))return false;
     int32 StartHole=First;
-    bSeasonMode=!bFullRound && !bFront && FParse::Param(FCommandLine::Get(),TEXT("Season")) && LoadSeason();
+    bSeasonMode=!bFullRound && !bPebble && !bFront && FParse::Param(FCommandLine::Get(),TEXT("Season")) && LoadSeason();
     bShowLeaderboard=bSeasonMode && Season.complete();
     if(!bSeasonMode && !bFullRound && FParse::Value(FCommandLine::Get(),TEXT("Hole="),StartHole)&&!Round.selectHole(StartHole))
         UE_LOG(LogTemp,Warning,TEXT("Invalid -Hole=%d; starting on hole %d."),StartHole,First);
@@ -120,7 +124,8 @@ bool AGolfWalker::SetUpCurrentHole()
     };
     FHitResult Best;
     bool bUseSunday=false;
-    if(bSeasonMode || !FParse::Param(FCommandLine::Get(),TEXT("PracticePins"))){
+    if(!IsPebbleNine(GetWorld()->GetMapName()) &&
+        (bSeasonMode || !FParse::Param(FCommandLine::Get(),TEXT("PracticePins")))){
         static_assert(UE_ARRAY_COUNT(golf::Sunday2026)==golf::Round::Count);
         const auto& Offset=golf::Sunday2026[Round.index];
         bUseSunday=FindCup(H.Green+(Round.firstHole==1?H.SundayOffset:FVector(Offset.x,Offset.y,0)),Best);

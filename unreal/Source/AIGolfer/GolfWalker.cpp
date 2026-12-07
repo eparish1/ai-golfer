@@ -142,11 +142,12 @@ void AGolfWalker::CycleReferenceView()
     // Hole 12 has three reference cameras; the back nine has one per hole.
     // Keep the tour on the current hole. Old maps still have a single overview.
     const FString Map=GetWorld()->GetMapName();
-    const bool bFront=IsFrontNine(Map);
+    const bool bFront=IsCourseFrontNine(Map);
     const bool bBackNine=!bFront && NineFolder(Map)!=nullptr;
     const int32 Hole=bRoundReady?Round.hole():(bFront?1:10);
     TArray<int32> Indices{0,1,2};
-    if(bFront)Indices={10*Hole,10*Hole+1,10*Hole+2};
+    if(IsPebbleNine(Map))Indices={Hole-(bFront?1:10)};
+    else if(bFront)Indices={10*Hole,10*Hole+1,10*Hole+2};
     else if(bBackNine)
     {
         if(Hole==10) Indices={9,10,11,0};
@@ -757,7 +758,8 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         if(!LastStrike.IsEmpty()&&!bCharging)Lines.Add(LastStrike);
         return;
     }
-    if(!bRoundReady){Lines.Add(TEXT("Loading Augusta…"));return;}
+    const bool bPebble=IsPebbleNine(GetWorld()->GetMapName());
+    if(!bRoundReady){Lines.Add(bPebble?TEXT("Loading Pebble Beach…"):TEXT("Loading Augusta…"));return;}
     if(bShowLeaderboard){
         Power=-1.f;
         AddSeasonLeaderboard(Lines);
@@ -765,7 +767,8 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
     }
     if(bHoleSelector){
         Power=-1.f;
-        Lines.Add(Round.firstHole==1?TEXT("SELECT HOLE  |  AUGUSTA FRONT NINE"):TEXT("SELECT HOLE  |  AUGUSTA BACK NINE"));
+        Lines.Add(FString::Printf(TEXT("SELECT HOLE  |  %s %s NINE"),
+            bPebble?TEXT("PEBBLE BEACH"):TEXT("AUGUSTA"),Round.firstHole==1?TEXT("FRONT"):TEXT("BACK")));
         Lines.Add(TEXT("Left / Right: choose  |  Enter: play  |  H: cancel"));
         for(int32 I=0;I<Holes.Num();++I){
             const int32 Number=Round.firstHole+I;

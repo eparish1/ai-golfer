@@ -12,5 +12,5 @@ class AIGOLFER_API UGolfRoundSession : public UGameInstanceSubsystem
     GENERATED_BODY()
 public:
     golf::FullRound Card;
-    bool bResetAtFrontTee=false;
+    bool bResetAtFrontTee=false, bPebble=false;
 };

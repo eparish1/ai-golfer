@@ -1,4 +1,5 @@
 #include "GolfWalker.h"
+#include "GolfCoursePaths.h"
 #include "GolfBall.h"
 #include "Dom/JsonObject.h"
 #include "Components/AudioComponent.h"
@@ -101,7 +102,9 @@ bool SafeLine(const FString& Line)
 
 void AGolfWalker::SetupBroadcast()
 {
-    bBroadcastMuted=FParse::Param(FCommandLine::Get(),TEXT("NoGolfCommentary"));
+    // Existing voice lines and prompt cards describe Augusta.
+    bBroadcastMuted=IsPebbleNine(GetWorld()->GetMapName()) ||
+        FParse::Param(FCommandLine::Get(),TEXT("NoGolfCommentary"));
     bBroadcastSpoken=!bBroadcastMuted && !IsRunningDedicatedServer() &&
                      !FParse::Param(FCommandLine::Get(),TEXT("nosound")) &&
                      !FParse::Param(FCommandLine::Get(),TEXT("NoGolfCommentaryAudio"));

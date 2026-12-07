@@ -117,7 +117,7 @@ bool SafeLine(const FString& Line)
 {
     if(Line.IsEmpty() || Line.Len()>125 || !FChar::IsAlpha(Line[0]))return false;
     for(TCHAR C:Line){
-        if((C>='a'&&C<='z')||(C>='A'&&C<='Z')||C==' '||C=='.'||C==','||C=='\''||C=='?'||C=='-')continue;
+        if((C>='a'&&C<='z')||(C>='A'&&C<='Z')||(C>='0'&&C<='9')||C==' '||C=='.'||C==','||C=='\''||C=='?'||C=='-')continue;
         return false;
     }
     return true;

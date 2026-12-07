@@ -68,3 +68,22 @@ test("an empty model reply and a denied session have distinct diagnostics",async
     assert.equal(denied.disabled,"not_authorized");
     assert.equal(denied.detail,"http_403");
 });
+
+test("keeps only a completed thought when the stream deadline is reached",async()=>{
+    const client={getSession:async()=>({sharing:true}),listModels:async()=>[{slug:"gpt-6-luna"}],
+        async streamResponse(o){
+            o.onDelta("Into the short grass. That opens");
+            await new Promise(resolve=>setTimeout(resolve,20));
+            o.signal.throwIfAborted();
+        }};
+    const result=await boundedComment(client,payload,5);
+    assert.equal(result.line,"Into the short grass.");
+    client.streamResponse=async o=>{
+        o.onDelta("Into the short");
+        await new Promise(resolve=>setTimeout(resolve,20));
+        o.signal.throwIfAborted();
+    };
+    const partial=await boundedComment(client,payload,5);
+    assert.equal(partial.reason,"deadline");
+    assert.equal(partial.gotText,true);
+});

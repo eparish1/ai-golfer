@@ -47,7 +47,7 @@ async function createClient(allowUI) {
     });
 }
 
-export async function boundedComment(client,config) {
+export async function boundedComment(client,config,deadlineMs=commentaryDeadlineMs) {
     if(!config || (config.model!==null && !allowedModels.includes(config.model)) ||
        typeof config.input!=="string" || config.input.length>720 ||
        typeof config.instructions!=="string" || config.instructions.length>720)throw Error("invalid_comment");
@@ -55,12 +55,14 @@ export async function boundedComment(client,config) {
     const controller=new AbortController();
     let signal;
     let length=0;
+    let draft="";
+    let gotText=false;
     let phase="sdk_session";
     try {
         if(!(await client.getSession()).sharing)
             return {line:null,disabled:"not_authorized",detail:"sharing_off"};
         phase="model_discovery";
-        signal=AbortSignal.any([AbortSignal.timeout(commentaryDeadlineMs),controller.signal]);
+        signal=AbortSignal.any([AbortSignal.timeout(deadlineMs),controller.signal]);
         if(model===null)model=pickModel(await client.listModels({signal}));
         if(model===null)return {line:null,disabled:"no_model"};
         phase="model_response";
@@ -70,7 +72,10 @@ export async function boundedComment(client,config) {
             input:[{role:"user",content:config.input}],
             signal,
             onDelta(delta) {
+                gotText ||= Boolean(delta.trim());
                 length+=delta.length;
+                if(draft.length<maxDraftLength)
+                    draft+=(delta.slice(0,maxDraftLength-draft.length));
                 if(length>maxDraftLength)controller.abort();
             },
         });
@@ -85,7 +90,13 @@ export async function boundedComment(client,config) {
         if(error?.status===401 || error?.status===403)
             return {line:null,model,disabled:"not_authorized",detail:error.status===401?"http_401":"http_403"};
         if(error?.status===429)return {line:null,model,reason:"rate_limit"};
-        if(signal?.aborted && length<=maxDraftLength)return {line:null,model,reason:"deadline",phase};
+        if(signal?.aborted){
+            // If a usable thought arrived before the cutoff, keep it. Never
+            // accept partial text on permission, usage or rate-limit errors.
+            const complete=draft.trim().match(/^.*?[.?!](?=\s|$)/s)?.[0];
+            if(complete)return {line:complete,model};
+            if(length<=maxDraftLength)return {line:null,model,reason:"deadline",phase,gotText};
+        }
         return {line:null,model,reason:length>maxDraftLength?"too_long":"request_error",phase};
     }
 }

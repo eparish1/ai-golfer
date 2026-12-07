@@ -89,8 +89,12 @@ class CommentaryTest(unittest.TestCase):
             return {"status":"completed","output":[{"type":"message","role":"assistant",
                 "content":[{"type":"output_text","text":line}]}]}
         self.assertEqual(model_line(payload("That will be hard work from there.")),"That will be hard work from there.")
-        for line in ('"Quoted!"',"Starts fine. Keeps going.","Twenty words "*12,"At 50 yards it spins back.","Line\nbreak."):
+        for line in ('Use $(bad).',"Twenty words "*12,' `script` ','A command! | nope.'):
             self.assertIsNone(model_line(payload(line)))
+        self.assertEqual(model_line(payload('“It leaves 18 feet!”')),"It leaves 18 feet.")
+        self.assertEqual(model_line(payload("That finds the rough. The angle gets tighter.")),
+                         "That finds the rough. The angle gets tighter.")
+        self.assertEqual(model_line(payload("Leaves a shorter putt")),"Leaves a shorter putt.")
         self.assertEqual(model_line(payload("That’s well placed.")),"That's well placed.")
         self.assertIsNone(model_line({**payload("That finds water."),"status":"incomplete"}))
 
@@ -268,7 +272,7 @@ class CommentaryTest(unittest.TestCase):
         plan=PlanCommentary(slow,lambda:now[0])
         with patch("sys.stderr",new_callable=StringIO) as logged:
             self.assertIsNone(plan("unused",2,"sand"))
-        self.assertIn("after 6.3s (waiting for the model)",logged.getvalue())
+        self.assertIn("after 6.3s (waiting for the model, no text arrived)",logged.getvalue())
         self.assertTrue(plan.ready())
 
     def test_plan_helper_uses_project_node_without_shell_setup(self):

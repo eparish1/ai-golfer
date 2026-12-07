@@ -5,6 +5,7 @@ import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import subprocess
@@ -180,16 +181,30 @@ def model_line(data):
 
 
 def clean_line(line):
-    if not isinstance(line,str):
+    if not isinstance(line,str) or len(line)>512:
         return None
-    # Repair typography, never loosen the ASCII surface crossing into Unreal.
-    line=line.translate(str.maketrans({"’":"'","‘":"'","–":"-","—":" - "," ":" "})).strip()
-    if not 4<=len(line)<=125 or any(not (c.isascii() and (c.isalpha() or c in " ,.'-?")) for c in line):
+    line=line.translate(str.maketrans({
+        "’":"'","‘":"'","“":'"',"”":'"',"–":"-","—":" - ","…":".",
+        "\u00a0":" ","!":".",";":",",":":",",
+    }))
+    line=" ".join(line.split()).strip().strip('"').strip()
+    # Never send punctuation outside the game's voice-safe alphabet to Unreal.
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9 ,.'?-]*",line):
         return None
-    words=line.split()
-    if len(words)>15 or any(len(word)>22 for word in words) or line.count(".")+line.count("?")!=1 or line[-1] not in ".?":
-        return None
-    return line
+    line=re.sub(r"\.{2,}",".",line)
+    def fits(text):
+        words=text.split()
+        return 4<=len(text)<=125 and 1<=len(words)<=21 and all(len(w)<=22 for w in words)
+    sentences=re.findall(r"^.*?[.?](?=\s|$)|(?<=[.?] )[^ .?].*?[.?](?=\s|$)",line)
+    # Prefer a whole complete sentence to clipping the final words of a call.
+    if sentences:
+        first=sentences[0].strip()
+        if not fits(first):
+            return None
+        pair=" ".join(x.strip() for x in sentences[:2])
+        return pair if fits(pair) else first
+    line=line+"."
+    return line if fits(line) else None
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -427,7 +442,8 @@ class PlanCommentary:
                     phase={"model_discovery":"looking up the model","model_response":"waiting for the model",
                            }.get(reported_phase if isinstance(reported_phase,str) else "",
                                  "waiting for the local helper")
-                    reason+=f" after {self.now()-started:.1f}s ({phase})"
+                    progress=("partial text arrived" if info.get("gotText") else "no text arrived") if reported_phase=="model_response" else ""
+                    reason+=f" after {self.now()-started:.1f}s ({phase}"+(f", {progress})" if progress else ")")
                 print(f"ChatGPT commentary, hole {hole} ({event}): {reason}; used local call. "
                       "The next eligible cue can still use ChatGPT.",file=sys.stderr,flush=True)
         return line

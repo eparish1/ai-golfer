@@ -115,6 +115,13 @@ wind, but is approximate. Use a chip when you can let it run, a pitch to
 land and stop it, or a splash to carry a bunker lip. With ball follow on
 (**B**), the camera is closer for short shots.
 
+### Flagstick and cup
+
+The flag responds to course wind and the cup rim follows the green's local
+slope. Around the cup, the dark centre and liner are rendered over the solid
+terrain; the swept ball-capture zone is unchanged. These runtime meshes do
+not need a course or landscape rebuild.
+
 ### Reading the green
 
 On the green, press **G** to step behind the ball. The green read shows a

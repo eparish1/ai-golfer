@@ -18,6 +18,7 @@ class UAudioComponent;
 class IHttpRequest;
 
 class AStaticMeshActor;
+class AGolfPinVisual;
 class ACameraActor;
 class UGolfRoundSession;
 
@@ -189,6 +190,8 @@ private:
     TObjectPtr<AStaticMeshActor> FlagPole;
     UPROPERTY()
     TObjectPtr<AStaticMeshActor> PinFlag;
+    UPROPERTY()
+    TObjectPtr<AGolfPinVisual> PinVisual;
     void PlaceFlag();
     void NextClub();
     void PreviousClub();

@@ -29,13 +29,14 @@ int32 MeasuredFeet(double Feet)
 const TCHAR* LocalLine(golf::BroadcastBeat Beat,int Hole,int Stroke)
 {
     const bool Alt=(Hole+Stroke)%2==0;
+    const bool Feature=(2*Hole+Stroke)%3==0;
     using BeatType=golf::BroadcastBeat;
     switch(Beat){
-    case BeatType::Fairway:return (Alt||Stroke>1)?TEXT("It settles in the short grass."):TEXT("The drive finds the fairway.");
+    case BeatType::Fairway:return Feature?TEXT("In the fairway, and that keeps the options open."):((Alt||Stroke>1)?TEXT("It settles in the short grass."):TEXT("The drive finds the fairway."));
     case BeatType::Green:return Alt?TEXT("Safely onto the green."):TEXT("On the putting surface.");
     case BeatType::Water:return Alt?TEXT("And the ball finds the water."):TEXT("That one finishes in the water.");
     case BeatType::Out:return TEXT("That has crossed out of bounds.");
-    case BeatType::Sand:return Alt?TEXT("It settles in the sand."):TEXT("That finishes in the bunker.");
+    case BeatType::Sand:return Feature?TEXT("It catches the sand. A different job from there."):Alt?TEXT("It settles in the sand."):TEXT("That finishes in the bunker.");
     case BeatType::Tight:return Alt?TEXT("A lovely approach. Very little left."):TEXT("That will leave a short putt.");
     case BeatType::LongPutt:return Alt?TEXT("From long range. And it drops."):TEXT("A long putt. All the way in.");
     case BeatType::Ace:return TEXT("A hole in one.");
@@ -45,32 +46,33 @@ const TCHAR* LocalLine(golf::BroadcastBeat Beat,int Hole,int Stroke)
     case BeatType::Bogey:return TEXT("That will go down as a bogey.");
     case BeatType::Double:return TEXT("A costly hole on the card.");
     case BeatType::PuttClose:return Alt?TEXT("It stays out, but only a little left."):TEXT("Just a short one left now.");
-    case BeatType::PuttLeft:return Alt?TEXT("That stays out. There is another putt left."):TEXT("And that leaves more work on the green.");
+    case BeatType::PuttLeft:return Feature?TEXT("It stays out. There is too much left to call that a tap in."):Alt?TEXT("That stays out. There is another putt left."):TEXT("And that leaves more work on the green.");
     case BeatType::PuttOffGreen:return TEXT("Not on the putting surface this time.");
-    case BeatType::Rough:return Alt?TEXT("It will be played from the rough."):TEXT("That settles in the longer grass.");
-    case BeatType::Woodland:return TEXT("That finishes among the trees.");
+    case BeatType::Rough:return Feature?TEXT("In the rough. The lie matters as much as the number now."):Alt?TEXT("It will be played from the rough."):TEXT("That settles in the longer grass.");
+    case BeatType::Woodland:return Feature?TEXT("In the trees. Getting back in position is the first question."):TEXT("That finishes among the trees.");
     case BeatType::Path:return TEXT("The ball comes to rest on the path.");
     case BeatType::Settled:return TEXT("The ball comes to rest there.");
     default:return TEXT("");
     }
 }
 
-const TCHAR* LocalRead(golf::BroadcastRead Read)
+const TCHAR* LocalRead(golf::BroadcastRead Read,int Hole,int Stroke)
 {
+    const bool Different=(Hole+2*Stroke)%3!=0;
     using T=golf::BroadcastRead;
     switch(Read){
     case T::TeeLong:return TEXT("From the tee, position comes first.");
     case T::TeeParThree:return TEXT("A par three. It all starts with the tee shot.");
-    case T::FairwayApproach:return TEXT("Now an approach from the short grass.");
+    case T::FairwayApproach:return Different?TEXT("Good lie for the approach. Now where do you want that first bounce?"):TEXT("Now an approach from the short grass.");
     case T::FarFairway:return TEXT("A fairway lie, with some distance still to cover.");
-    case T::Sand:return TEXT("From the bunker now. A different kind of shot.");
+    case T::Sand:return Different?TEXT("From the sand. First question is what the lip will let you do."):TEXT("From the bunker now. A different kind of shot.");
     case T::Recovery:return TEXT("A little more to think about from this lie.");
-    case T::Chip:return TEXT("A chip coming up. A little carry, then some run.");
+    case T::Chip:return Different?TEXT("This is about the landing spot. The roll can do most of the work."):TEXT("A chip coming up. A little carry, then some run.");
     case T::Pitch:return TEXT("A pitch here. The landing spot will matter.");
     case T::PuttTap:return TEXT("A short putt left. Still has to finish it.");
-    case T::PuttLag:return TEXT("A good way from the cup now. This is about pace.");
+    case T::PuttLag:return Different?TEXT("From out here, the next putt is part of the read."):TEXT("A good way from the cup now. This is about pace.");
     case T::PuttUphill:return TEXT("The cup is sitting above the ball here.");
-    case T::PuttDownhill:return TEXT("The cup sits below the ball. A lighter touch here.");
+    case T::PuttDownhill:return Different?TEXT("The cup is lower. Let the slope do some of the work."):TEXT("The cup sits below the ball. A lighter touch here.");
     case T::PuttMiddle:return TEXT("Taking a moment to read this putt.");
     default:return TEXT("");
     }
@@ -400,7 +402,7 @@ void AGolfWalker::TickBroadcast()
     if(BroadcastFlow.mayRead(Context,Now,ChannelReady)){
         const TCHAR* Color=Round.strokes==0?CourseColor(Round.hole()):TEXT("");
         PlayBroadcastCue(*Color?"color":golf::readKey(Context),Round.hole(),
-                         *Color?Color:LocalRead(Context),bBroadcastAll,std::nullopt,
+                         *Color?Color:LocalRead(Context,Round.hole(),Round.strokes),bBroadcastAll,std::nullopt,
                          MeasuredFeet(FVector::Dist2D(Ball->GetActorLocation(),CupPoint)/30.48));
     }
 }

@@ -36,7 +36,12 @@ class PineGeometryTest(unittest.TestCase):
                 a,b,c=v[ids].transpose(1,0,2)
                 self.assertTrue(np.isfinite(v).all())
                 self.assertTrue((np.sum(np.cross(b-a,c-a)*n[ids].sum(axis=1),axis=1)>0).all())
-            self.assertGreater(np.min(np.asarray(spray.v)[:,1]),13.)
+            self.assertGreater(np.min(np.asarray(spray.v)[:,1]),12.2)
+            # New branch silhouettes preserve mostly bare lower trunks.
+            # Guard against adding back transparent atlas rectangle overdraw.
+            a,b,c=np.asarray(spray.v)[np.reshape(spray.i,(-1,3))].transpose(1,0,2)
+            mask_area=.5*np.linalg.norm(np.cross(b-a,c-a),axis=1).sum()
+            self.assertLess(mask_area,.70*dict(column=1143.31,ridge=1786.51,fan=2106.62)[form])
             self.assertTrue((np.asarray(spray.uv)>0.).all())
             self.assertTrue((np.asarray(spray.uv)<1.).all())
             counts.append(sum(tris[:2]))
@@ -50,7 +55,7 @@ class PineGeometryTest(unittest.TestCase):
                 near=metadata(out/f"pine_{form}.glb")
                 far=metadata(out/f"far_{form}.glb")
                 entry=json.loads((out/f"{form}.json").read_text())["assets"][0]
-                self.assertEqual(entry["asset_revision"],f"augusta_pine_v3_crown_{form}")
+                self.assertEqual(entry["asset_revision"],f"augusta_pine_v4_spray_{form}")
                 self.assertTrue(entry["generate_lods"])
                 self.assertEqual(len(near["materials"]),2)
                 self.assertEqual(near["materials"][1]["alphaMode"],"MASK")
@@ -72,7 +77,7 @@ class PineGeometryTest(unittest.TestCase):
             key=Path(os.environ["AIGOLFER_VEGETATION_MANIFEST"]).stem
             self.assertIn(key,("column","ridge","fan"))
             seen.append(key)
-            asset=f"/Game/AIGolfer/Vegetation/pine/augusta_pine_v3_crown_{key}/tree"
+            asset=f"/Game/AIGolfer/Vegetation/pine/augusta_pine_v4_spray_{key}/tree"
             os.environ["AIGOLFER_TREE_MESH"]=asset
             meshes.setdefault(asset,Mesh(asset))
         lib=SimpleNamespace(load_asset=meshes.get,save_loaded_asset=lambda mesh,only_if_is_dirty:True)

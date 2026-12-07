@@ -3,8 +3,10 @@ from pathlib import Path
 import runpy
 import unittest
 
-policy=runpy.run_path(str(Path(__file__).resolve().parents[1]/
-    "unreal/Content/Python/augusta_woodland.py"))["pine_dominant"]
+functions=runpy.run_path(str(Path(__file__).resolve().parents[1]/
+    "unreal/Content/Python/augusta_woodland.py"))
+policy=functions["pine_dominant"]
+height=functions["pine_height_cm"]
 
 
 class Woodland(unittest.TestCase):
@@ -21,6 +23,20 @@ class Woodland(unittest.TestCase):
         retained=sum(t["role"]=="broadleaf" for t in trees[:-2])
         self.assertTrue(170<retained<280,retained)
         self.assertEqual(trees,list(policy(trees)))
+
+    def test_mixed_heights_are_repeatable_and_only_reduce_unmapped_pines(self):
+        homes=[dict(source="procedural_woodland",role="pine",
+                    location_cm=[181*x,197*y,100],height_cm=1000)
+               for x in range(50) for y in range(50)]
+        altered=[height(t,True) for t in homes]
+        self.assertEqual(altered,[height(t,True) for t in homes])
+        self.assertGreater(len(set(altered)),300)
+        self.assertTrue(all(1150<=z<=height(t) for t,z in zip(homes,altered)))
+        lowered=sum(z<.92*height(t) for t,z in zip(homes,altered))
+        self.assertTrue(250<lowered<1700,lowered)
+        for src in ("osm_tree","authored","planted",None):
+            item={**homes[100],"source":src}
+            self.assertEqual(height(item,True),height(item,False))
 
 
 if __name__=="__main__":

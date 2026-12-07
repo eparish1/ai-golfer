@@ -6,7 +6,7 @@ import unreal
 
 ROOT=Path(unreal.Paths.project_dir()).resolve().parent
 FORMS=("column","ridge","fan")
-REVISIONS=tuple("augusta_pine_v3_crown_"+form for form in FORMS)
+REVISIONS=tuple("augusta_pine_v4_spray_"+form for form in FORMS)
 IMPORTER=Path(__file__).with_name("import_vegetation.py")
 PREFIX="AI Golfer - native "
 STAGED="AI Golfer - staged Augusta pine "

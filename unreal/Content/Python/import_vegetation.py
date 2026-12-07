@@ -117,9 +117,9 @@ for entry,source_root in entries:
     if triangles<=0 or triangles>limit:
         raise RuntimeError(f"{role} mesh exceeds initial geometry budget ({triangles} > {limit}); optimize before use")
     if entry.get("flower_mesh"):
-        azalea=role.startswith("azalea_") and revision in ("bloom_v1","bloom_v2")
-        camellia=role=="camellia_rose" and revision=="camellia_v1"
-        hole_botany=role in hole_roles and revision=="hole_botany_v1"
+        azalea=role.startswith("azalea_") and revision in ("bloom_v1","bloom_v2","augusta_garden_v1")
+        camellia=role=="camellia_rose" and revision in ("camellia_v1","augusta_garden_v1")
+        hole_botany=role in hole_roles and revision in ("hole_botany_v1","augusta_garden_v1")
         if not (azalea or camellia or hole_botany):
             raise RuntimeError("Invalid flowering shrub mesh revision")
         module=runpy.run_path(str(Path(__file__).with_name("azalea_material.py")))
@@ -131,16 +131,18 @@ for entry,source_root in entries:
         runpy.run_path(str(Path(__file__).with_name("augusta_pine_materials.py")))["apply"](mesh,source_root)
     if entry.get("augusta_pine_needles"):
         if role!="pine" or preview or revision not in tuple(
-                prefix+form for prefix in ("augusta_pine_v2_","augusta_pine_v2_stable_","augusta_pine_v3_crown_")
+                prefix+form for prefix in ("augusta_pine_v2_","augusta_pine_v2_stable_","augusta_pine_v3_crown_",
+                                           "augusta_pine_v4_spray_")
                 for form in ("column","ridge","fan")):
             raise RuntimeError("Invalid textured Augusta pine form")
         if triangles>3600 or not 2<=len(mesh.get_editor_property("static_materials"))<=3:
             raise RuntimeError("Textured pines require up to 3,600 triangles and two close-view materials")
         module=runpy.run_path(str(Path(__file__).with_name("augusta_pine_materials.py")))
-        module["apply"](mesh,source_root)
+        module["apply"](mesh,source_root,preserve_alpha=revision.startswith("augusta_pine_v4_spray_"))
     if entry.get("augusta_pine_far"):
         if role!="pine" or preview or revision not in (
-                "augusta_pine_far_v2_column","augusta_pine_far_v2_ridge","augusta_pine_far_v2_fan"):
+                "augusta_pine_far_v2_column","augusta_pine_far_v2_ridge","augusta_pine_far_v2_fan",
+                "augusta_pine_far_v4_column","augusta_pine_far_v4_ridge","augusta_pine_far_v4_fan"):
             raise RuntimeError("Invalid Augusta pine distance mesh")
         if triangles>400 or len(mesh.get_editor_property("static_materials"))!=1:
             raise RuntimeError("Distant pines require at most 400 opaque triangles")
@@ -170,7 +172,8 @@ for entry,source_root in entries:
             raise RuntimeError("Automatic LODs require a versioned tree or flower asset")
         # Preserve more of the needle cards and delay the far switch until
         # the crown covers fewer pixels. The close geometry/material are unchanged.
-        stable_pine=entry.get("augusta_pine_needles") and revision.startswith(("augusta_pine_v2_stable_","augusta_pine_v3_crown_")) or entry.get("pebble_cypress")
+        stable_pine=entry.get("augusta_pine_needles") and revision.startswith(("augusta_pine_v2_stable_","augusta_pine_v3_crown_",
+                                 "augusta_pine_v4_spray_")) or entry.get("pebble_cypress")
         options=unreal.StaticMeshReductionOptions(auto_compute_lod_screen_size=False,
             reduction_settings=[unreal.StaticMeshReductionSettings(percent_triangles=p,screen_size=d)
                 for p,d in (((1.,1.),(.32,.19),(.11,.07)) if entry.get("augusta_pine")

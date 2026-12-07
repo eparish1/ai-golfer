@@ -26,6 +26,22 @@
   per-launch token. This is a local-development integration; a distributed
   game should use a service-side broker and never ship keys.
 
+## Broadcast variety
+
+The default offline voice alternates grounded reads and result calls based on
+the hole and stroke, including fairway position, the bunker lip, the first
+bounce of a chip, and the pace of a lag putt. Captions and prepared recordings
+use the same line. Try No. 12's tee color, then a chip or a long putt on another
+hole: those are distinct beats, not the same introduction with different nouns.
+
+When optional AI commentary is enabled, the broker assigns a different
+editorial angle to each cue, from setting a scene to calling a consequence.
+Measured distance and the actual result come first. Course notes offer
+possibilities, not live pin or lie data. Water and out-of-bounds distances
+are never called as leaves. A couple of previous openings are enough to
+steer the next line away from familiar phrasing without sending prior
+transcripts. This adds no model calls, speech retries or larger call budgets.
+
 ## Pacing
 
 One pre-shot read is allowed after you settle near the ball; it does not

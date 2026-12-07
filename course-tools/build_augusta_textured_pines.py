@@ -16,6 +16,10 @@ OUT=Path("data/vegetation/augusta-pines-v2")
 FORMS=("column","ridge","fan")
 UP=np.array((0.,1.,0.))
 GOLDEN=2.399963229728653
+# Measured from the two original 512px photo-derived needle tiles. Leave
+# 16px of empty padding so filtering and the base mip preserve their tips.
+NEEDLE_UV_PIXELS=((66,401,128,490),(592,949,147,501))
+
 
 
 def cutout(mesh, base, axis, side, length, width, shade, tile):
@@ -25,15 +29,24 @@ def cutout(mesh, base, axis, side, length, width, shade, tile):
         return
     side=side/np.linalg.norm(side)
     normal=np.cross(side,axis)
-    bb=side*width*.5
-    # Two slightly bowed strips avoid giving the top of the trees one
-    # unbroken flat highlight and cost just four triangles per needle card.
-    u0,u1=tile*.5+.003,(tile+1)*.5-.003
+    # Crop *geometry and UVs together* around the occupied part of the
+    # needle atlas. Fewer transparent fragments without stretching needles.
+    left,right,top,bottom=NEEDLE_UV_PIXELS[tile]
+    u0,u1=left/1024.,right/1024.
+    old_lo,old_hi=tile*.5+.003,(tile+1)*.5-.003
+    def lateral(u):
+        return side*width*((u-old_lo)/(old_hi-old_lo)-.5)
     start=len(mesh.v)
-    for z,v,warp in ((-.09,.993,0.),(.42,.49,.065),(.91,.008,0.)):
+    for v in (bottom/512.,.49,top/512.):
+        if v>=.49:
+            t=(.993-v)/(.993-.49)
+            z,warp=-.09+.51*t,.065*t
+        else:
+            t=(.49-v)/(.49-.008)
+            z,warp=.42+.49*t,.065*(1.-t)
         a=base+axis*length*z+normal*length*warp
-        mesh.vertex(a-bb,normal,(u0,v),shade)
-        mesh.vertex(a+bb,normal,(u1,v),shade)
+        mesh.vertex(a+lateral(u0),normal,(u0,v),shade)
+        mesh.vertex(a+lateral(u1),normal,(u1,v),shade)
     for row in range(2):
         i=start+2*row
         mesh.i.extend((i,i+1,i+2,i+1,i+3,i+2))
@@ -49,17 +62,19 @@ def tree(form):
     sidebias=np.array((np.cos(bias),0.,np.sin(bias)))
     # Open trunks on the crowded forms; an older edge tree has a wider,
     # somewhat lower crown. The taper and lean never move the trunk's foot.
-    live=(.70,.62,.58)[variant]
-    width=(3.45,4.65,5.55)[variant]
+    live=(.65,.60,.54)[variant]
+    width=(3.55,4.65,5.45)[variant]
     def stem(y):
         f=y/h
-        return np.array((0.,y,0.))+sidebias*(.32*f*f+.29*f**5)
+        cross=np.array((-sidebias[2],0.,sidebias[0]))
+        return (np.array((0.,y,0.))+sidebias*(.42*f*f+.34*f**5)
+                +cross*(.50*f*np.sin(5.4*f+variant*.49)))
 
     y=np.array((0.,.14,.5,1.1,2.6,5.,8.,11.,14.,16.,18.,20.,22.,23.4,24.4))
     radii=(.36,.30,.27,.25,.22,.195,.174,.144,.113,.09,.067,.049,.032,.018,.006)
     for k,(a,b) in enumerate(zip(y[:-1],y[1:])):
         factor=rng.uniform(.86,1.)
-        wood.tube(stem(a),stem(b),radii[k],radii[k+1],(.86*factor,.85*factor,.77*factor),9)
+        wood.tube(stem(a),stem(b),radii[k],radii[k+1],(.86*factor,.85*factor,.77*factor),8)
     for a,b,r0,r1 in ((0.,2.6,.32,.24),(2.6,9.,.24,.16),(9.,17.,.16,.085),(17.,24.6,.085,.004)):
         distant.tube(stem(a),stem(b),r0,r1,(.16,.105,.068),6)
 
@@ -91,12 +106,15 @@ def tree(form):
     arms=(16,18,19)[variant]
     for k in range(arms):
         t=k/(arms-1)
-        y=h*(live+(.965-live)*t)+rng.uniform(-.27,.28)
-        angle=bias+k*GOLDEN+rng.uniform(-.4,.4)
+        # Needles gather in irregular sprays around several live limbs;
+        # don't repeat evenly spaced levels on the straight lower trunk.
+        y=h*(live+(.955-live)*t)+.29*np.sin(12*t+variant)+rng.uniform(-.41,.38)
+        angle=bias+k*GOLDEN+rng.uniform(-.63,.63)
         radial=np.array((np.cos(angle),0.,np.sin(angle)))
         lat=np.array((-radial[2],0.,radial[0]))
         w=width*(.67+.69*np.sin(np.pi*(.18+.73*t)))*max(.34,1.-.68*t)*rng.uniform(.72,1.21)
-        w*=1.+(.07+.09*variant)*np.cos(angle-bias)
+        w*=1.+(.09+.11*variant)*np.cos(angle-bias)
+        w*=.90+.16*np.sin(8.*t+variant)**2
         root=stem(y)
         bend=root+radial*w*.49+UP*w*rng.uniform(-.16,.07)
         end=root+radial*w+UP*w*rng.uniform(-.03,.31)
@@ -105,23 +123,28 @@ def tree(form):
         wood.tube(bend,end,r*.55,r*.14,(.87,.83,.74),6)
         armlen=np.clip(w*.56,.76,2.1)
         tuft(end+radial*armlen*.41+UP*armlen*.38,radial,lat,armlen*.96,armlen*.57,armlen*.68,1.)
-        tuft(bend+(end-bend)*.45+UP*armlen*.31,radial,lat,armlen*.73,armlen*.47,armlen*.90,.84)
+        if k not in (1,arms-3):
+            tuft(bend+(end-bend)*.45+UP*armlen*.31,radial,lat,armlen*.73,armlen*.47,armlen*.90,.84)
         for j in range(6):
             u=.13+.15*j
             attach=bend+(end-bend)*u
             side=-1 if j%2==0 else 1
             sweep=radial*.48+lat*(side*rng.uniform(.52,.97))+UP*rng.uniform(.15,.48)
             tip=attach+sweep*w*rng.uniform(.20,.38)
-            wood.tube(attach,tip,max(.009,r*.29),.006,(.86,.83,.75),5)
-            for p in range(3):
+            # The most slender twigs are already visible in the needle
+            # photographs. Only keep geometric wood where it is readable.
+            if j in (0,2,4):
+                wood.tube(attach,tip,max(.009,r*.30),.005,(.86,.83,.75),4)
+            for p in range(4 if j in (1,3,4) else 3):
                 # Branch-specific directions, with inclined fans that still
                 # show needle profiles from eye height and different yaws.
-                spreads=(.53,-.54,.05)
-                axis=radial*rng.uniform(.50,.82) + lat*spreads[p] + UP*rng.uniform(.31,.75)
-                plane=(lat if p<2 else UP)+radial*rng.uniform(-.36,.36)+UP*rng.uniform(-.32,.32)
+                spreads=(.68,-.65,.12,-.11)
+                rise=rng.uniform(.19,.66) if p<3 else rng.uniform(-.22,.07)
+                axis=radial*rng.uniform(.48,.86)+lat*spreads[p]+UP*rise
+                plane=(lat if p in (0,2) else UP)+radial*rng.uniform(-.39,.39)+UP*rng.uniform(-.28,.33)
                 length=np.clip(w*rng.uniform(.50,.80),.96,2.80)
                 base=tip+lat*rng.uniform(-.28,.28)+UP*rng.uniform(-.13,.10)
-                lit=rng.uniform(.74,1.05)
+                lit=rng.uniform(.72,1.09)*(.91 if p==3 else 1.)
                 cutout(needles,base,axis,plane,length,length*rng.uniform(.91,1.20),
                        (lit*.98,lit,lit*.93),(k+j+p)%2)
 
@@ -153,7 +176,7 @@ def build(out):
         entry={"role":"pine","file":path.name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
                "source_url":"https://polyhaven.com/a/pine_tree_01",
                "license":"Original placement and mesh; Poly Haven Pine Tree 01 bark/needle maps adapted under CC0.",
-               "augusta_pine_needles":True,"asset_revision":f"augusta_pine_v3_crown_{form}",
+               "augusta_pine_needles":True,"asset_revision":f"augusta_pine_v4_spray_{form}",
                "triangle_count":count,"generate_lods":True}
         (out/f"{form}.json").write_text(json.dumps({"schema_version":1,"assets":[entry]},indent=2)+"\n")
         far_count=len(far.i)//3
@@ -164,7 +187,7 @@ def build(out):
         far_entry={"role":"pine","file":far_path.name,"sha256":hashlib.sha256(far_path.read_bytes()).hexdigest(),
                    "source_url":"https://github.com/eparish1/ai-golfer",
                    "license":"Original low-detail silhouette","augusta_pine_far":True,
-                   "asset_revision":f"augusta_pine_far_v2_{form}","triangle_count":far_count}
+                   "asset_revision":f"augusta_pine_far_v4_{form}","triangle_count":far_count}
         (out/f"far_{form}.json").write_text(json.dumps({"schema_version":1,"assets":[far_entry]},indent=2)+"\n")
         print(f"{form}: {count} triangles ({len(meshes[1].i)//3} masked foliage), far {far_count} opaque triangles")
 

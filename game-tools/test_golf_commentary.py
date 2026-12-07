@@ -11,8 +11,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from golf_live_voice import LiveVoice, MIN_BYTES
-from augusta_commentary import HOLES
-from golf_commentary import address_player, checked_player_name, RoundContext, Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper, clean_line, MAX_SPOKEN_CHARS
+from augusta_commentary import HOLES, LANES, editorial_angle, editorial_lane
+from golf_commentary import address_player, checked_player_name, RoundContext, Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper, clean_line, INSTRUCTIONS, MAX_SPOKEN_CHARS
 
 class CommentaryTest(unittest.TestCase):
     def test_prompt_is_bounded_and_grounded(self):
@@ -53,6 +53,41 @@ class CommentaryTest(unittest.TestCase):
                          "Eric O'Neal, welcome to Augusta.")
         self.assertEqual(address_player("In the fairway.",name,1,"fairway"),"In the fairway.")
         self.assertNotIn(name,json.dumps(request_body(1,"welcome")))
+
+    def test_rundown_varies_but_never_changes_the_shot_fact(self):
+        self.assertLessEqual(len(INSTRUCTIONS),720)
+        sample=("welcome","read_par_three","read_approach","read_chip","read_lag",
+                "fairway","water","putt_left","birdie")
+        self.assertEqual(set(editorial_lane(e) for e in sample),set(LANES))
+        for event in sample:
+            self.assertNotEqual(editorial_angle(event,12,0),editorial_angle(event,12,1))
+        history=RoundContext()
+        first=request_body(12,"fairway",history.observe(12,"fairway",{"stroke":1,"feet":180}))
+        second=request_body(12,"fairway",history.observe(12,"fairway",{"stroke":2,"feet":90}))
+        third=request_body(12,"water",history.observe(12,"water",{"stroke":3,"feet":11}))
+        for body in (first,second):
+            self.assertIn("The ball finished on the fairway.",body["input"])
+        self.assertNotEqual(first["input"].split("Broadcast assignment: ")[1].split(". ")[0],
+                            second["input"].split("Broadcast assignment: ")[1].split(". ")[0])
+        self.assertIn("The leave: about 60 yards",first["input"])
+        self.assertIn("The ball finished in water.",third["input"])
+        self.assertNotIn("11 feet",third["input"])
+        missed=request_body(12,"read_lag",history.observe(12,"read_lag",{"stroke":3,"feet":36}))
+        self.assertIn("Before the stroke: 36 feet",missed["input"])
+        self.assertIn("No. 12 water.",missed["input"])
+
+    def test_compact_repeat_memory_keeps_text_and_grounding_in_bounds(self):
+        history=RoundContext()
+        history.observe(11,"rough",{"stroke":3,"feet":270})
+        history.remember("Well now here's something different. "+"Long sentence. "*60)
+        history.remember("That's going to matter. "+"More stale transcript. "*60)
+        packet=request_body(12,"color",history.observe(12,"color",{"stroke":0,"feet":630}))
+        self.assertLessEqual(len(packet["input"]),720)
+        self.assertIn("Rae's Creek",packet["input"])
+        self.assertIn("about 210 yards",packet["input"])
+        self.assertIn("well now here's something different",packet["input"])
+        self.assertNotIn("stale transcript",packet["input"])
+        self.assertNotIn("Long sentence",packet["input"])
 
     def test_budget_counts_failures_and_limits_attempts(self):
         now=[10.]

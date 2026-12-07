@@ -15,7 +15,7 @@ import time
 import urllib.request
 import unicodedata
 
-from augusta_commentary import HOLES
+from augusta_commentary import HAZARDS, HOLES, RESULTS, TEES, editorial_angle
 
 MODEL="gpt-6-luna"
 MAX_OUTPUT=384
@@ -27,12 +27,12 @@ MAX_FULL_CALLS=220
 DEFAULT_FULL_CALLS=180
 FULL_INTERVAL=0.1
 API="https://api.openai.com/v1/responses"
-INSTRUCTIONS=("Write natural golf broadcast commentary in a few sentences. "
-              "Simple shots can get one line; give an interesting lie, hole feature, or decision room to breathe. "
-              "Be a perceptive analyst, not a scoreboard. Explain what the shot changes or what comes next. "
-              "Use concrete golf language, contractions, and varied openings. Skip generic praise. "
-              "Course layout gives general strategy, never the ball's location or today's pin. "
-              "Do not invent shot shape, wind, history, score, or player names. Return spoken prose only.")
+INSTRUCTIONS=("You're an original golf broadcast team speaking in one natural voice. "
+              "Lead with the live moment, then only add a detail that earns its airtime. "
+              "A routine stroke can get one short sentence; a feature, decision or exceptional result can breathe for two or three. "
+              "Use varied openings, real golf terms, contractions and understated reactions. Don't imitate a real host. "
+              "Separate measured game facts from possible course strategy. Never add an unseen shot shape, pin, weather, club, intention, ruling, crowd, score or player name. "
+              "Earlier shots are history, not the current lie. Output only prose for the announcer to speak.")
 
 FACTS={
     "water":"The ball finished in water.",
@@ -118,38 +118,57 @@ def distance_note(feet):
     return f"{feet} feet to the cup" if feet < 90 else f"about {(feet + 1) // 3} yards to the cup"
 
 
+def opening(line):
+    # Keep only the spoken lead-in, not full generated transcripts.
+    return " ".join(re.findall(r"[a-zA-Z0-9']+",line)[:5]).lower()[:60]
+
+
 def cue_input(hole,event,context=None):
     name,par,layout=HOLES[hole]
+    shot,recent,prior_calls=context or ({},(),())
     fact=FACTS.get(event)
     if event=="color":
-        fact="Tee-box color. Tie a distinctive feature of this hole to one decision."
+        fact="At the tee before play."
     elif event=="follow_color":
-        fact="A separate color beat. Explain a non-obvious tradeoff without repeating the play-by-play."
-    parts=[f"Augusta National, hole {hole}, {name}, par {par}. {layout}",
-           "Current cue: "+(fact if fact else "Offer a detail about this hole.")]
-    if event in ("color","follow_color") or event.startswith("read_") or event in ("fairway","green","sand","rough","woodland"):
-        parts.append("Strategy: "+STRATEGY[hole])
-    if event.startswith("putt_") or event.startswith("read_putt"):
-        parts.append("If relevant explain what the leave means for pace or the next stroke.")
-    if context:
-        shot,recent,prior_calls=context
-        if "stroke" in shot:
-            parts.append(f"Strokes taken on the current hole: {shot['stroke']}.")
-        if "feet" in shot:
-            parts.append("Current ball position: "+distance_note(shot["feet"])+".")
-        if recent:
-            parts.append("Recent shots, oldest first: "+"; ".join(
-                f"No. {h} {e.replace('_',' ')}" +
-                (f" ({distance_note(d['feet'])})" if "feet" in d else "")
-                for h,e,d in recent)+".")
-        if prior_calls:
-            parts.append("Avoid repeating these phrases: "+" / ".join(prior_calls)+".")
-    # Never break a fact or exceed the sign-in helper's input bound.
-    prompt=""
-    for part in parts:
-        addition=(" " if prompt else "")+part
-        if len(prompt)+len(addition)<=720:
-            prompt+=addition
+        fact="An extra analyst beat before the shot, without repeating the call already given."
+    required=[f"Augusta National, hole {hole}, {name}, par {par}.",
+              f"Current cue: {fact or 'Offer a detail about this hole.'}"]
+    if "stroke" in shot and event not in ("welcome","turn","color"):
+        required.append(f"Strokes so far on this hole: {shot['stroke']}.")
+    # A ball in water, out of bounds, or already holed has no useful next
+    # distance. On other results this is the leave, not the ball's carry.
+    play_distance=event not in (HAZARDS | RESULTS | {"welcome","turn","settled"})
+    if play_distance and "feet" in shot:
+        label="Before the stroke" if event.startswith("read_") or event in ("color","follow_color") else "The leave"
+        required.append(f"{label}: {distance_note(shot['feet'])}.")
+    notes=[]
+    # Keep same-hole sequence most relevant; a different hole may appear as
+    # explicitly labeled round context, never as evidence of this ball's lie.
+    snippets=[]
+    for h,e,d in recent[-2:]:
+        snippet=f"No. {h} {e.replace('_',' ')}"
+        if "feet" in d and e not in HAZARDS | RESULTS | {"settled"}:
+            snippet+=f" ({distance_note(d['feet'])})"
+        snippets.append(snippet)
+    memory="Recent shots, oldest first: "+"; ".join(snippets)+"." if snippets else ""
+    leads=list(dict.fromkeys(filter(None,map(opening,prior_calls))))
+    style="Avoid opening with: "+" / ".join(leads)+"." if leads else ""
+    layout_note="Course layout, not the current lie: "+layout
+    angle="Broadcast assignment: "+editorial_angle(event,hole,shot.get("_edition",0))
+    # Put actual game facts first, then differently rank history/layout by
+    # broadcast purpose. Constrain by whole sections to protect the helper.
+    if event in TEES or event in ("welcome","turn"):
+        notes=[layout_note,angle,"Strategy: "+STRATEGY[hole],style,memory]
+    elif event in (HAZARDS | RESULTS) or event.startswith("putt_") or event in ("read_tap","read_putt","read_lag","read_uphill","read_downhill"):
+        notes=[angle,memory,style,layout_note]
+    elif event=="follow_color" or event.startswith("read_"):
+        notes=[angle,layout_note,"Strategy: "+STRATEGY[hole],memory,style]
+    else:
+        notes=[angle,memory,style,layout_note]
+    prompt=" ".join(required)
+    for part in notes:
+        if part and len(prompt)+len(part)+1<=720:
+            prompt+=" "+part
     return prompt
 
 
@@ -258,6 +277,7 @@ class RoundContext:
     def __init__(self):
         self.shots=deque(maxlen=3)
         self.calls=deque(maxlen=2)
+        self.edition=0
         self.lock=threading.Lock()
 
     def observe(self,hole,event,shot):
@@ -265,6 +285,8 @@ class RoundContext:
             if event=="welcome":
                 self.shots.clear()
                 self.calls.clear()
+                self.edition=0
+            self.edition+=1
             if event in FACTS and not event.startswith("read_") and event not in ("welcome","turn"):
                 item=(hole,event,shot)
                 while (self.shots and "stroke" in shot and self.shots[-1][0]==hole
@@ -275,7 +297,7 @@ class RoundContext:
                 self.shots.append(item)
             else:
                 recent=tuple(self.shots)
-            return shot,recent,tuple(self.calls)
+            return {**shot,"_edition":self.edition},recent,tuple(self.calls)
 
     def remember(self,line):
         if line:

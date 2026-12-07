@@ -122,6 +122,7 @@ def place(landscape,manifest_path,selected,label_prefix=PREFIX,pine_dominant=Fal
     for key in ("trees","planting"):
         if m.get(key):
             records.extend(json.loads((manifest_path.parent/m[key]).read_text()))
+    policy=None
     if pine_dominant:
         if m.get("course_id") not in ("augusta-front-nine","augusta-back-nine"):
             raise RuntimeError("Pine-dominant placement requires an Augusta nine-hole export")
@@ -149,7 +150,10 @@ def place(landscape,manifest_path,selected,label_prefix=PREFIX,pine_dominant=Fal
                 if augusta_pine:
                     # The nine-hole OSM/procedural heights are estimates, not survey
                     # measurements. Lift those same placements into a mature stand.
-                    heights=[max(1450.,min(2900.,h*1.18+675.)) for h in heights]
+                    if policy is None:
+                        policy=runpy.run_path(str(Path(__file__).with_name("augusta_woodland.py")))
+                    mixed_age="/augusta_pine_v4_spray_" in mesh.get_path_name()
+                    heights=[policy["pine_height_cm"](item,mixed_age) for item in group]
                 label=label_prefix+role+" "+str(index+1)
                 if augusta_pine:
                     actor=unreal.GolfLandscapeLibrary.place_trees(mesh,positions,heights,label,65000.,True)

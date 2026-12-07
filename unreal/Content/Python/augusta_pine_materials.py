@@ -7,22 +7,23 @@ import unreal
 FOLDER="/Game/AIGolfer/Vegetation/AugustaPineV2"
 HERE=Path(__file__).parent
 
-def make(name, texture_path, masked):
+def make(name, texture_path, masked, preserve_alpha=False):
     library=unreal.EditorAssetLibrary
-    path=FOLDER+"/"+name
+    folder=FOLDER+"Coverage" if masked and preserve_alpha else FOLDER
+    path=folder+"/"+name
     if library.does_asset_exist(path):
         return library.load_asset(path)
     key="AIGOLFER_GENERATED_ROOT"
     previous=os.environ.get(key)
     try:
-        os.environ[key]=FOLDER
+        os.environ[key]=folder
         tex=runpy.run_path(str(HERE/"hole12_texture.py"))["import_texture"](
             texture_path,"T_"+name,clamp=masked)
     finally:
         if previous is None: os.environ.pop(key,None)
         else: os.environ[key]=previous
     mat=unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        name,FOLDER,unreal.Material,unreal.MaterialFactoryNew())
+        name,folder,unreal.Material,unreal.MaterialFactoryNew())
     if not mat:
         raise RuntimeError("Cannot create pine material "+name)
     mel=unreal.MaterialEditingLibrary
@@ -33,6 +34,11 @@ def make(name, texture_path, masked):
             mat.set_editor_property("two_sided",True)
             mat.set_editor_property("shading_model",unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
             mat.set_editor_property("opacity_mask_clip_value",.29)
+            if preserve_alpha:
+                # Match the material's cutout threshold in generated mipmaps:
+                # narrow sprays should not vanish just because they are distant.
+                tex.set_editor_property("alpha_coverage_thresholds",unreal.Vector4(0.,0.,0.,.29))
+                tex.set_editor_property("do_scale_mips_for_alpha_coverage",True)
         sample=mel.create_material_expression(mat,unreal.MaterialExpressionTextureSample)
         sample.set_editor_property("texture",tex)
         sample.set_editor_property("sampler_type",unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
@@ -63,7 +69,7 @@ def make(name, texture_path, masked):
         raise
     return mat
 
-def apply(mesh,source_root):
+def apply(mesh,source_root,preserve_alpha=False):
     expected={"bark":("M_AugustaBark", "bark.jpg",False),
               "canopy":("M_AugustaNeedles","pine.png",True)}
     found=set()
@@ -75,7 +81,7 @@ def apply(mesh,source_root):
             if role in label or name.lower() in label:
                 if role in found:
                     raise RuntimeError("Duplicate pine shader slot "+role)
-                mesh.set_material(idx,make(name,Path(source_root)/"textures"/texture,masked))
+                mesh.set_material(idx,make(name,Path(source_root)/"textures"/texture,masked,preserve_alpha))
                 found.add(role)
                 break
     if found!=set(expected):

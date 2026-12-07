@@ -5,12 +5,13 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 back=auto
 build_missing=1
+install_only=0
 trees=light
 play=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
-      echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--trees light|thinned|full] [--stats] [--player "Name"] [--no-build-missing] [-- play flags]"
+      echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--trees light|thinned|full] [--stats] [--player "Name"] [--no-build-missing] [--install-only] [-- play flags]"
       echo "Defaults to ChatGPT commentary throughout the round; use -- --commentary=local to play offline."
       exit 0;;
     --back)
@@ -30,6 +31,7 @@ while [[ $# -gt 0 ]]; do
       export AIGOLFER_PLAYER_NAME="$2"
       shift 2;;
     --stats) play+=("$1"); shift;;
+    --install-only) install_only=1; shift;;
     --no-build-missing) build_missing=0; shift;;
     --) shift; break;;
     *) echo "Unknown full-round option: $1" >&2; exit 2;;
@@ -109,6 +111,10 @@ for dir in front-nine "$back_dir"; do
   fi
 done
 "$surface_python" course-tools/validate_full_round_inputs.py data/unreal/front-nine "data/unreal/$back_dir"
+if [[ "$install_only" == 1 ]]; then
+  echo "Augusta is ready in the clubhouse."
+  exit 0
+fi
 echo "Augusta: 18 holes, starting on No. 1. The turn goes directly to No. 10."
 echo "Course maps: $(basename "$front_map") and $(basename "$back_map")"
 exec bash scripts/setup-front-nine.sh --play ${play[@]+"${play[@]}"} -- "${game_flags[@]}" ${commentary_default[@]+"${commentary_default[@]}"} "$@"

@@ -1,6 +1,8 @@
 #include "GolfGameMode.h"
 #include "GolfWalker.h"
 #include "GolfRoundHUD.h"
+#include "GolfClubhouseUI.h"
+#include "Kismet/GameplayStatics.h"
 #include "GolfTreeDensity.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -12,6 +14,18 @@ AGolfGameMode::AGolfGameMode()
 {
     DefaultPawnClass = AGolfWalker::StaticClass();
     HUDClass = AGolfRoundHUD::StaticClass();
+}
+
+void AGolfGameMode::InitGame(const FString& MapName,const FString& Options,FString& ErrorMessage)
+{
+    if(UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("Entry")){
+        DefaultPawnClass=nullptr;
+        SpectatorClass=nullptr;
+        HUDClass=AGolfClubhouseHUD::StaticClass();
+        PlayerControllerClass=AGolfClubhouseController::StaticClass();
+        bStartPlayersAsSpectators=true;
+    }
+    Super::InitGame(MapName,Options,ErrorMessage);
 }
 
 void AGolfGameMode::StartPlay()

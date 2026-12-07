@@ -5,6 +5,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 py="${PYTHON_BIN:-$root/.venv/bin/python}"
 prepare=0
+install=0
 missing=1
 hole=""
 profile=air
@@ -12,7 +13,8 @@ osm_args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
-      echo 'Usage: bash scripts/play-pebble-beach.sh [--hole 1..18] [--profile air|air-lite|standard] [--stats] [--player "Name"] [--prepare-only | --no-build-missing] [--osm-json FILE]'; exit 0;;
+      echo 'Usage: bash scripts/play-pebble-beach.sh [--hole 1..18] [--profile air|air-lite|standard] [--stats] [--player "Name"] [--install-only | --prepare-only | --no-build-missing] [--osm-json FILE]'; exit 0;;
+    --install-only) install=1; shift;;
     --prepare-only) prepare=1; shift;;
     --no-build-missing) missing=0; shift;;
     --stats) export AIGOLFER_SHOW_FRAME_STATS=1; shift;;
@@ -33,6 +35,9 @@ while [[ $# -gt 0 ]]; do
 done
 if [[ "$prepare" == 1 && "$missing" == 0 ]]; then
   echo 'Choose --prepare-only or --no-build-missing, not both.' >&2; exit 2
+fi
+if [[ "$install" == 1 && ( "$prepare" == 1 || -n "$hole" ) ]]; then
+  echo 'Use --install-only without --prepare-only or --hole to install both nines.' >&2; exit 2
 fi
 if ! "$py" -c 'import rasterio, shapely; assert hasattr(shapely,"constrained_delaunay_triangles")'; then
   echo 'Use project Python with course-tools/requirements.txt and shapely>=2.1 installed.' >&2; exit 1
@@ -83,6 +88,10 @@ CHECK
   need_build=1
 done
 if [[ "$prepare" == 1 ]]; then exit 0; fi
+if [[ "$install" == 1 ]]; then
+  echo 'Pebble Beach is ready in the clubhouse.'
+  exit 0
+fi
 game=(-GolfFullRound)
 if [[ -z "$hole" ]]; then
   export AIGOLFER_MAP_TARGET=/Game/Maps/PebbleBeachFrontNine

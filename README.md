@@ -162,7 +162,29 @@ the command) and compare after shaders finish compiling. At 30 FPS the frame
 budget is 33.3 ms. Set `UNREAL_SKIP_BUILD=1` for subsequent launches only after
 building these changes at least once.
 
-### Play all 18 holes
+### Start in the clubhouse
+
+```bash
+bash scripts/play-golf.sh --player "Your Name"
+```
+
+Choose **Stroke Play**, pick **Augusta National** or **Pebble Beach**, and select
+**Tee Off**. The menu works with a mouse or with the arrow keys, Enter and Esc.
+Each round starts on No. 1 and carries your score through the turn. The start
+screen doesn't load either course until you choose one.
+
+If a course says **Course not installed**, close the game and run
+`bash scripts/play-golf.sh --install augusta` or
+`bash scripts/play-golf.sh --install pebble`. Use `--install all` for both.
+This only builds missing maps and validates the local course data; already
+installed maps do not need a rebuild. See [Pebble Beach setup](docs/pebble-beach.md)
+for Python prerequisites.
+
+The clubhouse launcher defaults to Air graphics and ChatGPT commentary at
+Augusta. Pebble keeps commentary off rather than reusing Augusta's course lines.
+The course-specific commands below still skip the menu.
+
+### Play all 18 holes directly
 
 With Unreal closed, run:
 

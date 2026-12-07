@@ -96,6 +96,9 @@ grep -Fxq -- -GolfFullRound <<<"$full"
 ! grep -Fxq -- -GolfTreeRenderBudget <<<"$full"
 if bash scripts/play-full-course.sh --trees invalid; then exit 1; fi
 if bash scripts/play-full-course.sh --trees; then exit 1; fi
+installed="$(bash scripts/play-full-course.sh --install-only --no-build-missing)"
+grep -Fxq 'Augusta is ready in the clubhouse.' <<<"$installed"
+! grep -Fxq PLAY <<<"$installed"
 printf bad > data/unreal/back-nine-smooth/play_surface.bin
 if bash scripts/play-full-course.sh --back smooth; then exit 1; fi
 if bash scripts/play-full-course.sh -- -Hole=6; then exit 1; fi

@@ -72,7 +72,8 @@ void AGolfWalker::TravelFullRound()
     const bool AtTurn=Round.firstHole==1 && Card.atTurn();
     const bool Finished=Round.firstHole==10 && Card.complete();
     if(!AtTurn && !Finished)return;
-    const bool bOriginalBack=FParse::Param(FCommandLine::Get(),TEXT("GolfBackOriginal"));
+    const bool bOriginalBack=FullSession->bFromClubhouse
+        ? FullSession->bUseOriginalBack : FParse::Param(FCommandLine::Get(),TEXT("GolfBackOriginal"));
     const FString Target=UTF8_TO_TCHAR(golf::fullRoundDestination(FullSession->bPebble,Finished,bOriginalBack));
     if(!FPackageName::DoesPackageExist(Target,nullptr,false)){
         RoundNotice(TEXT("Next map is missing. The scorecard is still here."));

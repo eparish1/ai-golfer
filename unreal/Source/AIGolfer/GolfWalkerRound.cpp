@@ -1,5 +1,7 @@
 #include "GolfWalker.h"
 #include "GolfCoursePaths.h"
+#include "GolfRoundSession.h"
+#include "Engine/GameInstance.h"
 #include "GolfSundayPins.h"
 #include "GolfBall.h"
 #include "GolfPinVisual.h"
@@ -91,7 +93,9 @@ bool AGolfWalker::LoadNine()
         Pars[N]=H.Par;
         Parsed.Add(MoveTemp(H));
     }
-    bFullRound=FParse::Param(FCommandLine::Get(),TEXT("GolfFullRound"));
+    auto* Instance=GetWorld()->GetGameInstance();
+    const auto* Session=Instance?Instance->GetSubsystem<UGolfRoundSession>():nullptr;
+    bFullRound=FParse::Param(FCommandLine::Get(),TEXT("GolfFullRound")) || (Session && Session->bFromClubhouse);
     if(bFullRound ? !LoadFullRoundNine(Pars,First) : !Round.start(Pars,First))return false;
     int32 StartHole=First;
     bSeasonMode=!bFullRound && !bPebble && !bFront && FParse::Param(FCommandLine::Get(),TEXT("Season")) && LoadSeason();

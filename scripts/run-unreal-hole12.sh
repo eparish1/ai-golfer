@@ -4,7 +4,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 project="$root/unreal/AIGolfer.uproject"
 map="${AIGOLFER_MAP_TARGET:-/Game/Maps/Hole12}"
-case "$map" in /Game/Maps/Hole12|/Game/Maps/Hole12_Lidar|/Game/Maps/Hole12_Lidar_Polygon|/Game/Maps/Hole12_Lidar_Turf|/Game/Maps/Hole12_Lidar_Flowers|/Game/Maps/Hole12_Lidar_Flowers_V2|/Game/Maps/AugustaBackNine|/Game/Maps/AugustaBackNineSmooth|/Game/Maps/AugustaFrontNine|/Game/Maps/PebbleBeachFrontNine|/Game/Maps/PebbleBeachBackNine) ;; *) echo "Unsupported map target" >&2; exit 2;; esac
+case "$map" in /Engine/Maps/Entry|/Game/Maps/Hole12|/Game/Maps/Hole12_Lidar|/Game/Maps/Hole12_Lidar_Polygon|/Game/Maps/Hole12_Lidar_Turf|/Game/Maps/Hole12_Lidar_Flowers|/Game/Maps/Hole12_Lidar_Flowers_V2|/Game/Maps/AugustaBackNine|/Game/Maps/AugustaBackNineSmooth|/Game/Maps/AugustaFrontNine|/Game/Maps/PebbleBeachFrontNine|/Game/Maps/PebbleBeachBackNine) ;; *) echo "Unsupported map target" >&2; exit 2;; esac
 map_file="$root/unreal/Content/${map#/Game/}.umap"
 mode="${1:-editor}"
 if [[ $# -gt 0 ]]; then shift; fi
@@ -36,7 +36,7 @@ if [[ "$mode" == play ]]; then
   set -- ${commentary_args[@]+"${commentary_args[@]}"}
 fi
 if [[ "$mode" == play ]]; then
-  if [[ ! -f "$map_file" ]]; then
+  if [[ "$map" != /Engine/Maps/Entry && ! -f "$map_file" ]]; then
     echo "No generated map at $map. Run its setup first." >&2
     exit 1
   fi
@@ -63,6 +63,9 @@ if [[ "${UNREAL_SKIP_BUILD:-0}" != 1 || "$mode" == build ]]; then
   fi
 fi
 if [[ "$mode" == generate ]]; then
+  if [[ "$map" == /Engine/Maps/Entry ]]; then
+    echo "The clubhouse uses the built-in Entry map and does not need generation." >&2; exit 2
+  fi
   if [[ "$map" == /Game/Maps/PebbleBeach* ]]; then
     echo "Use bash scripts/play-pebble-beach.sh to generate Pebble Beach." >&2; exit 2
   fi
@@ -94,19 +97,21 @@ if [[ "$mode" == generate ]]; then
   # A new map is explicitly requested. The Python script refuses to overwrite it.
   exec "$editor" "$project" "-ExecutePythonScript=$root/unreal/Content/Python/generate_hole12_map.py" -log "$@"
 elif [[ "$mode" == play ]]; then
-  surface_dir=hole12
-  if [[ "$map" == /Game/Maps/AugustaFrontNine ]]; then surface_dir=front-nine; fi
-  if [[ "$map" == /Game/Maps/Hole12_Lidar* ]]; then surface_dir=hole12-lidar; fi
-  if [[ "$map" == /Game/Maps/AugustaBackNine ]]; then surface_dir=back-nine; fi
-  if [[ "$map" == /Game/Maps/AugustaBackNineSmooth ]]; then surface_dir=back-nine-smooth; fi
-  if [[ "$map" == /Game/Maps/PebbleBeachFrontNine ]]; then surface_dir=pebble-front-nine; fi
-  if [[ "$map" == /Game/Maps/PebbleBeachBackNine ]]; then surface_dir=pebble-back-nine; fi
-  manifest="$root/data/unreal/$surface_dir/landscape.json"
   py="${PYTHON_BIN:-$root/.venv/bin/python}"
-  if [[ -f "$manifest" && -x "$py" ]]; then
-    "$py" course-tools/export_play_surface.py "$manifest"
-  else
-    echo "Warning: local surface export missing; golf physics will use fairway defaults if no cache exists." >&2
+  if [[ "$map" != /Engine/Maps/Entry ]]; then
+    surface_dir=hole12
+    if [[ "$map" == /Game/Maps/AugustaFrontNine ]]; then surface_dir=front-nine; fi
+    if [[ "$map" == /Game/Maps/Hole12_Lidar* ]]; then surface_dir=hole12-lidar; fi
+    if [[ "$map" == /Game/Maps/AugustaBackNine ]]; then surface_dir=back-nine; fi
+    if [[ "$map" == /Game/Maps/AugustaBackNineSmooth ]]; then surface_dir=back-nine-smooth; fi
+    if [[ "$map" == /Game/Maps/PebbleBeachFrontNine ]]; then surface_dir=pebble-front-nine; fi
+    if [[ "$map" == /Game/Maps/PebbleBeachBackNine ]]; then surface_dir=pebble-back-nine; fi
+    manifest="$root/data/unreal/$surface_dir/landscape.json"
+    if [[ -f "$manifest" && -x "$py" ]]; then
+      "$py" course-tools/export_play_surface.py "$manifest"
+    else
+      echo "Warning: local surface export missing; golf physics will use fairway defaults if no cache exists." >&2
+    fi
   fi
   resolution=(-ResX=1600 -ResY=900)
   cmds=""

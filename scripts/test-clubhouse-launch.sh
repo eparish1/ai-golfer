@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+t="$(mktemp -d)"
+trap 'rm -rf "$t"' EXIT
+mkdir -p "$t"/{scripts,unreal} "$t/engine/Engine/Build/BatchFiles/Mac"
+editor="$t/engine/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+mkdir -p "$(dirname "$editor")"
+touch "$t/engine/Engine/Build/BatchFiles/Mac/Build.sh"
+cp scripts/{play-golf.sh,run-unreal-hole12.sh} "$t/scripts/"
+cat > "$editor" <<'EDITOR'
+#!/usr/bin/env bash
+printf '%s\n' "$@" "PLAYER=${AIGOLFER_PLAYER_NAME:-}" "PROFILE=${AIGOLFER_QUALITY_PROFILE:-}"
+EDITOR
+chmod +x "$editor"
+for script in play-full-course play-pebble-beach; do
+  echo 'printf "%s\n" "${0##*/}" "$@"' > "$t/scripts/$script.sh"
+done
+cd "$t"
+export UE_ROOT="$t/engine" UNREAL_SKIP_BUILD=1
+launch="$(bash scripts/play-golf.sh --player 'Match Test' -- --commentary=off 2>&1)"
+grep -Fxq -- /Engine/Maps/Entry <<<"$launch"
+grep -Fxq -- -game <<<"$launch"
+grep -Fxq -- -GolfTreeRenderBudget <<<"$launch"
+grep -Fxq -- -NoGolfCommentary <<<"$launch"
+grep -Fxq 'PLAYER=Match Test' <<<"$launch"
+grep -Fxq 'PROFILE=air' <<<"$launch"
+! grep -Fq 'surface export missing' <<<"$launch"
+full="$(bash scripts/play-golf.sh --trees full --profile standard -- --commentary=local)"
+grep -Fxq 'PROFILE=standard' <<<"$full"
+! grep -Fq 'GolfLightTrees' <<<"$full"
+[[ "$(bash scripts/play-golf.sh --install all)" == $'play-full-course.sh\n--install-only\nplay-pebble-beach.sh\n--install-only' ]]
+if bash scripts/play-golf.sh --install ocean; then exit 1; fi
+if AIGOLFER_MAP_TARGET=/Engine/Maps/Entry bash scripts/run-unreal-hole12.sh generate; then exit 1; fi
+echo 'Clubhouse launcher passed without any generated course maps'

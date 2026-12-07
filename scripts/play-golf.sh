@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Launch the clubhouse without loading any course. Install courses separately.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+profile=air
+trees=light
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help)
+      echo 'Usage: bash scripts/play-golf.sh [--profile air|air-lite|standard] [--trees light|thinned|full] [--player "Name"] [--stats] [-- commentary flags]'
+      echo 'One-time course setup: bash scripts/play-golf.sh --install augusta|pebble|all'
+      exit 0;;
+    --install)
+      if [[ $# != 2 ]]; then echo 'Choose augusta, pebble, or all after --install.' >&2; exit 2; fi
+      case "$2" in
+        augusta) exec bash scripts/play-full-course.sh --install-only;;
+        pebble) exec bash scripts/play-pebble-beach.sh --install-only;;
+        all) bash scripts/play-full-course.sh --install-only
+             exec bash scripts/play-pebble-beach.sh --install-only;;
+        *) echo 'Choose augusta, pebble, or all after --install.' >&2; exit 2;;
+      esac;;
+    --profile|--trees|--player)
+      [[ $# -ge 2 && -n "${2//[[:space:]]/}" && "$2" != --* ]] || { echo "Missing $1 value." >&2; exit 2; }
+      case "$1:$2" in
+        --profile:air|--profile:air-lite|--profile:standard) profile="$2";;
+        --trees:light|--trees:thinned|--trees:full) trees="$2";;
+        --player:*) export AIGOLFER_PLAYER_NAME="$2";;
+        *) echo "Invalid $1 value: $2" >&2; exit 2;;
+      esac
+      shift 2;;
+    --stats) export AIGOLFER_SHOW_FRAME_STATS=1; shift;;
+    --) shift; break;;
+    *) echo "Unknown clubhouse option: $1" >&2; exit 2;;
+  esac
+done
+default=(--commentary=chatgpt --commentary-every-line)
+for flag in "$@"; do case "$flag" in --commentary=*) default=();; esac; done
+forest=()
+case "$trees" in
+  light) forest=(-GolfLightTrees -GolfTreeRenderBudget);;
+  thinned) forest=(-GolfLightTrees);;
+esac
+export AIGOLFER_MAP_TARGET=/Engine/Maps/Entry AIGOLFER_QUALITY_PROFILE="$profile"
+exec bash scripts/run-unreal-hole12.sh play ${forest[@]+"${forest[@]}"} ${default[@]+"${default[@]}"} "$@"

@@ -66,4 +66,8 @@ grep -Fq 'play /Game/Maps/PebbleBeachFrontNine' <<<"$full"
 grep -Fxq -- '-GolfFullRound' <<<"$full"
 grep -Fxq -- '--commentary=off' <<<"$full"
 [[ -e unreal/Content/Maps/AugustaFrontNine.umap ]]
+installed="$(bash scripts/play-pebble-beach.sh --install-only)"
+grep -Fxq 'Pebble Beach is ready in the clubhouse.' <<<"$installed"
+! grep -Eq '^(play|editor) ' <<<"$installed"
+if bash scripts/play-pebble-beach.sh --install-only --hole 7; then exit 1; fi
 echo 'Pebble practice and full launcher checks passed'

@@ -76,17 +76,40 @@ const TCHAR* LocalRead(golf::BroadcastRead Read)
     }
 }
 
-// Used sparingly in place of a generic tee read. These describe the real
-// holes, not a leaderboard, pin coordinate or historical shot we didn't see.
+// Grounded in the course layout, never the current shot or today's pin.
 const TCHAR* CourseColor(int Hole)
 {
     switch (Hole) {
-    case 6:return TEXT("From the high tee at Juniper, the green is down below.");
+    case 1:return TEXT("At Tea Olive, the right bunker makes the angle worth more than a few yards.");
+    case 2:return TEXT("Pink Dogwood gives you a downhill drive, then makes you earn the approach.");
+    case 3:return TEXT("Short hole, shallow green. A comfortable wedge yardage can beat another ten yards.");
+    case 4:return TEXT("The bunkers make the safe miss as important as the carry.");
+    case 5:return TEXT("The uphill tee shot tempts you to bite off more than those bunkers allow.");
+    case 6:return TEXT("From up here, finding the right tier matters more than just finding green.");
+    case 7:return TEXT("The pines squeeze the drive, and the elevated green asks for a clean lie.");
+    case 8:return TEXT("The mounds at Yellow Jasmine can make a short recovery feel like a long one.");
+    case 9:return TEXT("Downhill then uphill, with a green that rewards the right tier.");
     case 10:return TEXT("This used to be the opening hole. Today it starts the back nine.");
-    case 12:return TEXT("Golden Bell. Rae's Creek runs just in front of the green.");
-    case 13:return TEXT("Azalea. A par five with a creek waiting at the green.");
-    case 18:return TEXT("The last at Augusta. An uphill finish at Holly.");
+    case 11:return TEXT("The pond makes the safe side of that green look a little wider.");
+    case 12:return TEXT("Clear the creek, then find enough green to stop it. That's Golden Bell.");
+    case 13:return TEXT("Azalea offers eagle, but the creek gets a vote on that second shot.");
+    case 14:return TEXT("No bunkers here. Chinese Fir lets the contours do the defending.");
+    case 15:return TEXT("At Firethorn, the pond makes laying up a decision, not a concession.");
+    case 16:return TEXT("At Redbud, the green can send a good landing toward the pond.");
+    case 17:return TEXT("The approach climbs uphill, but the back of the green falls away.");
+    case 18:return TEXT("Holly finishes uphill, and the left bunkers make position matter right to the end.");
     default:return TEXT("");
+    }
+}
+
+const TCHAR* ApproachColor(golf::BroadcastRead Read)
+{
+    using T=golf::BroadcastRead;
+    switch(Read){
+    case T::Sand:return TEXT("Pick the landing spot first. The lip gets the final word on launch.");
+    case T::Recovery:return TEXT("Back in position may be the best way to buy the next shot.");
+    case T::Chip:case T::Pitch:return TEXT("Pick the first bounce. The rest of the shot happens on the ground.");
+    default:return TEXT("A number to the pin is useful. A number to the trouble is better.");
     }
 }
 
@@ -99,6 +122,17 @@ bool SafeLine(const FString& Line)
     }
     return true;
 }
+FString LocalAddress(const FString& Line)
+{
+    FString Name=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_PLAYER_NAME")).TrimStartAndEnd();
+    if(Name.Len()<1 || Name.Len()>24 || Name.Equals(TEXT("Player"),ESearchCase::IgnoreCase))return Line;
+    const auto Letter=[](TCHAR Ch){return (Ch>='a' && Ch<='z') || (Ch>='A' && Ch<='Z');};
+    if(!Letter(Name[0]))return Line;
+    for(TCHAR Ch:Name)if(!Letter(Ch) && Ch!=' ' && Ch!='-' && Ch!='\'')return Line;
+    if(Line.Len()+Name.Len()+2>125)return Line;
+    return Name+TEXT(", ")+Line.Left(1).ToLower()+Line.Mid(1);
+}
+
 }
 
 void AGolfWalker::SetupBroadcast()
@@ -163,7 +197,7 @@ bool AGolfWalker::PlayRecordedBroadcast(const FString& Text)
 {
     const uint32 Key=golf::recordingKey(TCHAR_TO_UTF8(*Text));
     const FString Path=FPaths::ProjectContentDir()/TEXT("GolfAnnouncer")/FString::Printf(TEXT("%08x.pcm"),Key);
-    constexpr int32 MaxBytes=176000;
+    constexpr int32 MaxBytes=192000;
     const int64 Size=IFileManager::Get().FileSize(*Path);
     TArray<uint8> PCM;
     if(Size<8000 || Size>MaxBytes || Size%2!=0 ||
@@ -173,7 +207,7 @@ bool AGolfWalker::PlayRecordedBroadcast(const FString& Text)
 
 bool AGolfWalker::PlayBroadcastPCM(const TArray<uint8>& PCM)
 {
-    constexpr int32 Rate=16000, MaxBytes=176000;
+    constexpr int32 Rate=16000, MaxBytes=192000;
     const int32 Size=PCM.Num();
     if(!bBroadcastSpoken || Size<8000 || Size>MaxBytes || Size%2!=0)return false;
     auto* Wave=NewObject<USoundWaveProcedural>(this);
@@ -191,23 +225,24 @@ bool AGolfWalker::PlayBroadcastPCM(const TArray<uint8>& PCM)
     return true;
 }
 
-void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated)
+void AGolfWalker::ShowBroadcast(FString Line,bool FromPlan,bool Generated,bool AddressPlayer)
 {
     if(!SafeLine(Line))return;
-    BroadcastCaption=MoveTemp(Line);
+    BroadcastCaption=AddressPlayer?LocalAddress(Line):Line;
     bBroadcastCaptionFromPlan=FromPlan;
     const double Now=FPlatformTime::Seconds();
     BroadcastUntil=Now+5.;
     BroadcastSpeechUntil=Now+1.65;
     if(!bBroadcastSpoken)return;
-    if(!Generated && PlayRecordedBroadcast(BroadcastCaption))return;
 #if PLATFORM_MAC
-    if(Generated && !BroadcastVoicePath.IsEmpty()){
+    if((Generated || (AddressPlayer && BroadcastCaption!=Line)) && !BroadcastVoicePath.IsEmpty()){
         const FString Args=TEXT("speak \"")+BroadcastCaption+TEXT("\"");
         BroadcastVoice=FPlatformProcess::CreateProc(*BroadcastVoicePath,*Args,
             false,true,true,nullptr,0,nullptr,nullptr);
+        if(BroadcastVoice.IsValid())return;
     }
 #endif
+    if(!Generated)PlayRecordedBroadcast(Line);
 }
 
 void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial,FString Fallback)
@@ -228,7 +263,7 @@ void AGolfWalker::FetchBroadcastVoice(const FString& VoiceId,uint64 Serial,FStri
     Request->SetTimeout(3.2f);
     const TWeakObjectPtr<AGolfWalker> Weak(this);
     Request->OnProcessRequestComplete().BindLambda(
-        [Weak,Serial,Fallback](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
+        [Weak,Serial,Fallback,NameIt](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
             auto* Self=Weak.Get();
             if(!Self || Self->BroadcastSerial!=Serial)return;
             Self->BroadcastPending.Reset();
@@ -320,6 +355,11 @@ void AGolfWalker::TickBroadcast()
             // Compare the surface under the ball to the cup, not its center.
             (CupPoint.Z-BallPoint.Z+100.*golf::Radius)/2.54,Round.pars[Round.index]});
     }
+    if(BroadcastFlow.mayColor(Context,Now,ChannelReady)){
+        PlayBroadcastCue("follow_color",Round.hole(),ApproachColor(Context),bBroadcastAll,
+                         std::nullopt,MeasuredFeet(FVector::Dist2D(Ball->GetActorLocation(),CupPoint)/30.48));
+        return;
+    }
     if(BroadcastFlow.mayRead(Context,Now,ChannelReady)){
         const TCHAR* Color=Round.strokes==0?CourseColor(Round.hole()):TEXT("");
         PlayBroadcastCue(*Color?"color":golf::readKey(Context),Round.hole(),
@@ -343,9 +383,12 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
 {
     const double Now=FPlatformTime::Seconds();
     ClearBroadcast();
+    const std::string_view Key=Event?Event:"";
+    const bool NameIt=Key=="welcome" || Key=="turn" || Key=="ace" || Key=="eagle"
+        || (Key=="birdie" && (Hole==9 || Hole==18));
     const double Cooldown=bBroadcastAll?1.5:45.;
     if(!RemoteAllowed || !Event || !*Event || BroadcastURL.IsEmpty() || Now-LastRemoteBroadcastAt<Cooldown){
-        ShowBroadcast(MoveTemp(Fallback));
+        ShowBroadcast(MoveTemp(Fallback),false,false,NameIt);
         return;
     }
     LastRemoteBroadcastAt=Now;
@@ -367,7 +410,7 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
     const TWeakObjectPtr<AGolfWalker> Weak(this);
     const uint64 Serial=BroadcastSerial;
     Request->OnProcessRequestComplete().BindLambda(
-        [Weak,Serial,Fallback](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
+        [Weak,Serial,Fallback,NameIt](FHttpRequestPtr,FHttpResponsePtr Response,bool Success){
             auto* Self=Weak.Get();
             if(!Self || Self->BroadcastSerial!=Serial)return;
             Self->BroadcastPending.Reset();
@@ -388,11 +431,11 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
                 if(Payload->TryGetStringField(TEXT("voice_id"),VoiceId))
                     Self->FetchBroadcastVoice(VoiceId,Serial,Fallback);
                 else Self->PlayRecordedBroadcast(Fallback);
-            }else Self->ShowBroadcast(Fallback);
+            }else Self->ShowBroadcast(Fallback,false,false,NameIt);
         });
     if(!Request->ProcessRequest() && BroadcastPending){
         Request->OnProcessRequestComplete().Unbind();
         BroadcastPending.Reset();
-        ShowBroadcast(Fallback);
+        ShowBroadcast(Fallback,false,false,NameIt);
     }
 }

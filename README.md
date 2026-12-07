@@ -200,6 +200,12 @@ with Unreal closed to install the revised daylight look. Omit `--front` for all
 installed Augusta maps. It backs up each map, changes lighting only, and leaves
 any designer-authored post-process volume untouched.
 
+Augusta commentary calls the shot, explains a course feature on each tee,
+and adds an occasional strategy beat if you pause over an approach. The
+optional `--player` name can be used in the welcome and a few standout moments.
+The launcher keeps your name out of requests sent to ChatGPT; if live speech
+isn't configured, you'll see the name in captions and hear a recorded fallback.
+
 ### Play all 18 holes directly
 
 With Unreal closed, run:

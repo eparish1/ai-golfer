@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from golf_live_voice import LiveVoice, MIN_BYTES
 from augusta_commentary import HOLES
-from golf_commentary import RoundContext, Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper
+from golf_commentary import address_player, checked_player_name, RoundContext, Budget, MAX_OUTPUT, MIN_INTERVAL, MAX_FULL_CALLS, FULL_INTERVAL, broker, model_line, request_body, PlanCommentary, launch, plan_helper
 
 class CommentaryTest(unittest.TestCase):
     def test_prompt_is_bounded_and_grounded(self):
@@ -39,6 +39,19 @@ class CommentaryTest(unittest.TestCase):
         self.assertIn("500 yards",text)
         self.assertLessEqual(len(text),720)
         self.assertEqual(history.observe(1,"welcome",{})[1:],((),()))
+
+    def test_color_and_player_name_stay_grounded(self):
+        for i in HOLES:
+            self.assertIn("Strategy:",request_body(i,"color")["input"])
+            self.assertIn("Strategy:",request_body(i,"follow_color")["input"])
+        for invalid in ("Player", "Sam \"Player", "-dash", "42", "A"*25, "Hołek"):
+            self.assertEqual(checked_player_name(invalid),"")
+        name=checked_player_name(" Eric   O'Neal ")
+        self.assertEqual(name,"Eric O'Neal")
+        self.assertEqual(address_player("Welcome to Augusta.",name,1,"welcome"),
+                         "Eric O'Neal, welcome to Augusta.")
+        self.assertEqual(address_player("In the fairway.",name,1,"fairway"),"In the fairway.")
+        self.assertNotIn(name,json.dumps(request_body(1,"welcome")))
 
     def test_budget_counts_failures_and_limits_attempts(self):
         now=[10.]

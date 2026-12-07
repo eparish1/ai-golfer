@@ -124,8 +124,9 @@ struct BroadcastResult {
     int feetToCup=-1;
 };
 struct BroadcastFlow {
-    bool flying=false,read=false;
-    BroadcastRead candidate=BroadcastRead::None;
+    bool flying=false,read=false,colorPlayed=false;
+    double readAt=0.;
+    BroadcastRead candidate=BroadcastRead::None, readContext=BroadcastRead::None;
     double candidateAt=0.;
     std::deque<BroadcastResult> results;
 
@@ -158,7 +159,23 @@ struct BroadcastFlow {
         }
         if(!channelReady || !results.empty() || now-candidateAt<.8)return false;
         read=true;
+        readAt=now;
+        readContext=context;
         return true;
+    }
+    bool mayColor(BroadcastRead context,double now,bool channelReady) {
+        // Once per hole, and only if the player lingers over an approach.
+        // Routine putting and tee shots don't need a second voice beat.
+        if(flying || !read || colorPlayed || !channelReady || !results.empty()
+            || now-readAt<3.5 || context!=readContext)return false;
+        switch(context){
+        case BroadcastRead::FairwayApproach: case BroadcastRead::FarFairway:
+        case BroadcastRead::Sand: case BroadcastRead::Recovery:
+        case BroadcastRead::Pitch: case BroadcastRead::Chip:
+            colorPlayed=true;
+            return true;
+        default:return false;
+        }
     }
 };
 }

@@ -123,7 +123,7 @@ private:
     golf::BroadcastFlow BroadcastFlow;
     std::optional<golf::BroadcastResult> BroadcastRemoteResult;
     void WelcomeBroadcast();
-    void ShowBroadcast(FString Line,bool FromPlan=false,bool Generated=false);
+    void ShowBroadcast(FString Line,bool FromPlan=false,bool Generated=false,bool AddressPlayer=false);
     bool PlayRecordedBroadcast(const FString& Text);
     bool PlayBroadcastPCM(const TArray<uint8>& PCM);
     void FetchBroadcastVoice(const FString& VoiceId,uint64 Serial,FString Fallback);

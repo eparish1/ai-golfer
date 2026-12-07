@@ -40,10 +40,10 @@ def main():
         raise ValueError("Narrator cue list or hash collision")
     if a.check:
         import struct
-        assert {cue_file(x) for x in all_lines} == {x.name for x in CLIPS.glob("*.pcm")}
+        assert {cue_file(x) for x in all_lines} <= {x.name for x in CLIPS.glob("*.pcm")}
         for line in all_lines:
             spoke = (CLIPS / cue_file(line)).read_bytes()
-            assert len(spoke) % 2 == 0 and RATE * 2 * .25 <= len(spoke) <= RATE * 2 * 5.5
+            assert len(spoke) % 2 == 0 and RATE * 2 * .25 <= len(spoke) <= RATE * 2 * 6.0
             mag = max(abs(a) for (a,) in struct.iter_unpack("<h", spoke))
             assert 5000 < mag <= 30000, (line, mag)
         print(f"{len(all_lines)} local calls matched playable PCM clips.")

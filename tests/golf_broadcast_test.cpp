@@ -94,6 +94,11 @@ int main(){
     assert(!flow.mayRead(R::FairwayApproach,14.4,true));
     assert(flow.mayRead(R::FairwayApproach,15.,true));
 
+    assert(!flow.mayColor(R::FairwayApproach,16.0,true));
+    assert(!flow.mayColor(R::PuttMiddle,20.,true));
+    assert(!flow.mayColor(R::FairwayApproach,20.,false));
+    assert(flow.mayColor(R::FairwayApproach,20.,true));
+    assert(!flow.mayColor(R::FairwayApproach,25.,true));
     flow.strike(); flow.settle({B::PuttLeft,1,2});
     flow.strike(); flow.settle({B::PuttClose,1,3});
     flow.strike(); flow.settle({B::Bogey,1,4});

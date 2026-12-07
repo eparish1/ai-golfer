@@ -24,12 +24,14 @@ MAX_FULL_CALLS=220
 DEFAULT_FULL_CALLS=180
 FULL_INTERVAL=1.5
 API="https://api.openai.com/v1/responses"
-INSTRUCTIONS=("Write one spoken sentence, at most 15 words, in an original, restrained Sunday golf broadcast voice. "
-              "On a result, lead with what happened; on a read, mention the decision the player faces; "
-              "on color, offer one distinctive course detail. Connect to a prior shot only if useful. "
-              "Use one specific detail instead of filler. Treat the course notes as general layout, not the ball's location. "
-              "Avoid wording from recent calls; they are not a source of facts. Never invent shot shape, aim, wind, crowd or scores. "
-              "Write any numbers as words. No labels, quotation marks or exclamations.")
+INSTRUCTIONS=("Write one original golf broadcast sentence, fifteen words at most. "
+              "Be a perceptive analyst, not a scoreboard. Say what the last shot changes, "
+              "where the next decision is, or why the hole asks a particular question. "
+              "Use concrete golf language, contractions, and varied openings. "
+              "Use a short reaction only for a remarkable result. No generic praise or repeated openings. "
+              "Course layout gives general strategy, never the ball's location or today's pin. "
+              "Do not invent a shot shape, wind, history, score, or player name. "
+              "Numbers as words. No labels, quotes, or exclamation marks.")
 
 FACTS={
     "water":"The ball finished in water.",
@@ -73,13 +75,43 @@ FACTS.update({
     "welcome":"Welcome the audience to the tee at Augusta, before play starts.",
     "turn":"The front nine is complete. Welcome the audience to the tenth tee at Augusta.",
 })
-COLOR={
-    6:"Juniper is a par three played from an elevated tee to the green below.",
-    10:"Camellia used to be the opening hole. Today it starts the back nine.",
-    12:"Golden Bell has Rae's Creek in front of the green.",
-    13:"Azalea is a par five with a creek by the green.",
-    18:"Holly is Augusta's uphill finishing hole.",
+STRATEGY={
+    1:"Angle after the tee shot. A clear look into the green means more than another few yards.",
+    2:"The downhill tee shot can run; the green surrounds make the second shot a choice, not an obligation.",
+    3:"On a short par four, leave a comfortable shot to the shallow part of the green.",
+    4:"The carry matters here, but so does the place where a miss leaves a recovery.",
+    5:"The uphill yardage and the inside bunkers pull the tee decision in different directions.",
+    6:"A shot can hit the green and still leave the wrong tier. Carry distance matters more than total.",
+    7:"The pine corridor narrows the look from the tee; a clean lie matters into the elevated green.",
+    8:"The road to the cup doesn't end on the putting surface; the mounds affect the recovery.",
+    9:"The downhill drive gives way to an uphill shot. The right tier can matter more than proximity.",
+    10:"The old opener is now the back-nine opener. The downhill turn makes position important.",
+    11:"Water on the left makes the approach asymmetric. Safe side and best angle are not always the same.",
+    12:"Clear the creek but leave room to stop it on a shallow green; direction alone isn't enough.",
+    13:"The reward for going in two has to justify carrying the creek. A layup is a decision too.",
+    14:"There is no bunker; the contour does the defending. Landing on the wrong section can cost a stroke.",
+    15:"The pond turns the second shot into a real decision. Pick the next shot, not just the biggest club.",
+    16:"The green falls toward the pond. Where the ball lands and where it stops can be very different.",
+    17:"An uphill approach can still release over a green that falls away at the back.",
+    18:"The left bunkers and uphill finish reward a drive that leaves a clear approach, not just a long one.",
 }
+
+def checked_player_name(value):
+    # A display name is local only. Restrict the optional voice address to
+    # characters that are also safe for the game's existing speech path.
+    name=" ".join(value.strip().split())
+    if name.casefold()=="player" or not 1<=len(name)<=24 or not name[0].isascii() or not name[0].isalpha():
+        return ""
+    return name if all(c.isascii() and (c.isalpha() or c in " '-") for c in name) else ""
+
+
+def address_player(line,name,hole,event):
+    if not line or not name or not (event in ("welcome","turn") or
+            event in ("ace","eagle") or (event=="birdie" and hole in (9,18))):
+        return line
+    addressed=f"{name}, {line[0].lower()+line[1:]}"
+    return addressed if clean_line(addressed) else line
+
 
 def distance_note(feet):
     return f"{feet} feet to the cup" if feet < 90 else f"about {(feet + 1) // 3} yards to the cup"
@@ -87,9 +119,17 @@ def distance_note(feet):
 
 def cue_input(hole,event,context=None):
     name,par,layout=HOLES[hole]
-    fact=COLOR[hole] if event=="color" and hole in COLOR else FACTS.get(event)
+    fact=FACTS.get(event)
+    if event=="color":
+        fact="Tee-box color. Tie a distinctive feature of this hole to one decision."
+    elif event=="follow_color":
+        fact="A separate color beat. Explain a non-obvious tradeoff without repeating the play-by-play."
     parts=[f"Augusta National, hole {hole}, {name}, par {par}. {layout}",
            "Current cue: "+(fact if fact else "Offer a detail about this hole.")]
+    if event in ("color","follow_color") or event.startswith("read_") or event in ("fairway","green","sand","rough","woodland"):
+        parts.append("Strategy: "+STRATEGY[hole])
+    if event.startswith("putt_") or event.startswith("read_putt"):
+        parts.append("If relevant explain what the leave means for pace or the next stroke.")
     if context:
         shot,recent,prior_calls=context
         if "stroke" in shot:
@@ -103,9 +143,13 @@ def cue_input(hole,event,context=None):
                 for h,e,d in recent)+".")
         if prior_calls:
             parts.append("Avoid repeating these phrases: "+" / ".join(prior_calls)+".")
-    # Keep the actual facts intact; trim only the optional anti-repetition tail.
-    joined=" ".join(parts)
-    return joined if len(joined)<=720 else " ".join(parts[:-1])
+    # Never break a fact or exceed the sign-in helper's input bound.
+    prompt=""
+    for part in parts:
+        addition=(" " if prompt else "")+part
+        if len(prompt)+len(addition)<=720:
+            prompt+=addition
+    return prompt
 
 
 def request_body(hole,event,context=None):
@@ -214,8 +258,9 @@ class RoundContext:
                 self.calls.append(line)
 
 
-def broker(key, token, budget, generate=complete, voice=None, *, full=False):
+def broker(key, token, budget, generate=complete, voice=None, *, full=False, player_name=""):
     round_context=RoundContext()
+    local_name=checked_player_name(player_name)
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -274,7 +319,7 @@ def broker(key, token, budget, generate=complete, voice=None, *, full=False):
                 shot={k:d[k] for k in ("stroke","feet") if k in d}
                 if any(type(v) is not int or not 0<=v<={"stroke":40,"feet":3000}[k] for k,v in shot.items()):
                     raise ValueError()
-                if not (event in UPSTREAM or (full and (event in FACTS or event=="color"))):
+                if not (event in UPSTREAM or (full and (event in FACTS or event in ("color","follow_color")))):
                     raise ValueError()
             except (ValueError,TypeError,OSError):
                 self.reply(400)
@@ -286,6 +331,7 @@ def broker(key, token, budget, generate=complete, voice=None, *, full=False):
             try:
                 line=clean_line(generate(key,hole,event,context))
                 round_context.remember(line)
+                line=address_player(line,local_name,hole,event)
             except (OSError,ValueError,TypeError):
                 line=None
             finally:
@@ -398,7 +444,8 @@ def launch(command,calls,source="api",voice_assets=None,*,full=False):
             from golf_live_voice import LiveVoice, load_voice
             voice=LiveVoice(lambda:load_voice(voice_assets))
             print("Fresh commentary will use the local neural announcer when ready.",flush=True)
-        server=broker(key,token,Budget(calls,full=full),generator,voice,full=full)
+        server=broker(key,token,Budget(calls,full=full),generator,voice,full=full,
+                      player_name=env.get("AIGOLFER_PLAYER_NAME",""))
         env.update(AIGOLFER_COMMENTARY_PORT=str(server.server_port),AIGOLFER_COMMENTARY_TOKEN=token,
                    AIGOLFER_COMMENTARY_SOURCE=source,AIGOLFER_COMMENTARY_DENSITY="all" if full else "highlights")
         thread=threading.Thread(target=server.serve_forever,daemon=True)

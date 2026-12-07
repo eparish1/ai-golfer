@@ -181,7 +181,11 @@ This only builds missing maps and validates the local course data; already
 installed maps do not need a rebuild. See [Pebble Beach setup](docs/pebble-beach.md)
 for Python prerequisites.
 
-The clubhouse launcher defaults to Air graphics and ChatGPT commentary at
+The Clubhouse defaults to Air graphics while retaining the maps' authored
+tree density and draw distances, with normal tree LOD transitions. Use
+`--trees thinned` for fewer trees without shortening their draw distance or
+`--trees light` for the previous performance preset. Explicit `--profile air-lite`
+defaults to light trees unless you override it. ChatGPT commentary is enabled at
 Augusta. Pebble keeps commentary off rather than reusing Augusta's course lines.
 The course-specific commands below still skip the menu.
 

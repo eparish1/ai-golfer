@@ -129,6 +129,8 @@ elif [[ "$mode" == play ]]; then
       effects=0
       lod=0.50
     fi
+    # Full tree mode retains normal LOD transitions, but doesn't pull them toward the camera.
+    if [[ "${AIGOLFER_AUTHORED_TREE_LODS:-0}" == 1 ]]; then lod=1.0; fi
     cmds="sg.GlobalIlluminationQuality 0,sg.ReflectionQuality 0,sg.ShadowQuality $shadow,sg.PostProcessQuality 1,sg.EffectsQuality $effects"
     cmds="$cmds,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.SSR.Quality $effects,r.Shadow.DistanceScale 0.6,r.Shadow.MaxResolution 1024"
     cmds="$cmds,grass.Enable 0,grass.FlushCache,foliage.LODDistanceScale $lod"

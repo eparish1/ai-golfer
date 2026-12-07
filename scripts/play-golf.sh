@@ -4,11 +4,12 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 profile=air
-trees=light
+trees=auto
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
       echo 'Usage: bash scripts/play-golf.sh [--profile air|air-lite|standard] [--trees light|thinned|full] [--player "Name"] [--stats] [-- commentary flags]'
+      echo 'Full trees by default; air-lite defaults to light trees.'
       echo 'One-time course setup: bash scripts/play-golf.sh --install augusta|pebble|all'
       exit 0;;
     --install)
@@ -36,10 +37,16 @@ while [[ $# -gt 0 ]]; do
 done
 default=(--commentary=chatgpt --commentary-every-line)
 for flag in "$@"; do case "$flag" in --commentary=*) default=();; esac; done
+if [[ "$trees" == auto ]]; then
+  trees=full
+  if [[ "$profile" == air-lite ]]; then trees=light; fi
+fi
 forest=()
+export AIGOLFER_AUTHORED_TREE_LODS=0
 case "$trees" in
   light) forest=(-GolfLightTrees -GolfTreeRenderBudget);;
   thinned) forest=(-GolfLightTrees);;
+  full) export AIGOLFER_AUTHORED_TREE_LODS=1;;
 esac
 export AIGOLFER_MAP_TARGET=/Engine/Maps/Entry AIGOLFER_QUALITY_PROFILE="$profile"
 exec bash scripts/run-unreal-hole12.sh play ${forest[@]+"${forest[@]}"} ${default[@]+"${default[@]}"} "$@"

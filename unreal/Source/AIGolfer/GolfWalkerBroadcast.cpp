@@ -386,7 +386,7 @@ void AGolfWalker::PlayBroadcastCue(const char* Event,int Hole,FString Fallback,b
     const std::string_view Key=Event?Event:"";
     const bool NameIt=Key=="welcome" || Key=="turn" || Key=="ace" || Key=="eagle"
         || (Key=="birdie" && (Hole==9 || Hole==18));
-    const double Cooldown=bBroadcastAll?1.5:45.;
+    const double Cooldown=bBroadcastAll?0.1:45.;
     if(!RemoteAllowed || !Event || !*Event || BroadcastURL.IsEmpty() || Now-LastRemoteBroadcastAt<Cooldown){
         ShowBroadcast(MoveTemp(Fallback),false,false,NameIt);
         return;

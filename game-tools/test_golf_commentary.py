@@ -68,6 +68,21 @@ class CommentaryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Budget(13)
 
+    def test_every_cue_cooldown_is_one_tenth_of_a_second(self):
+        now=[100.]
+        budget=Budget(3,lambda:now[0],full=True)
+        self.assertEqual(FULL_INTERVAL,.1)
+        self.assertTrue(budget.reserve())
+        now[0]=100.11
+        self.assertFalse(budget.reserve())  # a slow request is still in flight
+        budget.done()
+        self.assertTrue(budget.reserve())
+        budget.done()
+        now[0]=100.20
+        self.assertFalse(budget.reserve())
+        now[0]=100.22
+        self.assertTrue(budget.reserve())
+
     def test_response_parsing_respects_bounds(self):
         def payload(line):
             return {"status":"completed","output":[{"type":"message","role":"assistant",
@@ -136,16 +151,16 @@ class CommentaryTest(unittest.TestCase):
         try:
             self.assertIsNotNone(request("welcome",1))
             self.assertIsNone(request("read_chip")) # one brief pacing guard
-            now[0]+=FULL_INTERVAL
+            now[0]+=FULL_INTERVAL+.001
             self.assertIsNotNone(request("read_chip"))
-            now[0]+=FULL_INTERVAL
+            now[0]+=FULL_INTERVAL+.001
             self.assertIsNotNone(request("fairway",stroke=1,feet=180))
             self.assertIn("about 60 yards",seen[-1][2])
-            now[0]+=FULL_INTERVAL
+            now[0]+=FULL_INTERVAL+.001
             self.assertIsNotNone(request("putt_left",stroke=2,feet=8))
             self.assertIn("No. 12 fairway (about 60 yards",seen[-1][2])
             self.assertIn("8 feet",seen[-1][2])
-            now[0]+=FULL_INTERVAL
+            now[0]+=FULL_INTERVAL+.001
             with self.assertRaises(urllib.error.HTTPError) as bad:
                 request("color",19)
             self.assertEqual(bad.exception.code,400)
@@ -153,7 +168,7 @@ class CommentaryTest(unittest.TestCase):
             self.assertIn("Rae's Creek",seen[-1][2])
             self.assertIn("Recent shots",seen[-1][2])
             self.assertLessEqual(len(seen[-1][2]),720)
-            now[0]+=FULL_INTERVAL
+            now[0]+=FULL_INTERVAL+.001
             self.assertIsNone(request("bogey"))
             self.assertEqual([x[1] for x in seen],["welcome","read_chip","fairway","putt_left","color"])
         finally:

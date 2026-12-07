@@ -22,7 +22,7 @@ DEFAULT_CALLS=6
 MIN_INTERVAL=45.
 MAX_FULL_CALLS=220
 DEFAULT_FULL_CALLS=180
-FULL_INTERVAL=1.5
+FULL_INTERVAL=0.1
 API="https://api.openai.com/v1/responses"
 INSTRUCTIONS=("Write one original golf broadcast sentence, fifteen words at most. "
               "Be a perceptive analyst, not a scoreboard. Say what the last shot changes, "

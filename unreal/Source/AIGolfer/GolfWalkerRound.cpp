@@ -3,6 +3,8 @@
 #include "GolfSundayPins.h"
 #include "GolfBall.h"
 #include "GolfPinVisual.h"
+#include "GolfTeeMarkers.h"
+#include "GolfTeeGeometry.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -174,6 +176,7 @@ bool AGolfWalker::SetUpCurrentHole()
     ShortChoice=golf::ShortChoice::Auto;
     PreviewStyle=golf::ShortStyle::Full;
     PlaceFlag();
+    PlaceTeeMarkers();
     WelcomeBroadcast();
     return true;
 }
@@ -250,6 +253,30 @@ void AGolfWalker::AdvanceRound()
     bShowLeaderboard=false;
 }
 
+void AGolfWalker::PlaceTeeMarkers()
+{
+    const FVector Forward=TeeRotation.Vector();
+    const FVector Right=FVector::CrossProduct(FVector::UpVector,Forward).GetSafeNormal();
+    const FVector BallAt=Ball->GetActorLocation();
+    FVector Points[2],Normals[2];
+    if(!golf::chooseTeePair([&](int Side,golf::TeeOffsets Offset){
+        const FVector Candidate=BallAt+Forward*Offset.ahead+Right*Offset.across;
+        return Ball->SampleTeeMarker(Candidate,Points[Side],Normals[Side]);
+    })){
+        if(IsValid(TeeMarkers))TeeMarkers->SetActorHiddenInGame(true);
+        return;
+    }
+    if(!IsValid(TeeMarkers)){
+        FActorSpawnParameters Spawn;
+        Spawn.Owner=this;
+        Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        TeeMarkers=GetWorld()->SpawnActor<AGolfTeeMarkers>(AGolfTeeMarkers::StaticClass(),
+            BallAt,FRotator::ZeroRotator,Spawn);
+    }
+    if(IsValid(TeeMarkers) &&
+        !TeeMarkers->Place(Points,Normals,Forward,GetWorld()->GetMapName().Contains(TEXT("PebbleBeach"))))
+        TeeMarkers->SetActorHiddenInGame(true);
+}
 void AGolfWalker::PlaceFlag()
 {
     if(!IsValid(PinVisual)){

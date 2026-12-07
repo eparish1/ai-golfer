@@ -27,3 +27,5 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/golf-club-flight-test"
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Iunreal/Source/AIGolfer tests/golf_pin_geometry_test.cpp -o "$tmp/golf-pin-geometry-test"
 "$tmp/golf-pin-geometry-test"
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Iunreal/Source/AIGolfer tests/golf_tee_markers_test.cpp -o "$tmp/golf-tee-markers-test"
+"$tmp/golf-tee-markers-test"

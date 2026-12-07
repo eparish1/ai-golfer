@@ -50,7 +50,7 @@ class PineGeometryTest(unittest.TestCase):
                 near=metadata(out/f"pine_{form}.glb")
                 far=metadata(out/f"far_{form}.glb")
                 entry=json.loads((out/f"{form}.json").read_text())["assets"][0]
-                self.assertEqual(entry["asset_revision"],f"augusta_pine_v2_stable_{form}")
+                self.assertEqual(entry["asset_revision"],f"augusta_pine_v3_crown_{form}")
                 self.assertTrue(entry["generate_lods"])
                 self.assertEqual(len(near["materials"]),2)
                 self.assertEqual(near["materials"][1]["alphaMode"],"MASK")
@@ -72,7 +72,7 @@ class PineGeometryTest(unittest.TestCase):
             key=Path(os.environ["AIGOLFER_VEGETATION_MANIFEST"]).stem
             self.assertIn(key,("column","ridge","fan"))
             seen.append(key)
-            asset=f"/Game/AIGolfer/Vegetation/pine/augusta_pine_v2_stable_{key}/tree"
+            asset=f"/Game/AIGolfer/Vegetation/pine/augusta_pine_v3_crown_{key}/tree"
             os.environ["AIGOLFER_TREE_MESH"]=asset
             meshes.setdefault(asset,Mesh(asset))
         lib=SimpleNamespace(load_asset=meshes.get,save_loaded_asset=lambda mesh,only_if_is_dirty:True)

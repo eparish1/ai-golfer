@@ -62,7 +62,8 @@ void AGolfGameMode::StartPlay()
             const int32 Count = Trees->GetInstanceCount();
             if (bReportPines && (bKnownPine || (bTaggedTree && Mesh->GetName().Contains(TEXT("pine")))))
             {
-                const bool bTextured = Path.Contains(TEXT("/pine/augusta_pine_v2_"));
+                const bool bTextured = Path.Contains(TEXT("/pine/augusta_pine_v2_"))
+                    || Path.Contains(TEXT("/pine/augusta_pine_v3_"));
                 (bTextured ? TexturedPines : OtherManagedPines) += Count;
                 UE_LOG(LogTemp, Display, TEXT("Augusta pines: %s (%d instances, %d asset LODs)"),
                     *Path, Count, Mesh->GetNumLODs());
@@ -103,7 +104,7 @@ void AGolfGameMode::StartPlay()
         }
         if (bReportPines)
         {
-            UE_LOG(LogTemp, Display, TEXT("Augusta pines [%s]: %d textured v2, %d other managed pine instances before thinning"),
+            UE_LOG(LogTemp, Display, TEXT("Augusta pines [%s]: %d textured, %d other managed pine instances before thinning"),
                 *World->GetMapName(), TexturedPines, OtherManagedPines);
         }
         if (bLightTrees)

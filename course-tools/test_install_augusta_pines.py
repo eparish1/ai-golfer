@@ -85,6 +85,20 @@ class Installer(unittest.TestCase):
             self.assertEqual(a.label,"AI Golfer - native pine "+str(i))
             self.assertEqual(a.tags,["AIGolferNativeTree","PineEdge"])
 
+    def test_rebalances_only_project_generated_broadleaf(self):
+        stub,actors,level,pine,oak,manual,added,load,native,_=self.setup_scene()
+        oak.mesh=Mesh("/Game/AIGolfer/Vegetation/broadleaf/canopy_v2/mesh")
+        oak.tags.append("AIGolferNativeTree")
+        kept=Actor("AI Golfer - staged Augusta pine broadleaf 1",oak.mesh,["AIGolferNativeTree"])
+        added.append(kept)
+        with tempfile.TemporaryDirectory() as d:
+            self.install(stub,load,Path(d)/"saved")
+        self.assertEqual([call.args[0] for call in actors.destroy_actor.call_args_list],[pine,oak])
+        self.assertEqual(native["place"].call_args.args[2]["broadleaf"],[oak.mesh])
+        self.assertTrue(native["place"].call_args.kwargs["pine_dominant"])
+        self.assertEqual(kept.label,"AI Golfer - native broadleaf 1")
+        self.assertIn("Plantings",kept.tags)
+
     def test_unrecognized_managed_label_is_rejected_before_edits(self):
         stub,actors,level,_,_,_,_,load,_,pine=self.setup_scene(custom=True)
         with tempfile.TemporaryDirectory() as d:

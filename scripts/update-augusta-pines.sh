@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upgrade only project-managed pine groups on already generated nine-hole maps.
+# Upgrade project-managed pine and woodland groups on already generated nine-hole maps.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"

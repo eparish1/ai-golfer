@@ -119,10 +119,10 @@ def tree(form):
                 spreads=(.53,-.54,.05)
                 axis=radial*rng.uniform(.50,.82) + lat*spreads[p] + UP*rng.uniform(.31,.75)
                 plane=(lat if p<2 else UP)+radial*rng.uniform(-.36,.36)+UP*rng.uniform(-.32,.32)
-                length=np.clip(w*rng.uniform(.43,.72),.84,2.55)
+                length=np.clip(w*rng.uniform(.50,.80),.96,2.80)
                 base=tip+lat*rng.uniform(-.28,.28)+UP*rng.uniform(-.13,.10)
                 lit=rng.uniform(.74,1.05)
-                cutout(needles,base,axis,plane,length,length*rng.uniform(.86,1.14),
+                cutout(needles,base,axis,plane,length,length*rng.uniform(.91,1.20),
                        (lit*.98,lit,lit*.93),(k+j+p)%2)
 
     for i in range(15):
@@ -153,7 +153,7 @@ def build(out):
         entry={"role":"pine","file":path.name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
                "source_url":"https://polyhaven.com/a/pine_tree_01",
                "license":"Original placement and mesh; Poly Haven Pine Tree 01 bark/needle maps adapted under CC0.",
-               "augusta_pine_needles":True,"asset_revision":f"augusta_pine_v2_stable_{form}",
+               "augusta_pine_needles":True,"asset_revision":f"augusta_pine_v3_crown_{form}",
                "triangle_count":count,"generate_lods":True}
         (out/f"{form}.json").write_text(json.dumps({"schema_version":1,"assets":[entry]},indent=2)+"\n")
         far_count=len(far.i)//3

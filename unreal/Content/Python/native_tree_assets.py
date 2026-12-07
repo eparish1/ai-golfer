@@ -109,7 +109,7 @@ def select():
             unreal.log(f"Selected native {role}: {v[3]}")
     return selected
 
-def place(landscape,manifest_path,selected,label_prefix=PREFIX):
+def place(landscape,manifest_path,selected,label_prefix=PREFIX,pine_dominant=False):
     manifest_path=Path(manifest_path)
     m=json.loads(manifest_path.read_text())
     center,extent=landscape.get_actor_bounds(False)
@@ -121,6 +121,11 @@ def place(landscape,manifest_path,selected,label_prefix=PREFIX):
     for key in ("trees","planting"):
         if m.get(key):
             records.extend(json.loads((manifest_path.parent/m[key]).read_text()))
+    if pine_dominant:
+        if m.get("course_id") not in ("augusta-front-nine","augusta-back-nine"):
+            raise RuntimeError("Pine-dominant placement requires an Augusta nine-hole export")
+        policy=runpy.run_path(str(Path(__file__).with_name("augusta_woodland.py")))
+        records=list(policy["pine_dominant"](records))
     added=[]
     actor_system=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     try:
@@ -128,6 +133,8 @@ def place(landscape,manifest_path,selected,label_prefix=PREFIX):
             if role not in ROLES or not selected[role]:
                 raise RuntimeError("No valid tree variants for "+role)
             items=[t for t in records if t.get("role","pine")==role]
+            if not items and pine_dominant and role=="broadleaf":
+                continue
             if not items:
                 raise RuntimeError("No mapped placements for "+role)
             variants=selected[role]

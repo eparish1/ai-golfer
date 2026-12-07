@@ -53,7 +53,8 @@ if os.environ.get("AIGOLFER_BENCHMARK_TREE_PATHS"):
     selected={role:[unreal.EditorAssetLibrary.load_asset(p) for p in paths] for role,paths in json.loads(os.environ["AIGOLFER_BENCHMARK_TREE_PATHS"]).items()}
     if any(not isinstance(mesh,unreal.StaticMesh) for meshes in selected.values() for mesh in meshes):
         raise RuntimeError("Baseline tree mesh could not be loaded")
-    native["place"](landscape,MANIFEST,selected)
+    native["place"](landscape,MANIFEST,selected,pine_dominant=m.get("course_id") in
+                    ("augusta-front-nine","augusta-back-nine"))
     vegetation_module["place_vegetation"](landscape,MANIFEST,allowed_roles={"azalea_pink","azalea_white","azalea_magenta"})
 else:
     vegetation_module["place_vegetation"](landscape,MANIFEST)

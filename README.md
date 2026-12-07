@@ -189,6 +189,12 @@ defaults to light trees unless you override it. ChatGPT commentary is enabled at
 Augusta. Pebble keeps commentary off rather than reusing Augusta's course lines.
 The course-specific commands below still skip the menu.
 
+If Augusta was built before the fuller pine crowns and pine-dominant woodland
+mix, close Unreal and run `bash scripts/update-augusta-pines.sh --front`.
+Omit `--front` to refresh both nines. The updater backs up the maps, reuses tree
+positions and mapped specimen roles, and leaves unrelated scenery alone. The
+woodland mix changes only where the broadleaf groups use project-generated assets.
+
 ### Play all 18 holes directly
 
 With Unreal closed, run:

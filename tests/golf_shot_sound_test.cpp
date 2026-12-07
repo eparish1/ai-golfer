@@ -9,21 +9,28 @@ int main(int argc,char** argv){
     assert(strikeCue(Surface::Fairway,.01)==ShotCue::Clean);
     assert(strikeCue(Surface::Tee,-.4)==ShotCue::Mishit);
     assert(strikeCue(Surface::Bunker,0.)==ShotCue::SandStrike);
+    assert(strikeCue(Surface::Tee,0.,StrikeKind::Wood)==ShotCue::DriverStrike);
+    assert(strikeCue(Surface::Fairway,0.,StrikeKind::Wedge)==ShotCue::WedgeStrike);
+    assert(strikeCue(Surface::Rough,0.)==ShotCue::RoughStrike);
     ContactCues ground;
-    assert(ground.impact(Surface::Bunker)==ShotCue::Sand);
-    assert(ground.impact(Surface::Fairway)==ShotCue::None);
-    assert(ground.impact(Surface::Water)==ShotCue::Splash);
-    assert(ground.impact(Surface::Water)==ShotCue::None);
+    assert(ground.impact(Surface::Bunker,10.,1.)==ShotCue::Sand);
+    assert(ground.impact(Surface::Fairway,5.,1.03)==ShotCue::None);
+    assert(ground.impact(Surface::Fairway,.5,1.2)==ShotCue::None);
+    assert(ground.impact(Surface::Fairway,3.,1.3)==ShotCue::Turf);
+    assert(ground.impact(Surface::Woodland,2.,1.6)==ShotCue::RoughBounce);
+    assert(ground.impact(Surface::Path,.9,1.8)==ShotCue::Hard);
+    assert(ground.impact(Surface::Path,4.,2.)==ShotCue::None);
+    assert(ground.impact(Surface::Water,0.,2.3)==ShotCue::Splash);
+    assert(ground.impact(Surface::Water,0.,2.6)==ShotCue::None);
     assert(ground.holeOut()==ShotCue::None);
     ContactCues green;
-    assert(green.impact(Surface::Green)==ShotCue::Turf);
+    assert(green.impact(Surface::Green,6.,1.)==ShotCue::GreenBounce);
     assert(green.holeOut()==ShotCue::Cup);
     assert(green.holeOut()==ShotCue::None);
-    ContactCues path;
-    assert(path.impact(Surface::Path)==ShotCue::Hard);
+    assert(green.impact(Surface::Path,6.,2.)==ShotCue::None);
     ContactCues firstWater;
-    assert(firstWater.impact(Surface::Water)==ShotCue::Splash);
-    assert(firstWater.impact(Surface::Path)==ShotCue::None);
+    assert(firstWater.impact(Surface::Water,0.,1.)==ShotCue::Splash);
+    assert(firstWater.impact(Surface::Path,6.,2.)==ShotCue::None);
     assert(shotPCM(ShotCue::None).empty());
 
     std::size_t frames=0;
@@ -52,6 +59,6 @@ int main(int argc,char** argv){
             assert(raw.good());
         }
     }
-    assert(frames*sizeof(std::int16_t)<100000);
-    std::cout<<"Nine bounded shot sounds and contact routing passed ("<<frames*sizeof(std::int16_t)<<" PCM bytes)\n";
+    assert(frames*sizeof(std::int16_t)<112000);
+    std::cout<<"Fourteen bounded shot sounds and contact routing passed ("<<frames*sizeof(std::int16_t)<<" PCM bytes)\n";
 }

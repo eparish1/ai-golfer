@@ -26,8 +26,8 @@ inline ShortProfile shortProfile(ShortStyle style,Surface lie) {
     const bool rough=lie==Surface::Rough || lie==Surface::Woodland;
     switch(style) {
     case ShortStyle::Chip: return {.55,rough?9.:13.,rough?31.:26.,rough?420.:770.,1.68};
-    case ShortStyle::Pitch: return {2.,rough?33.:39.,rough?53.:50.,rough?2850.:4950.,1.50};
-    case ShortStyle::Splash: return {1.8,24.,62.,2750.,1.66};
+    case ShortStyle::Pitch: return {2.,rough?33.:39.,rough?53.:50.,rough?2850.:4350.,1.50};
+    case ShortStyle::Splash: return {1.8,24.,62.,3400.,1.66};
     default: return {};
     }
 }

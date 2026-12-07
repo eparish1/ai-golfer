@@ -132,15 +132,15 @@ void AGolfBall::BeginShot() {
     Landing=Start;
     HasShot=true;
     HasLanding=false;
-    FlightTime=Apex=Accumulator=0;
+    FlightTime=Apex=ShotTime=Accumulator=0;
 }
-bool AGolfBall::Hit(const golf::Launch& Shot,double StrikeError){
+bool AGolfBall::Hit(const golf::Launch& Shot,double StrikeError,golf::StrikeKind Kind){
     if(!ReadyToStrike())return false;
-    const auto Cue=golf::strikeCue(LieSurface(),StrikeError);
+    const auto Cue=golf::strikeCue(LieSurface(),StrikeError,Kind);
     State=golf::launch(State.pos,Shot);
     BeginShot();
     const double Effort=FMath::Clamp(Shot.mph/155.,0.,1.);
-    PlayShotCue(Cue,GetActorLocation(),.38+.48*Effort,.87+.23*Effort);
+    PlayShotCue(Cue,GetActorLocation(),.31+.56*std::sqrt(Effort),.91+.17*Effort);
     return true;
 }
 bool AGolfBall::Putt(double SpeedMps,double Yaw){
@@ -205,28 +205,46 @@ bool AGolfBall::GetDistances(double& CarryYards,double& TotalYards) const {
     return HasLanding;
 }
 void AGolfBall::Advance(){
+    const double StepStart=ShotTime;
+    ShotTime+=golf::Dt;
     if(State.phase==golf::Phase::Flight){
-        const golf::Ball Previous=State;
         const bool bBeforeLanding=!HasLanding;
-        golf::flight(State,Air);
         FCollisionQueryParams Params(SCENE_QUERY_STAT(GolfFlight),true,this);
         if(GetOwner())Params.AddIgnoredActor(GetOwner());
-        FHitResult Hit;
-        if(GetWorld()->SweepSingleByChannel(Hit,ToUnrealVector(Previous.pos),ToUnrealVector(State.pos),FQuat::Identity,ECC_Visibility,
-            FCollisionShape::MakeSphere(golf::Radius*100.),Params)){
-            const double Fraction=FMath::Clamp(double(Hit.Time),0.,1.);
-            State=Previous;golf::flight(State,Air,golf::Dt*Fraction);
-            State.pos=ToSIVector(Hit.Location+Hit.ImpactNormal*.1);
-            if(!HasLanding){Landing=State.pos;HasLanding=true;FlightTime+=golf::Dt*Fraction;}
+        const auto Sphere=FCollisionShape::MakeSphere(golf::Radius*100.);
+        double Remaining=golf::Dt;
+        // Consume the unused portion of a contact step for a rebounding ball.
+        // Ordinary flight still uses one sweep; the bound handles pinches.
+        for(int Contact=0; Contact<3 && Remaining>1e-7 && State.phase==golf::Phase::Flight; ++Contact){
+            const auto Previous=State;
+            golf::flight(State,Air,Remaining);
+            Apex=std::max(Apex,Previous.pos.z-Start.z);
+            FHitResult Hit;
+            if(!GetWorld()->SweepSingleByChannel(Hit,ToUnrealVector(Previous.pos),ToUnrealVector(State.pos),
+                FQuat::Identity,ECC_Visibility,Sphere,Params)){
+                if(!HasLanding)FlightTime+=Remaining;
+                break;
+            }
+            const double ToContact=Remaining*FMath::Clamp(double(Hit.Time),0.,1.);
+            Remaining-=ToContact;
+            State=Previous; golf::flight(State,Air,ToContact);
+            const double PushOut=Hit.bStartPenetrating?FMath::Max(double(Hit.PenetrationDepth),0.)+.1:.1;
+            State.pos=ToSIVector(Hit.Location+Hit.ImpactNormal*PushOut);
             const auto Surface=SurfaceAt(Hit.ImpactPoint);
             const auto Up=Normal(Hit.ImpactNormal);
             const double Approach=-golf::dot(State.vel,Up);
+            if(!HasLanding)FlightTime+=ToContact;
+            if(Approach<=0. && Surface!=golf::Surface::Water)continue;
+            if(!HasLanding){Landing=State.pos;HasLanding=true;}
             golf::impact(State,Up,Surface);
-            if(Surface==golf::Surface::Water || Approach>.08){
-                const double Effort=FMath::Clamp(Approach/27.,0.,1.);
-                PlayShotCue(ShotContacts.impact(Surface),Hit.ImpactPoint,.27+.5*Effort,.88+.22*Effort);
+            if(ShotAttenuation){
+                const auto Cue=ShotContacts.impact(Surface,Approach,StepStart+golf::Dt-Remaining);
+                const double Effort=std::sqrt(FMath::Clamp(Approach/23.,0.,1.));
+                const double Tail=ShotContacts.bounces>1?.83:1.;
+                const double Gain=Surface==golf::Surface::Path?1.1:Surface==golf::Surface::Rough?.8:1.;
+                PlayShotCue(Cue,Hit.ImpactPoint,(.15+.59*Effort)*Tail*Gain,.86+.24*Effort);
             }
-        }else if(!HasLanding)FlightTime+=golf::Dt;
+        }
         // Sample the actual first flight every 2 m, not a predicted line.
         // Bound allocation and draw cost even if a ball never lands.
         const FVector At=ToUnrealVector(State.pos);
@@ -245,7 +263,7 @@ void AGolfBall::Advance(){
         if(!GroundAt(ToUnrealVector(State.pos),Hit)){State.phase=golf::Phase::Flight;return;}
         golf::roll(State,Normal(Hit.ImpactNormal),SurfaceAt(Hit.ImpactPoint));
         if(State.phase==golf::Phase::Water)
-            PlayShotCue(ShotContacts.impact(golf::Surface::Water),Hit.ImpactPoint,.44,.91);
+            PlayShotCue(ShotContacts.impact(golf::Surface::Water,0.,ShotTime),Hit.ImpactPoint,.44,.91);
         FHitResult Next;
         const bool bHasFloor=GroundAt(ToUnrealVector(State.pos),Next);
         if(bHasFloor){

@@ -39,6 +39,42 @@ int main(){
     auto rough=impactBall, fair=impactBall;
     impact(rough,{0,0,1},Surface::Rough);impact(fair,{0,0,1},Surface::Fairway);
     assert(fair.vel.z>rough.vel.z && rough.vel.z>0);
+    auto bouncing=[](Surface surface,double into,double across=0.,double spin=0.){
+        Ball shot{{},{across,0,-into},{0,-spin,0},Phase::Flight};
+        impact(shot,{0,0,1},surface);
+        return shot;
+    };
+    const double pathHop=bouncing(Surface::Path,12.,10.).vel.z;
+    const double fairHop=bouncing(Surface::Fairway,12.,10.).vel.z;
+    const double greenHop=bouncing(Surface::Green,12.,10.).vel.z;
+    const double roughHop=bouncing(Surface::Rough,12.,10.).vel.z;
+    const double sandHop=bouncing(Surface::Bunker,12.,10.).vel.z;
+    assert(pathHop>fairHop && fairHop>greenHop && greenHop>roughHop && roughHop>sandHop);
+    const auto skip=bouncing(Surface::Path,2.,20.);
+    assert(skip.vel.x>18. && skip.phase==Phase::Flight);
+    // A tiny hop settles instead of re-triggering contact.
+    const auto tiny=bouncing(Surface::Green,.30,1.);
+    assert(tiny.phase==Phase::Roll && std::abs(tiny.vel.z)<1e-12);
+    const auto checked=bouncing(Surface::Green,13.,7.,410.);
+    const auto release=bouncing(Surface::Green,13.,7.);
+    assert(checked.vel.x+1.0<release.vel.x);
+    assert(bouncing(Surface::Green,20.).vel.z/20.
+        <bouncing(Surface::Green,5.).vel.z/5.);
+    const auto energy=[](const Ball& state){
+        return .5*dot(state.vel,state.vel)+.2*Radius*Radius*dot(state.spin,state.spin);
+    };
+    for(auto surface:{Surface::Path,Surface::Fairway,Surface::Green,Surface::Rough,Surface::Bunker})
+        for(double into:{.3,4.,14.,28.})
+            for(double across:{0.,3.,20.})
+                for(double spin:{-800.,0.,800.}){
+                    const Ball before{{},{across,0,-into},{0,-spin,0},Phase::Flight};
+                    const auto after=bouncing(surface,into,across,spin);
+                    assert(energy(after)<=energy(before)+1e-9);
+                }
+    const Vec bank=unit({-.31,0,1});
+    Ball slopeBounce{{},{0,0,-11.},{},Phase::Flight};
+    impact(slopeBounce,bank,Surface::Path);
+    assert(dot(slopeBounce.vel,bank)>0. && slopeBounce.vel.x<0.);
     Ball green{{},{3,0,0},{},Phase::Roll};auto bunker=green;
     for(int i=0;i<240;++i){if(green.phase==Phase::Roll)roll(green,{0,0,1},Surface::Green);if(bunker.phase==Phase::Roll)roll(bunker,{0,0,1},Surface::Bunker);}
     assert(green.pos.x>bunker.pos.x && bunker.phase==Phase::Rest);

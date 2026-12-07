@@ -22,7 +22,7 @@ enum class Phase { Rest, Flight, Roll, Water, OutOfBounds, Holed };
 struct Ground { double restitution, friction, rollDecel, tangentialRetention; };
 inline Ground properties(Surface s){
     switch(s){
-    case Surface::Green:return {.25,.26,.55,.73};
+    case Surface::Green:return {.23,.28,.55,.68};
     case Surface::Fairway:case Surface::Tee:return {.28,.30,1.7,.78};
     case Surface::Rough:case Surface::Woodland:return {.15,.52,3.4,.60};
     case Surface::Bunker:return {.08,.65,6.0,.35};
@@ -108,18 +108,38 @@ inline void flight(Ball& b,const Air& air,double dt=Dt){
 }
 inline void impact(Ball& b,Vec normal,Surface surface){
     if(surface==Surface::Water){b.vel={};b.spin={};b.phase=Phase::Water;return;}
-    normal=unit(normal); double vn=dot(b.vel,normal);
+    normal=unit(normal); const double vn=dot(b.vel,normal);
     if(vn>=0)return;
     Ground p=properties(surface);
-    // Tangential contact slip, including spin; Coulomb-bounded impulse.
-    Vec tangent=b.vel-normal*vn;
-    Vec slip=tangent+cross(b.spin,normal*(-Radius));
-    double limit=p.friction*(1+p.restitution)*(-vn);
-    Vec dv=unit(slip)*(-std::min(limit,norm(slip)/3.5));
-    b.vel=(tangent+dv)*p.tangentialRetention+normal*(-p.restitution*vn);
-    b.spin=b.spin+cross(normal*(-Radius),dv)*(2.5/(Radius*Radius));
-    if(-p.restitution*vn<.65){
-        b.vel=b.vel-normal*dot(b.vel,normal);
+    const double incoming=-vn;
+    // Compliant ground absorbs more energy on harder landings. Firm surfaces
+    // retain more rebound. These are playability fits, not measured course data.
+    const double load=incoming/(incoming+8.);
+    const double restitution=p.restitution*(1.+.14*(1-load)-.20*load);
+    const double rebound=restitution*incoming;
+    const Vec tangent=b.vel-normal*vn;
+    // Tangential contact slip includes spin at the bottom of the ball. A
+    // Coulomb-limited impulse trades backspin for forward speed (or a check).
+    const Vec arm=normal*(-Radius);
+    const Vec slip=tangent+cross(b.spin,arm);
+    const double slipSpeed=norm(slip);
+    const double limit=p.friction*(1+restitution)*incoming;
+    const Vec dv=slipSpeed>1e-12?slip*(-std::min(limit/slipSpeed,1./3.5)):Vec{};
+    // A grazing bounce should not lose the same fraction of speed as a steep
+    // landing. Scale the extra turf/deformation loss by the impact angle.
+    const double incidence=incoming/std::hypot(norm(tangent),incoming);
+    const double grazing=surface==Surface::Path?.30:.75;
+    const double retention=1.-(1.-p.tangentialRetention)*(grazing+(1.-grazing)*incidence);
+    b.vel=(tangent+dv)*retention+normal*rebound;
+    b.spin=b.spin+cross(arm,dv)*(2.5/(Radius*Radius));
+    // Blend into rolling below a sub-centimetre hop instead of jittering
+    // against the ground at 240 Hz.
+    if(rebound<.42){
+        const Vec rollingTangent=b.vel-normal*dot(b.vel,normal);
+        // Project onto rolling using the coupled linear/angular inertia.
+        // Forcing rolling spin at unchanged speed can create kinetic energy.
+        const Vec residualSlip=rollingTangent+cross(b.spin,arm);
+        b.vel=rollingTangent-residualSlip/3.5;
         b.spin=cross(normal,b.vel)/Radius;
         b.phase=norm(b.vel)<.08?Phase::Rest:Phase::Roll;
         if(b.phase==Phase::Rest){b.vel={};b.spin={};}

@@ -16,8 +16,8 @@ void AGolfBall::PrepareShotSound()
     auto& Settings=ShotAttenuation->Attenuation;
     Settings.bAttenuate=true;
     Settings.bSpatialize=true;
-    Settings.AttenuationShapeExtents=FVector(375.,0.,0.);
-    Settings.FalloffDistance=2600.f;
+    Settings.AttenuationShapeExtents=FVector(425.,0.,0.);
+    Settings.FalloffDistance=3600.f;
 }
 
 void AGolfBall::PlayShotCue(golf::ShotCue Cue,const FVector& Point,double Volume,double Pitch)

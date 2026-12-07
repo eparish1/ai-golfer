@@ -538,7 +538,9 @@ void AGolfWalker::HitShot(float Power,double Error){
                 Power,Error,Aim,FlightWindow);
         Yaw=Shot.yawDeg;
     }
-    const bool bHit=bPutt?Ball->Putt(PuttSpeed,Yaw):Ball->Hit(Shot,Error);
+    const auto StrikeKind=Short!=golf::ShortStyle::Full || ClubIndex>=golf::PitchingWedge
+        ?golf::StrikeKind::Wedge:ClubIndex<=golf::Hybrid4?golf::StrikeKind::Wood:golf::StrikeKind::Iron;
+    const bool bHit=bPutt?Ball->Putt(PuttSpeed,Yaw):Ball->Hit(Shot,Error,StrikeKind);
     if(!bHit){GolfMessage(TEXT("Ball not ready. Wait or take relief with T."));return;}
     LastStrike=FMath::Abs(Error)<.12?TEXT("Clean strike"):Error<0.?TEXT("Early strike / left bias"):TEXT("Late strike / right bias");
     if(!bPutt && Short==golf::ShortStyle::Full)

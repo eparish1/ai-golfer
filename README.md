@@ -141,8 +141,12 @@ building these changes at least once.
 With Unreal closed, run:
 
 ```bash
-bash scripts/play-full-course.sh
+bash scripts/play-full-course.sh --player "Your Name"
 ```
+
+The in-round scorebug shows the player's name, hole and par, score through
+completed holes (`E` is even), current lie, distance to the pin, and stroke
+number. The name is optional and defaults to Player.
 
 The launcher builds a missing nine once and reuses maps you already built.
 Start at No. 1 and press **Enter** after each hole. After No. 9, the game

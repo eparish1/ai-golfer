@@ -10,7 +10,7 @@ play=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
-      echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--trees light|thinned|full] [--stats] [--no-build-missing] [-- play flags]"
+      echo "Usage: bash scripts/play-full-course.sh [--back auto|smooth|original] [--profile air|air-lite|standard] [--trees light|thinned|full] [--stats] [--player "Name"] [--no-build-missing] [-- play flags]"
       echo "Defaults to ChatGPT commentary throughout the round; use -- --commentary=local to play offline."
       exit 0;;
     --back)
@@ -24,6 +24,10 @@ while [[ $# -gt 0 ]]; do
     --trees)
       [[ $# -ge 2 ]] || { echo "Missing --trees value." >&2; exit 2; }
       case "$2" in light|thinned|full) trees="$2";; *) echo "Unknown tree density: $2" >&2; exit 2;; esac
+      shift 2;;
+    --player)
+      [[ $# -ge 2 && -n "${2//[[:space:]]/}" && "$2" != --* ]] || { echo "Missing --player name." >&2; exit 2; }
+      export AIGOLFER_PLAYER_NAME="$2"
       shift 2;;
     --stats) play+=("$1"); shift;;
     --no-build-missing) build_missing=0; shift;;

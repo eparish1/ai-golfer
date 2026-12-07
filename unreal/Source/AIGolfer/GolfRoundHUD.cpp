@@ -14,7 +14,9 @@ void AGolfRoundHUD::DrawHUD()
     TArray<FString> Lines;
     float Power=-1.f;
     Walker->RoundHUD(Lines,Power);
-    if(Lines.IsEmpty())return;
+    AGolfWalker::FScorebug Scorebug;
+    const bool bScorebug=Walker->ScorebugHUD(Scorebug);
+    if(Lines.IsEmpty()&&!bScorebug)return;
     const float ScreenW=Canvas->SizeX, ScreenH=Canvas->SizeY;
     if(const auto* Trail=Walker->RoundFlightTrail(); Trail && Trail->Num()>1){
         const double Opacity=Walker->RoundTrailOpacity();
@@ -37,7 +39,7 @@ void AGolfRoundHUD::DrawHUD()
         }
     }
     const float Scale=FMath::Clamp(float(Canvas->SizeX)/1280.f,.68f,1.25f);
-    const float X=24.f*Scale, Y=24.f*Scale, Row=24.f*Scale;
+    const float X=24.f*Scale, Y=24.f*Scale, Row=(bScorebug?19.f:24.f)*Scale;
     const TArray<AGolfWalker::FGreenGridLine>* GridLines=nullptr;
     const TArray<AGolfWalker::FGreenGridBead>* GridBeads=nullptr;
     Walker->GreenGridHUD(GridLines,GridBeads);
@@ -97,24 +99,89 @@ void AGolfRoundHUD::DrawHUD()
                     Guide->bWater?TEXT("WATER"):Guide->bCup?TEXT("CUP"):TEXT("STOP"));
         }else Diamond(Guide->Contact,Carry,6.f*Scale,TEXT("LAND"));
     }
+    float DetailsY=Y;
+    if(bScorebug){
+        // Canvas only: a small, fixed-cost overlay with no viewport capture or widget tree.
+        const float Width=FMath::Min(366.f*Scale,ScreenW-2.f*X);
+        const float Header=60.f*Scale, Stats=43.f*Scale;
+        const FLinearColor Deep(.017f,.065f,.041f,.97f), Rail(.031f,.10f,.064f,.95f);
+        const FLinearColor Gold(.88f,.73f,.40f,1.f), Soft(.73f,.81f,.74f,1.f);
+        const FLinearColor Paper(.96f,.98f,.92f,1.f);
+        const auto Fit=[&](FString Label,float Left,float Top,float MaxW,float Size,FLinearColor Color,bool bRight=false){
+            float TW=0.f,TH=0.f;
+            GetTextSize(Label,TW,TH,nullptr,Size);
+            if(TW>MaxW&&Label.Len()>1){
+                const FString Full=Label;
+                int32 Chars=Label.Len();
+                do{
+                    Label=Full.Left(--Chars)+TEXT("…");
+                    GetTextSize(Label,TW,TH,nullptr,Size);
+                }while(TW>MaxW&&Chars>0);
+            }
+            DrawText(Label,Color,bRight?Left+MaxW-TW:Left,Top,nullptr,Size);
+        };
+        DrawRect(FLinearColor(0,0,0,.28f),X+2.f*Scale,Y+3.f*Scale,Width,Header+Stats);
+        DrawRect(Deep,X,Y,Width,Header);
+        DrawRect(Rail,X,Y+Header,Width,Stats);
+        DrawRect(Gold,X,Y,Width,2.f*Scale);
+        DrawRect(FLinearColor(.21f,.32f,.24f,1.f),X,Y+Header,Width,Scale);
+        const float Pad=13.f*Scale, Right=79.f*Scale, LeftW=Width-Right-2.f*Pad;
+        const FString Hole=FString::Printf(TEXT("NO. %d   |   PAR %d   |   %s"),Scorebug.Hole,
+            Scorebug.Par,*Scorebug.HoleName);
+        Fit(Hole,X+Pad,Y+9.f*Scale,LeftW,.79f*Scale,Gold);
+        Fit(Scorebug.Player,X+Pad,Y+27.f*Scale,LeftW,1.32f*Scale,Paper);
+        const float ScoreX=X+Width-Right-Pad;
+        const FString ScoreLabel=Scorebug.ToPar==0?FString(TEXT("E")):
+            FString::Printf(TEXT("%+d"),Scorebug.ToPar);
+        const FString Through=Scorebug.Through?FString::Printf(TEXT("THRU %d"),Scorebug.Through):
+            FString(TEXT("TO PAR"));
+        Fit(ScoreLabel,ScoreX,Y+7.f*Scale,Right,1.42f*Scale,
+            Scorebug.ToPar<0?Gold:Paper,true);
+        Fit(Through,ScoreX,Y+34.f*Scale,Right,.75f*Scale,Soft,true);
+        const float Divisions[]={0.f,.40f,.74f,1.f};
+        const TCHAR* Captions[]={TEXT("LIE"),TEXT("TO PIN"),TEXT("STROKE")};
+        const FString* Values[]={&Scorebug.Lie,&Scorebug.Distance,&Scorebug.Stroke};
+        for(int32 I=0;I<3;++I){
+            const float Left=X+Width*Divisions[I];
+            if(I>0)DrawRect(FLinearColor(.24f,.35f,.26f,1.f),Left,Y+Header+8.f*Scale,Scale,27.f*Scale);
+            const float Available=Width*(Divisions[I+1]-Divisions[I])-2.f*Pad;
+            Fit(Captions[I],Left+Pad,Y+Header+5.f*Scale,Available,.72f*Scale,Soft);
+            Fit(*Values[I],Left+Pad,Y+Header+19.f*Scale,Available,1.f*Scale,Paper);
+        }
+        DetailsY+=Header+Stats+7.f*Scale;
+    }
     const float Meter=Power>=0.f?Row*1.3f:0.f;
     const float W=FMath::Min(580.f*Scale,float(Canvas->SizeX)-2.f*X);
-    DrawRect(FLinearColor(.017f,.034f,.022f,.87f),X,Y,W,Row*(Lines.Num()+.5f)+Meter);
-    DrawRect(FLinearColor(.85f,.71f,.36f,.94f),X,Y,W,2.f*Scale);
-    for(int32 I=0;I<Lines.Num();++I)
-        DrawText(Lines[I],I==0?FLinearColor(.93f,.86f,.55f):FLinearColor::White,
-            X+10.f*Scale,Y+Row*(I+.12f),nullptr,Scale);
+    float DetailsW=W;
+    const float DetailScale=(bScorebug?.86f:1.f)*Scale;
+    if(bScorebug){
+        float Measured=295.f*Scale;
+        for(const FString& Line:Lines){
+            float TW=0.f,TH=0.f;
+            GetTextSize(Line,TW,TH,nullptr,DetailScale);
+            Measured=FMath::Max(Measured,TW+20.f*Scale);
+        }
+        DetailsW=FMath::Min(W,Measured);
+    }
+    if(!Lines.IsEmpty()||Power>=0.f){
+        DrawRect(FLinearColor(.017f,.034f,.022f,.87f),X,DetailsY,DetailsW,Row*(Lines.Num()+.5f)+Meter);
+        if(!bScorebug)DrawRect(FLinearColor(.85f,.71f,.36f,.94f),X,DetailsY,DetailsW,2.f*Scale);
+        for(int32 I=0;I<Lines.Num();++I)
+            DrawText(Lines[I],I==0?FLinearColor(.93f,.86f,.55f):FLinearColor::White,
+                X+10.f*Scale,DetailsY+Row*(I+.12f),nullptr,DetailScale);
+    }
     if(Power>=0.f){
-        const float BarY=Y+Row*(Lines.Num()+.20f);
-        DrawRect(FLinearColor(.15f,.23f,.17f,1.f),X+10.f*Scale,BarY,W-20.f*Scale,8.f*Scale);
-        DrawRect(FLinearColor(.67f,.86f,.46f,1.f),X+10.f*Scale,BarY,(W-20.f*Scale)*Power,8.f*Scale);
+        const float BarY=DetailsY+Row*(Lines.Num()+.20f);
+        const float BarW=DetailsW-20.f*Scale;
+        DrawRect(FLinearColor(.15f,.23f,.17f,1.f),X+10.f*Scale,BarY,BarW,8.f*Scale);
+        DrawRect(FLinearColor(.67f,.86f,.46f,1.f),X+10.f*Scale,BarY,BarW*Power,8.f*Scale);
         for(int32 Tick=1; Tick<4; ++Tick){
-            const float Mark=X+10.f*Scale+(W-20.f*Scale)*Tick*.25f;
+            const float Mark=X+10.f*Scale+BarW*Tick*.25f;
             DrawLine(Mark,BarY,Mark,BarY+8.f*Scale,FLinearColor(.02f,.06f,.035f,.9f),1.f);
         }
         double TargetCharge;
         if(Walker->PuttTargetCharge(TargetCharge)){
-            const float Mark=X+10.f*Scale+(W-20.f*Scale)*float(TargetCharge);
+            const float Mark=X+10.f*Scale+BarW*float(TargetCharge);
             DrawLine(Mark,BarY-3.f*Scale,Mark,BarY+11.f*Scale,FLinearColor(1.f,.82f,.35f),2.f);
         }
         double FlatFeet,CarryYards;
@@ -126,7 +193,7 @@ void AGolfRoundHUD::DrawHUD()
         DrawText(Caption,FLinearColor::White,X+10.f*Scale,BarY+9.f*Scale,nullptr,.85f*Scale);
     }
     FVector2D Wind;
-    if(ScreenW>W+145.f*Scale && Walker->RoundWind(Wind)){
+    if(ScreenW>FMath::Max(DetailsW,366.f*Scale)+145.f*Scale && Walker->RoundWind(Wind)){
         const float Panel=112.f*Scale, WX=ScreenW-X-Panel, CX=WX+Panel*.5f, CY=Y+38.f*Scale;
         const FVector2D Direction=Wind.GetSafeNormal();
         const FVector2D Side(-Direction.Y,Direction.X);

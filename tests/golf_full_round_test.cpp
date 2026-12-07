@@ -11,6 +11,13 @@ int main() {
     assert(!card.enterNine(player,backPar,10));
     assert(card.enterNine(player,frontPar,1) && player.hole()==1);
     assert(!card.post(player));
+    assert(scoreToPar(player,&card).relative==0 && scoreToPar(player).holes==0);
+    Round standalone;
+    assert(standalone.start(frontPar,1));
+    for(int i=0;i<3;++i)assert(standalone.strike());
+    assert(scoreToPar(standalone).relative==0 && scoreToPar(standalone).holes==0);
+    assert(standalone.holeOut());
+    assert(scoreToPar(standalone).relative==-1 && scoreToPar(standalone).holes==1);
     for(int hole=1;hole<=9;++hole){
         assert(player.hole()==hole);
         for(int stroke=0;stroke<frontPar[hole-1];++stroke)assert(player.strike());
@@ -24,6 +31,8 @@ int main() {
     assert(!copy.enterNine(back,frontPar,1));
     assert(copy.enterNine(back,backPar,10) && back.hole()==10);
     assert(copy.scores[1]==6 && copy.strokes(1,9)==37);
+    assert(scoreToPar(back,&copy).relative==1 && scoreToPar(back,&copy).holes==9);
+    assert(scoreToPar(back).relative==0 && scoreToPar(back).holes==0);
     for(int hole=10;hole<=18;++hole){
         assert(back.hole()==hole);
         for(int stroke=0;stroke<backPar[hole-10];++stroke)assert(back.strike());

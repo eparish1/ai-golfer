@@ -27,6 +27,7 @@ cat > "$t/scripts/setup-front-nine.sh" <<'FRONT'
 set -eu
 if [[ "${1:-}" == --play ]]; then
   printf '%s\n' PLAY "$@"
+  printf 'player=%s\n' "${AIGOLFER_PLAYER_NAME:-}"
 else
   printf '%s\n' FRONT_SETUP "$@"
   python3 scripts/make-fixture.py 1 front-nine
@@ -86,7 +87,10 @@ done
 captions="$(bash scripts/play-full-course.sh --no-build-missing -- --commentary-captions-only)"
 grep -Fxq -- --commentary-captions-only <<<"$captions"
 grep -Fxq -- --commentary-every-line <<<"$captions"
-full="$(bash scripts/play-full-course.sh --no-build-missing --trees full)"
+if bash scripts/play-full-course.sh --player --stats; then exit 1; fi
+if bash scripts/play-full-course.sh --player '   '; then exit 1; fi
+full="$(bash scripts/play-full-course.sh --no-build-missing --trees full --player 'Eric Parish')"
+grep -Fxq 'player=Eric Parish' <<<"$full"
 grep -Fxq -- -GolfFullRound <<<"$full"
 ! grep -Fxq -- -GolfLightTrees <<<"$full"
 ! grep -Fxq -- -GolfTreeRenderBudget <<<"$full"

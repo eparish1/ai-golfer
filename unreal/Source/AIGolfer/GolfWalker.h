@@ -27,6 +27,11 @@ class AIGOLFER_API AGolfWalker : public ACharacter
 public:
     AGolfWalker();
     virtual void Tick(float DeltaSeconds) override;
+    struct FScorebug {
+        FString Player, HoleName, Lie, Distance, Stroke;
+        int32 Hole=0, Par=0, ToPar=0, Through=0;
+    };
+    bool ScorebugHUD(FScorebug& Data) const;
     void RoundHUD(TArray<FString>& Lines, float& Power) const;
     void AddBroadcastCaption(TArray<FString>& Lines) const;
     struct FGreenGridLine { FVector A, B; bool bCenter; };
@@ -173,6 +178,8 @@ private:
     golf::Round Round;
     FVector CupPoint=FVector::ZeroVector, PriorLie=FVector::ZeroVector;
     FVector CupNormal=FVector::UpVector;
+    FString ScorebugPlayer=TEXT("Player");
+    bool WantsScorebug() const;
     bool bSundayPin=false;
     bool bHasPriorLie=false, bRoundReady=false, bShowScorecard=false, bCharging=false;
     bool bWasMoving=false;

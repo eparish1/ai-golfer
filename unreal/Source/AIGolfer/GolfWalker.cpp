@@ -1,5 +1,7 @@
 #include "GolfWalker.h"
 #include "GolfCoursePaths.h"
+#include "GolfRoundSession.h"
+#include "HAL/PlatformMisc.h"
 #include "GolfBall.h"
 #include "GolfConditions.h"
 #include "GolfGreenGrid.h"
@@ -76,6 +78,12 @@ void AGolfWalker::StopSprint() { GetCharacterMovement()->MaxWalkSpeed = 420; }
 void AGolfWalker::BeginPlay()
 {
     Super::BeginPlay();
+    FString DisplayName=FPlatformMisc::GetEnvironmentVariable(TEXT("AIGOLFER_PLAYER_NAME"));
+    DisplayName.ReplaceInline(TEXT("\r"),TEXT(" "));
+    DisplayName.ReplaceInline(TEXT("\n"),TEXT(" "));
+    DisplayName.ReplaceInline(TEXT("\t"),TEXT(" "));
+    DisplayName.TrimStartAndEndInline();
+    if(!DisplayName.IsEmpty())ScorebugPlayer=DisplayName.Left(40);
     SetupBroadcast();
     TeeLocation = GetActorLocation();
     TeeRotation = GetActorRotation();
@@ -712,6 +720,34 @@ bool AGolfWalker::RoundWind(FVector2D& RelativeMph) const {
     RelativeMph=FVector2D(Wind.right,-Wind.forward)/.44704;
     return true;
 }
+bool AGolfWalker::WantsScorebug() const {
+    return bRoundReady && Holes.IsValidIndex(static_cast<int32>(Round.index)) &&
+        !bShowLeaderboard && !bShowScorecard && !bHoleSelector && ReferenceView<0 &&
+        Round.phase==golf::RoundPhase::Playing;
+}
+bool AGolfWalker::ScorebugHUD(FScorebug& Data) const {
+    if(!WantsScorebug())return false;
+    const auto& Hole=Holes[static_cast<int32>(Round.index)];
+    const auto Score=golf::scoreToPar(Round,bFullRound && FullSession?&FullSession->Card:nullptr);
+    Data.Player=ScorebugPlayer;
+    Data.HoleName=Hole.Name;
+    Data.Hole=Round.hole();
+    Data.Par=Hole.Par;
+    Data.ToPar=Score.relative;
+    Data.Through=Score.holes;
+    Data.Lie=Data.Distance=Data.Stroke=TEXT("-");
+    if(!IsValid(Ball))return true;
+    const bool bMoving=Ball->IsMoving(), bRelief=Ball->NeedsRelief();
+    Data.Lie=bRelief?(Ball->IsInWater()?TEXT("Water"):TEXT("Out of bounds")):
+        bMoving?TEXT("In motion"):Round.strokes==0?TEXT("Tee"):LieName(Ball->LieSurface());
+    Data.Stroke=FString::FromInt(Round.strokes+(bMoving||bRelief?0:1));
+    if(!bRelief){
+        const double Yards=FVector::Dist2D(CupPoint,Ball->GetActorLocation())/91.44;
+        Data.Distance=(ClubIndex==PutterIndex || Ball->IsOnGreen())
+            ? FString::Printf(TEXT("%.1f ft"),3.*Yards) : FString::Printf(TEXT("%.0f yd"),Yards);
+    }
+    return true;
+}
 void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
     Power=bCharging&&!UsesClassicSwing()?ShotPower():-1.f;
     if(Holes.IsEmpty()){
@@ -753,9 +789,10 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
         if(Round.phase==golf::RoundPhase::Playing && !bCharging)
             Lines.Add(UTF8_TO_TCHAR(Event.conditions));
     }
+    const bool bScorebug=WantsScorebug();
     switch(Round.phase) {
     case golf::RoundPhase::Playing:
-        Lines.Add(FString::Printf(TEXT("HOLE %d  |  %s  |  PAR %d  |  %s"),Round.hole(),*Hole.Name,Hole.Par,
+        if(!bScorebug)Lines.Add(FString::Printf(TEXT("HOLE %d  |  %s  |  PAR %d  |  %s"),Round.hole(),*Hole.Name,Hole.Par,
             bSundayPin?TEXT("Sunday pins"):TEXT("Practice pins")));
         if(IsValid(Ball)){
             const double Yards=FVector::Dist2D(CupPoint,Ball->GetActorLocation())/91.44;
@@ -763,7 +800,8 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
             const auto Short=ActiveShortStyle();
             const bool bShort=Short!=golf::ShortStyle::Full;
             if(bPutting){
-                Lines.Add(FString::Printf(TEXT("Putter  /  %.1f ft to cup  /  Stroke %d"),3.*Yards,Round.strokes+(Ball->IsMoving()?0:1)));
+                if(bScorebug)Lines.Add(TEXT("Putter"));
+                else Lines.Add(FString::Printf(TEXT("Putter  /  %.1f ft to cup  /  Stroke %d"),3.*Yards,Round.strokes+(Ball->IsMoving()?0:1)));
                 if(!Ball->NeedsRelief()&&!Ball->IsMoving()){
                     Lines.Add(FString::Printf(TEXT("%s (%d ft flat)  /  X: pace  /  C: view"),
                         PuttRange==golf::PuttRange::Touch?TEXT("Touch"):TEXT("Lag"),
@@ -772,18 +810,20 @@ void AGolfWalker::RoundHUD(TArray<FString>& Lines,float& Power) const {
                 }
             }else if(bShort){
                 const auto Profile=golf::shortProfile(Short,Ball->LieSurface());
-                Lines.Add(FString::Printf(TEXT("%s%s   /   %.1f yd to pin"),ShortName(Short),
-                    ShortChoice==golf::ShortChoice::Auto?TEXT(" (auto)"):TEXT(""),Yards));
+                const FString Shot=FString(ShortName(Short))+
+                    (ShortChoice==golf::ShortChoice::Auto?TEXT(" (auto)"):TEXT(""));
+                Lines.Add(bScorebug?Shot:FString::Printf(TEXT("%s   /   %.1f yd to pin"),*Shot,Yards));
                 Lines.Add(FString::Printf(TEXT("Carry %.1f-%.0f yd | Z: shot type"),Profile.minYards,Profile.maxYards));
                 if(ShortPreviewHUD())Lines.Add(TEXT("White: first contact | Gold: projected finish"));
-            }else Lines.Add(FString::Printf(TEXT("%s   /   %.1f yd to pin   /   %d strokes"),Clubs[ClubIndex].Name,Yards,Round.strokes));
+            }else Lines.Add(bScorebug?FString(Clubs[ClubIndex].Name):
+                FString::Printf(TEXT("%s   /   %.1f yd to pin   /   %d strokes"),Clubs[ClubIndex].Name,Yards,Round.strokes));
             if(!Ball->NeedsRelief()&&!Ball->IsMoving()){
                 FVector Normal;
                 if(ClubIndex==PutterIndex && Controller && Ball->LieNormal(Normal)){
                     const auto Grade=golf::gradePercent({Normal.X,Normal.Y,Normal.Z},Controller->GetControlRotation().Yaw);
-                    Lines.Add(FString::Printf(TEXT("%s  |  %+.1f%% ahead   %+.1f%% to the right"),
-                        LieName(Ball->LieSurface()),Grade.forward,Grade.right));
-                }else Lines.Add(FString::Printf(TEXT("Lie: %s"),LieName(Ball->LieSurface())));
+                    Lines.Add(FString::Printf(TEXT("Slope: %+.1f%% ahead   %+.1f%% to the right"),Grade.forward,Grade.right));
+                    if(!bScorebug)Lines.Add(FString::Printf(TEXT("Lie: %s"),LieName(Ball->LieSurface())));
+                }else if(!bScorebug)Lines.Add(FString::Printf(TEXT("Lie: %s"),LieName(Ball->LieSurface())));
             }
             if(Ball->HasShotData()&&!Ball->IsMoving()&&!(bPutting && bPuttView)){
                 double Carry, Total;

@@ -47,4 +47,17 @@ struct FullRound {
         return n;
     }
 };
+
+struct ScoreToPar {
+    int relative;
+    int holes;
+};
+// Only posted holes count. Current strokes and penalties show in the shot field;
+// they become part of the score to par when the hole is completed.
+inline ScoreToPar scoreToPar(const Round& round,const FullRound* card=nullptr) {
+    if(card)return {card->strokes()-card->completedPar(),card->posted};
+    int holes=0;
+    for(int score:round.scores)if(score>0)++holes;
+    return {round.total()-round.completedPar(),holes};
+}
 }

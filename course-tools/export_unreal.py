@@ -64,7 +64,7 @@ def height_at(grid, x, y, spacing):
                  +v*((1-u)*grid[iy+1,ix]+u*grid[iy+1,ix+1]))
 
 
-def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0, bridge_config=None, solar_time=None, water_features=None, water_spacing=.5, terrain_interpolation="bilinear"):
+def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None, water_levels=None, art_direction=False, bunker_depth=0.0, bridge_config=None, solar_time=None, water_features=None, water_spacing=.5, terrain_interpolation="bilinear", raster_water=True):
     course = json.loads(Path(course_path).read_text())
     if course.get("schema_version") != 1 or size not in SIZES:
         raise ValueError("Unsupported course schema or landscape dimensions")
@@ -139,18 +139,22 @@ def build(course_path, out, size=505, surface=None, scenery=None, viewpoint=None
         def terrain_cm(x,y):
             return 100*height_at(decoded,x/100*(size-1)*spacing/x_extent,
                                  y/100*(size-1)*spacing/y_extent,spacing)
-        water_mask=np.all(rgb==PALETTE["water"],axis=2)
-        if water_features:
-            water_mask=refine_mask(course,json.loads(Path(water_features).read_text()),water_spacing)
-        water_info=build_water(water_mask,
-            (100*cols*spacing,100*rows*spacing),(100*x_extent,100*y_extent),
-            terrain_cm,overrides=water_levels,merge_runs=bool(water_features))
-        if water_levels:
-            missing=set(water_levels)-{b["id"] for b in water_info["bodies"]}
-            if missing:
-                raise ValueError("Water level overrides refer to unknown body IDs: "+str(sorted(missing)))
-        water_info['shoreline_source']='mapped polygons' if water_features else 'classified surface raster'
-        water_info['pixel_spacing_m']=[cols*spacing/water_mask.shape[1],rows*spacing/water_mask.shape[0]]
+        if raster_water:
+            water_mask=np.all(rgb==PALETTE["water"],axis=2)
+            if water_features:
+                water_mask=refine_mask(course,json.loads(Path(water_features).read_text()),water_spacing)
+            water_info=build_water(water_mask,
+                (100*cols*spacing,100*rows*spacing),(100*x_extent,100*y_extent),
+                terrain_cm,overrides=water_levels,merge_runs=bool(water_features))
+            if water_levels:
+                missing=set(water_levels)-{b["id"] for b in water_info["bodies"]}
+                if missing:
+                    raise ValueError("Water level overrides refer to unknown body IDs: "+str(sorted(missing)))
+            water_info['shoreline_source']='mapped polygons' if water_features else 'classified surface raster'
+            water_info['pixel_spacing_m']=[cols*spacing/water_mask.shape[1],rows*spacing/water_mask.shape[0]]
+        else:
+            # Large coastal water is exported separately as a clipped polygon.
+            water_info={"schema_version":1,"bodies":[],"shoreline_source":"external polygon mesh"}
         (out/"water.json").write_text(json.dumps(water_info,separators=(",",":")))
         classified = np.zeros((size,size),dtype=bool)
         for name,color in PALETTE.items():

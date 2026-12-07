@@ -206,6 +206,16 @@ optional `--player` name can be used in the welcome and a few standout moments.
 The launcher keeps your name out of requests sent to ChatGPT; if live speech
 isn't configured, you'll see the name in captions and hear a recorded fallback.
 
+### Try the Tea Olive turf
+
+With Unreal closed, run `bash scripts/update-tea-olive-turf.sh --preview`
+on an existing Augusta front nine. The first pass compiles a small editor
+helper. It keeps the original material and backs up the map, then swaps just
+the albedo texture in a duplicated material. No new shader samples, grass
+instances, or terrain rebuild. For an A/B comparison, use the same graphics
+profile and start on No. 1; fully close the game and rerun that script with
+`--baseline` to restore the exact original material without a new bake.
+
 ### Play all 18 holes directly
 
 With Unreal closed, run:

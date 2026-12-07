@@ -5,6 +5,9 @@
 #include "Landscape.h"
 #include "LandscapeInfo.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpressionTextureSample.h"
+#include "Engine/Texture2D.h"
 #include "Misc/FileHelper.h"
 #include "ScopedTransaction.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -117,4 +120,30 @@ int32 UGolfLandscapeLibrary::CountMeshTriangles(UStaticMesh* Mesh, int32 LODInde
     if (!Mesh || !Mesh->GetRenderData() || !Mesh->GetRenderData()->LODResources.IsValidIndex(LODIndex))
         return -1;
     return Mesh->GetRenderData()->LODResources[LODIndex].GetNumTriangles();
+}
+
+bool UGolfLandscapeLibrary::ReplaceTeaOliveSurface(UMaterial* Preview, const FString& SourceName, UTexture2D* Baked)
+{
+    const FString Folder=TEXT("/Game/AIGolfer/Generated/AugustaFrontNine/TurfPreview/");
+    if (!Preview || !Baked || !Preview->GetPathName().StartsWith(Folder+TEXT("M_TeaOlive_"))
+        || !Baked->GetPathName().StartsWith(Folder+TEXT("T_TeaOliveSurface_"))
+        || !SourceName.StartsWith(TEXT("T_Surface_"))) return false;
+
+    UMaterialExpressionTextureSample* Match=nullptr;
+    for (const auto& Expression : Preview->GetExpressions())
+    {
+        auto* Sample=Cast<UMaterialExpressionTextureSample>(Expression.Get());
+        if (Sample && Sample->Texture && Sample->Texture->GetName()==SourceName)
+        {
+            if (Match) return false;
+            Match=Sample;
+        }
+    }
+    if (!Match) return false;
+    Preview->Modify();
+    Match->Modify();
+    Match->Texture=Baked;
+    Preview->PostEditChange();
+    Preview->MarkPackageDirty();
+    return true;
 }

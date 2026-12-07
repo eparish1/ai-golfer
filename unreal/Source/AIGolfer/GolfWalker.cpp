@@ -3,6 +3,8 @@
 #include "GolfRoundSession.h"
 #include "HAL/PlatformMisc.h"
 #include "GolfBall.h"
+#include "GolfPinVisual.h"
+#include "Engine/StaticMeshActor.h"
 #include "GolfConditions.h"
 #include "GolfGreenGrid.h"
 #include "Engine/Engine.h"
@@ -95,6 +97,9 @@ void AGolfWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     StopFollowCamera(false);
     if(IsValid(FollowCamera))FollowCamera->Destroy();
+    if(IsValid(PinVisual))PinVisual->Destroy();
+    if(IsValid(FlagPole))FlagPole->Destroy();
+    if(IsValid(PinFlag))PinFlag->Destroy();
     ClearBroadcast();
     Super::EndPlay(EndPlayReason);
 }
@@ -635,9 +640,8 @@ void AGolfWalker::Tick(float DeltaSeconds){
     TickFullRoundTurn();
     DrawPuttingRead();
     TickShortPreview();
-    // The cup's ground hit was already validated when this tee was loaded.
-    // The flag remains visible at distance; only draw the lip close to play.
-    if(Round.phase==golf::RoundPhase::Playing && !Ball->IsHoled()
+    // Debug marker only when the runtime pin mesh had to use its stock fallback.
+    if(!IsValid(PinVisual) && Round.phase==golf::RoundPhase::Playing && !Ball->IsHoled()
        && FVector::DistSquared(GetActorLocation(),CupPoint)<=2500.*2500.){
         const FVector Axis=FVector::CrossProduct(CupNormal,FVector::ForwardVector).GetSafeNormal();
         DrawDebugCircle(GetWorld(),CupPoint+CupNormal*1.5,5.4,32,FColor::Black,false,0.,0,2.f,
@@ -732,7 +736,11 @@ void AGolfWalker::GoToBall(){
 }
 bool AGolfWalker::RoundTarget(FVector& Target) const {
     if(!bRoundReady||bShowLeaderboard||Round.phase!=golf::RoundPhase::Playing||ReferenceView>=0)return false;
-    Target=CupPoint+FVector(0,0,ClubIndex==PutterIndex?18.:150.);
+    if(IsValid(PinVisual)){
+        // Read the actual cup and flag up close; keep the HUD aid for long shots.
+        if(FVector::DistSquared2D(GetActorLocation(),CupPoint)<1800.*1800.)return false;
+        Target=CupPoint+FVector(0,0,220.);
+    }else Target=CupPoint+FVector(0,0,ClubIndex==PutterIndex?18.:150.);
     return true;
 }
 const TArray<FVector>* AGolfWalker::RoundFlightTrail() const {

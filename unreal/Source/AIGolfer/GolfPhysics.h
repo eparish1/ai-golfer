@@ -16,6 +16,7 @@ inline double norm(Vec v){return std::sqrt(dot(v,v));}
 inline Vec unit(Vec v){double l=norm(v);return l>1e-12?v/l:Vec{};}
 constexpr double Pi=3.14159265358979323846, Radius=.021335, Mass=.04593, G=9.80665;
 constexpr double Dt=1./240.;
+constexpr double CupRadius=.054;
 enum class Surface { Rough, Fairway, Tee, Green, Bunker, Water, Path, Woodland };
 enum class Phase { Rest, Flight, Roll, Water, OutOfBounds, Holed };
 struct Ground { double restitution, friction, rollDecel, tangentialRetention; };
@@ -59,7 +60,7 @@ inline Ball putt(Vec pos, double speed, double yawDeg, Vec normal) {
 // The terrain stays solid, so the cup is a gameplay capture zone. Use the
 // swept segment to avoid skipping the cup at a low frame rate or along a slope.
 inline bool capturesCup(Vec from, Vec to, Vec cup, double speed) {
-    constexpr double CupRadius=.054, MaxSpeed=1.8;
+    constexpr double MaxSpeed=1.8;
     if (speed>MaxSpeed) return false;
     const Vec d=to-from;
     const double xy=d.x*d.x+d.y*d.y;

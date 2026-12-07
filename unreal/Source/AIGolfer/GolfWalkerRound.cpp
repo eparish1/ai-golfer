@@ -2,6 +2,7 @@
 #include "GolfCoursePaths.h"
 #include "GolfSundayPins.h"
 #include "GolfBall.h"
+#include "GolfPinVisual.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -256,6 +257,24 @@ void AGolfWalker::AdvanceRound()
 
 void AGolfWalker::PlaceFlag()
 {
+    if(!IsValid(PinVisual)){
+        FActorSpawnParameters Spawn;
+        Spawn.Owner=this;
+        Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        PinVisual=GetWorld()->SpawnActor<AGolfPinVisual>(AGolfPinVisual::StaticClass(),
+            CupPoint,FRotator::ZeroRotator,Spawn);
+    }
+    if(IsValid(PinVisual)){
+        const bool bPebbleFlag=GetWorld()->GetMapName().Contains(TEXT("PebbleBeach"));
+        if(PinVisual->Place(CupPoint,CupNormal,CourseWind,bPebbleFlag)){
+            if(IsValid(FlagPole))FlagPole->Destroy();
+            if(IsValid(PinFlag))PinFlag->Destroy();
+            return;
+        }
+        PinVisual->Destroy();
+        PinVisual=nullptr;
+    }
+    // The engine vertex-color material can be stripped in some cooked builds.
     if(!IsValid(FlagPole)){
         FActorSpawnParameters Spawn;
         Spawn.Owner=this;

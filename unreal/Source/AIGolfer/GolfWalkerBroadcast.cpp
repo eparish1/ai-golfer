@@ -1,6 +1,7 @@
 #include "GolfWalker.h"
 #include "GolfCoursePaths.h"
 #include "GolfBall.h"
+#include "Engine/World.h"
 #include "Dom/JsonObject.h"
 #include "Components/AudioComponent.h"
 #include "HAL/FileManager.h"

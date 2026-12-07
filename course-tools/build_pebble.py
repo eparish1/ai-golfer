@@ -5,6 +5,8 @@ import math
 from pathlib import Path
 import urllib.parse
 import urllib.request
+import urllib.error
+import time
 
 import numpy as np
 import rasterio
@@ -112,7 +114,14 @@ def terrain(source, target, ocean, bounds, spacing, reuse):
                 for i,(win,expected,url) in enumerate(parts):
                     part=source.with_name(f"usgs-part-{i}.tif")
                     try:
-                        download(url,part)
+                        for attempt in range(3):
+                            try:
+                                download(url,part)
+                                break
+                            except (urllib.error.URLError,TimeoutError) as error:
+                                if attempt==2 or (isinstance(error,urllib.error.HTTPError) and error.code<500):
+                                    raise
+                                time.sleep(2**attempt)
                         with rasterio.open(part) as ds:
                             if (ds.crs is None or ds.crs.to_epsg()!=26910 or ds.count!=1 or
                                     ds.shape!=(win.height,win.width) or

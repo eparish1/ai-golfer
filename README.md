@@ -183,7 +183,8 @@ for Python prerequisites.
 
 The Clubhouse defaults to **Balanced**: a 1600×900 window, 85% render scale,
 30 FPS cap, shadow quality 2 with 1536-pixel sun shadow maps, and screen-space
-reflections instead of Lumen. It retains authored tree density and draw distances.
+reflections instead of Lumen. It retains authored tree density and draw distances. Use `--render-scale 75`
+to lower the pixel cost without changing lighting, shadow settings, or trees.
 Use `--profile air` for the older lighter profile or `--profile standard`
 without `--stats` if passing custom Unreal `-ExecCmds`. Use
 `--trees thinned` for fewer trees without shortening their draw distance or

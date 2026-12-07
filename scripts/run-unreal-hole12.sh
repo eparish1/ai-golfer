@@ -15,6 +15,13 @@ esac
 profile="${AIGOLFER_QUALITY_PROFILE:-standard}"
 case "$profile" in balanced|lumen-lite|air|air-lite|standard) ;; *) echo "Unknown quality profile: $profile" >&2; exit 2;; esac
 stats="${AIGOLFER_SHOW_FRAME_STATS:-0}"
+render_scale="${AIGOLFER_RENDER_SCALE:-}"
+if [[ -n "$render_scale" ]]; then
+  case "$render_scale" in
+    [5-9][0-9]|100) ;;
+    *) echo "Render scale must be a whole number from 50 to 100." >&2; exit 2;;
+  esac
+fi
 commentary=local
 commentary_density=highlights
 commentary_voice=0
@@ -40,10 +47,10 @@ if [[ "$mode" == play ]]; then
     echo "No generated map at $map. Run its setup first." >&2
     exit 1
   fi
-  if [[ "$profile" != standard || "$stats" == 1 ]]; then
+  if [[ "$profile" != standard || "$stats" == 1 || -n "$render_scale" ]]; then
     for arg in "$@"; do
       case "$arg" in -[Ee][Xx][Ee][Cc][Cc][Mm][Dd][Ss]=*|-[Ee][Xx][Ee][Cc][Cc][Mm][Dd][Ss])
-        echo "This launch supplies -ExecCmds; use --profile standard without --stats for custom console commands." >&2
+        echo "This launch supplies -ExecCmds; use --profile standard without --stats or --render-scale for custom console commands." >&2
         exit 2;;
       esac
     done
@@ -118,11 +125,11 @@ elif [[ "$mode" == play ]]; then
   if [[ "$profile" == balanced ]]; then
     # Keep the Standard window size and authored trees. This is the approved
     # baseline; do not mix in the Air overrides (AA, grass, or foliage LOD).
-    cmds="sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage 85,t.MaxFPS 30"
-    echo "Graphics: balanced (1600x900, 85% render scale, screen-space reflections, Lumen off, 30 FPS cap)."
+    cmds="sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.Lumen.DiffuseIndirect.Allow 0,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage ${render_scale:-85},t.MaxFPS 30"
+    echo "Graphics: balanced (1600x900, ${render_scale:-85}% render scale, screen-space reflections, Lumen off, 30 FPS cap)."
   elif [[ "$profile" == lumen-lite ]]; then
     # Change bounce lighting only for an A/B against Balanced.
-    cmds="sg.GlobalIlluminationQuality 2,sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.DynamicGlobalIlluminationMethod 1,r.Lumen.HardwareRayTracing 0,r.Lumen.DiffuseIndirect.Allow 1,r.Lumen.ScreenProbeGather.DownsampleFactor 32,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage 85,t.MaxFPS 30"
+    cmds="sg.GlobalIlluminationQuality 2,sg.ShadowQuality 2,r.Shadow.MaxCSMResolution 1536,r.DynamicGlobalIlluminationMethod 1,r.Lumen.HardwareRayTracing 0,r.Lumen.DiffuseIndirect.Allow 1,r.Lumen.ScreenProbeGather.DownsampleFactor 32,r.Lumen.Reflections.Allow 0,r.ReflectionMethod 2,r.SSR.Quality 2,r.ScreenPercentage ${render_scale:-85},t.MaxFPS 30"
     echo "Graphics: lumen-lite (software Lumen bounce light only, fewer lighting probes, 30 FPS cap)."
   elif [[ "$profile" != standard ]]; then
     # Apply scalability groups first, then session-only overrides.
@@ -138,6 +145,7 @@ elif [[ "$mode" == play ]]; then
       effects=0
       lod=0.50
     fi
+    percent="${render_scale:-$percent}"
     # Full tree mode retains normal LOD transitions, but doesn't pull them toward the camera.
     if [[ "${AIGOLFER_AUTHORED_TREE_LODS:-0}" == 1 ]]; then lod=1.0; fi
     cmds="sg.GlobalIlluminationQuality 0,sg.ReflectionQuality 0,sg.ShadowQuality $shadow,sg.PostProcessQuality 1,sg.EffectsQuality $effects"
@@ -145,6 +153,8 @@ elif [[ "$mode" == play ]]; then
     cmds="$cmds,grass.Enable 0,grass.FlushCache,foliage.LODDistanceScale $lod"
     cmds="$cmds,r.ScreenPercentage $percent,r.AntiAliasingMethod 2,t.MaxFPS 30"
     echo "Graphics: $profile (no landscape grass or Lumen, $percent% render scale, 30 FPS cap)."
+  elif [[ -n "$render_scale" ]]; then
+    cmds="r.ScreenPercentage $render_scale"
   fi
   if [[ "$stats" == 1 ]]; then cmds="${cmds:+$cmds,}stat fps,stat unit"; fi
   if [[ -n "$cmds" ]]; then set -- "-ExecCmds=$cmds" "$@"; fi

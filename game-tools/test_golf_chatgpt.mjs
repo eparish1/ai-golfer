@@ -38,7 +38,7 @@ test("streams one stateless prompt and reuses the selected model",async()=>{
 
 test("overlong stream is cancelled; plan usage limit clearly disables remote calls",async()=>{
     const client={getSession:async()=>({sharing:true}),listModels:async()=>[{slug:"gpt-6-luna"}],
-        async streamResponse(o){o.onDelta("a".repeat(126));o.signal.throwIfAborted();}};
+        async streamResponse(o){o.onDelta("a".repeat(181));o.signal.throwIfAborted();}};
     assert.equal((await boundedComment(client,payload)).line,null);
     client.streamResponse=async()=>{throw {code:"subscription_sharing_usage_limit_exceeded"};};
     assert.equal((await boundedComment(client,payload)).disabled,"usage_limit");
@@ -57,4 +57,14 @@ test("a generic throttle does not disable later ChatGPT calls",async()=>{
     const later=await boundedComment(client,{...payload,model:first.model});
     assert.equal(later.line,"It finds the water.");
     assert.equal(requests,2);
+});
+
+test("an empty model reply and a denied session have distinct diagnostics",async()=>{
+    const client={getSession:async()=>({sharing:true}),listModels:async()=>[{slug:"gpt-6-luna"}],
+        streamResponse:async()=>({text:"  "})};
+    assert.equal((await boundedComment(client,payload)).reason,"empty_response");
+    client.streamResponse=async()=>{throw {status:403};};
+    const denied=await boundedComment(client,payload);
+    assert.equal(denied.disabled,"not_authorized");
+    assert.equal(denied.detail,"http_403");
 });

@@ -91,6 +91,7 @@ class CommentaryTest(unittest.TestCase):
         self.assertEqual(model_line(payload("That will be hard work from there.")),"That will be hard work from there.")
         for line in ('"Quoted!"',"Starts fine. Keeps going.","Twenty words "*12,"At 50 yards it spins back.","Line\nbreak."):
             self.assertIsNone(model_line(payload(line)))
+        self.assertEqual(model_line(payload("That’s well placed.")),"That's well placed.")
         self.assertIsNone(model_line({**payload("That finds water."),"status":"incomplete"}))
 
     def test_real_loopback_path_and_fallback_without_upstream(self):

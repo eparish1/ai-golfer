@@ -182,7 +182,8 @@ def model_line(data):
 def clean_line(line):
     if not isinstance(line,str):
         return None
-    line=line.strip()
+    # Repair typography, never loosen the ASCII surface crossing into Unreal.
+    line=line.translate(str.maketrans({"’":"'","‘":"'","–":"-","—":" - "," ":" "})).strip()
     if not 4<=len(line)<=125 or any(not (c.isascii() and (c.isalpha() or c in " ,.'-?")) for c in line):
         return None
     words=line.split()
@@ -394,7 +395,14 @@ class PlanCommentary:
             self.disabled=True
             reason={"usage_limit":"usage limit reached","not_authorized":"plan permission unavailable",
                     "no_model":"no eligible Luna model available"}[state]
-            print(f"ChatGPT commentary: {reason}. Local commentary for this session. Manage usage: {USAGE_URL}",
+            detail=info.get("detail")
+            auth_details={"sign_in_required":"sign-in required", "sharing_off":"plan sharing is off",
+                          "http_401":"sign-in rejected (HTTP 401)", "http_403":"access denied (HTTP 403)"}
+            if state=="not_authorized" and isinstance(detail,str):
+                reason=auth_details.get(detail,reason)
+            followup=(" Check: bash scripts/setup-chatgpt-commentary.sh status." if state=="not_authorized"
+                      else f" Manage usage: {USAGE_URL}")
+            print(f"ChatGPT commentary: {reason}. Local commentary for this session.{followup}",
                   file=sys.stderr,flush=True)
         line=clean_line(info.get("line"))
         reason_code=info.get("reason")
@@ -409,8 +417,11 @@ class PlanCommentary:
                       file=sys.stderr,flush=True)
             else:
                 reason={"deadline":"response timed out","too_long":"response too long",
-                        "helper_error":"local sign-in helper unavailable","request_error":"request failed"}.get(
+                        "helper_error":"local sign-in helper unavailable","request_error":"request failed",
+                        "empty_response":"model returned empty text"}.get(
                             reason_code if isinstance(reason_code,str) else "", "no usable line returned")
+                if isinstance(info.get("line"),str) and info["line"].strip():
+                    reason="generated text didn't fit the spoken-line format"
                 if reason_code=="deadline":
                     reported_phase=info.get("phase")
                     phase={"model_discovery":"looking up the model","model_response":"waiting for the model",

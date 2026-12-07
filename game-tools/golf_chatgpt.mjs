@@ -11,6 +11,7 @@ const runtime=join(here,"..","data","commentary-runtime");
 const usageURL="https://chatgpt.com/settings/usage";
 // Leave headroom for helper startup/keychain and Python loopback overhead.
 export const commentaryDeadlineMs=6000;
+const maxDraftLength=180;
 export const allowedModels=["gpt-6-luna","gpt-5.6-luna"];
 
 export function pickModel(entries) {
@@ -50,13 +51,16 @@ export async function boundedComment(client,config) {
     if(!config || (config.model!==null && !allowedModels.includes(config.model)) ||
        typeof config.input!=="string" || config.input.length>720 ||
        typeof config.instructions!=="string" || config.instructions.length>720)throw Error("invalid_comment");
-    if(!(await client.getSession()).sharing)return {line:null,disabled:"not_authorized"};
     let model=config.model;
     const controller=new AbortController();
-    const signal=AbortSignal.any([AbortSignal.timeout(commentaryDeadlineMs),controller.signal]);
+    let signal;
     let length=0;
-    let phase="model_discovery";
+    let phase="sdk_session";
     try {
+        if(!(await client.getSession()).sharing)
+            return {line:null,disabled:"not_authorized",detail:"sharing_off"};
+        phase="model_discovery";
+        signal=AbortSignal.any([AbortSignal.timeout(commentaryDeadlineMs),controller.signal]);
         if(model===null)model=pickModel(await client.listModels({signal}));
         if(model===null)return {line:null,disabled:"no_model"};
         phase="model_response";
@@ -67,19 +71,22 @@ export async function boundedComment(client,config) {
             signal,
             onDelta(delta) {
                 length+=delta.length;
-                if(length>125)controller.abort();
+                if(length>maxDraftLength)controller.abort();
             },
         });
-        return {line:result.text.length<=125?result.text:null,model};
+        const line=typeof result?.text==="string"?result.text.trim():"";
+        if(!line)return {line:null,model,reason:"empty_response"};
+        return line.length<=maxDraftLength?{line,model}:{line:null,model,reason:"too_long"};
     }catch(error) {
         if(error?.code==="subscription_sharing_usage_limit_exceeded")
             return {line:null,model,disabled:"usage_limit"};
-        if(error?.code==="sign_in_required" || error?.code==="sharing_not_enabled" ||
-           error?.status===401 || error?.status===403)
-            return {line:null,model,disabled:"not_authorized"};
+        if(error?.code==="sign_in_required")return {line:null,model,disabled:"not_authorized",detail:"sign_in_required"};
+        if(error?.code==="sharing_not_enabled")return {line:null,model,disabled:"not_authorized",detail:"sharing_off"};
+        if(error?.status===401 || error?.status===403)
+            return {line:null,model,disabled:"not_authorized",detail:error.status===401?"http_401":"http_403"};
         if(error?.status===429)return {line:null,model,reason:"rate_limit"};
-        if(signal.aborted && length<=125)return {line:null,model,reason:"deadline",phase};
-        return {line:null,model,reason:length>125?"too_long":"request_error"};
+        if(signal?.aborted && length<=maxDraftLength)return {line:null,model,reason:"deadline",phase};
+        return {line:null,model,reason:length>maxDraftLength?"too_long":"request_error",phase};
     }
 }
 

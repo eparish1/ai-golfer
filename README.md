@@ -212,8 +212,8 @@ isn't configured, you'll see the name in captions and hear a recorded fallback.
 ### Try the Tea Olive turf
 
 With Unreal closed, run `bash scripts/update-tea-olive-turf.sh --preview`
-on an existing Augusta front nine. The first pass compiles a small editor
-helper. It keeps the original material and backs up the map, then swaps just
+on an existing Augusta front nine. The first pass can download Pillow and NumPy
+into a private project-local venv and compiles a small editor helper. It keeps the original material and backs up the map, then swaps just
 the albedo texture in a duplicated material. No new shader samples, grass
 instances, or terrain rebuild. For an A/B comparison, use the same graphics
 profile and start on No. 1; fully close the game and rerun that script with

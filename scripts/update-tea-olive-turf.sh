@@ -16,9 +16,33 @@ export AIGOLFER_MAP_TARGET=/Game/Maps/AugustaFrontNine
 export AIGOLFER_LANDSCAPE_MANIFEST="$root/data/unreal/front-nine/landscape.json"
 export AIGOLFER_TEA_OLIVE_MODE="$mode"
 if [[ "$mode" == preview ]]; then
+  ready() {
+    "$1" -I -c 'import numpy; from PIL import Image; assert hasattr(Image, "Resampling")' >/dev/null 2>&1
+  }
   py="${PYTHON_BIN:-$root/.venv/bin/python}"
-  if ! command -v "$py" >/dev/null 2>&1; then py=python3; fi
-  "$py" course-tools/build_tea_olive_turf.py "$AIGOLFER_LANDSCAPE_MANIFEST"
+  if ! command -v "$py" >/dev/null 2>&1; then
+    if [[ -n "${PYTHON_BIN:-}" ]]; then
+      echo "Python not found at PYTHON_BIN=$PYTHON_BIN." >&2; exit 1
+    fi
+    py="$(command -v python3)" || { echo 'Install Python 3 to prepare the turf preview.' >&2; exit 1; }
+  fi
+  if ! ready "$py"; then
+    # Never pip-install into the caller's Python (including Conda base).
+    # A private reusable venv also avoids touching an existing project venv.
+    venv="$root/data/turf-runtime/venv"
+    bootstrap="$py"
+    py="$venv/bin/python"
+    if [[ ! -x "$py" ]] || ! "$py" -I -c 'import sys' >/dev/null 2>&1; then
+      echo 'Creating the project-local turf Python environment.'
+      "$bootstrap" -I -m venv "$venv"
+    fi
+    if ! ready "$py"; then
+      echo 'Installing Pillow and NumPy for the turf bake (first run only).'
+      "$py" -I -m pip install --requirement "$root/course-tools/requirements-turf.txt"
+      ready "$py" || { echo 'Turf Python setup finished without usable Pillow and NumPy.' >&2; exit 1; }
+    fi
+  fi
+  "$py" -I course-tools/build_tea_olive_turf.py "$AIGOLFER_LANDSCAPE_MANIFEST"
 fi
 mkdir -p failed_maps
 backup="$(mktemp -d "$root/failed_maps/TeaOliveTurf.XXXXXX")"

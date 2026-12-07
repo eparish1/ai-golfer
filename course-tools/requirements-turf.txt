@@ -1,0 +1,3 @@
+# Dependencies for the standalone Tea Olive texture bake.
+numpy>=1.24,<3
+Pillow>=9.1,<14

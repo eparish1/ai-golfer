@@ -49,6 +49,9 @@ class PineGeometryTest(unittest.TestCase):
             for form in FORMS:
                 near=metadata(out/f"pine_{form}.glb")
                 far=metadata(out/f"far_{form}.glb")
+                entry=json.loads((out/f"{form}.json").read_text())["assets"][0]
+                self.assertEqual(entry["asset_revision"],f"augusta_pine_v2_stable_{form}")
+                self.assertTrue(entry["generate_lods"])
                 self.assertEqual(len(near["materials"]),2)
                 self.assertEqual(near["materials"][1]["alphaMode"],"MASK")
                 self.assertEqual(len(far["materials"]),1)
@@ -63,13 +66,13 @@ class PineGeometryTest(unittest.TestCase):
         class Mesh:
             def __init__(self,name):
                 self.name=name
-                self.lods=(3400,1460,540)
+                self.lods=(3400,1972,1224)
             def get_path_name(self): return self.name
         def importer(*args,**kw):
             key=Path(os.environ["AIGOLFER_VEGETATION_MANIFEST"]).stem
             self.assertIn(key,("column","ridge","fan"))
             seen.append(key)
-            asset=f"/Game/AIGolfer/Vegetation/pine/augusta_pine_v2_{key}/tree"
+            asset=f"/Game/AIGolfer/Vegetation/pine/augusta_pine_v2_stable_{key}/tree"
             os.environ["AIGOLFER_TREE_MESH"]=asset
             meshes.setdefault(asset,Mesh(asset))
         lib=SimpleNamespace(load_asset=meshes.get,save_loaded_asset=lambda mesh,only_if_is_dirty:True)
@@ -84,8 +87,10 @@ class PineGeometryTest(unittest.TestCase):
                 result=funcs["import_meshes"]()
                 self.assertEqual(len(result),3)
                 self.assertEqual(seen,["column","ridge","fan"])
+                self.assertTrue(all(funcs["is_new_pine"](mesh) for mesh in result))
+                self.assertFalse(funcs["is_new_pine"](Mesh("/Game/AIGolfer/Vegetation/pine/augusta_pine_v2_column/tree")))
                 self.assertEqual(result,funcs["import_meshes"]())
-                result[0].lods=(3400,1460,0)
+                result[0].lods=(3400,1972,540)
                 with self.assertRaisesRegex(RuntimeError,"Pine reduction failed for column"):
                     funcs["import_meshes"]()
 

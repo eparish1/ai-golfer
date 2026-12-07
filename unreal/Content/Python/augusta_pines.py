@@ -6,7 +6,7 @@ import unreal
 
 ROOT=Path(unreal.Paths.project_dir()).resolve().parent
 FORMS=("column","ridge","fan")
-REVISIONS=tuple("augusta_pine_v2_"+form for form in FORMS)
+REVISIONS=tuple("augusta_pine_v2_stable_"+form for form in FORMS)
 IMPORTER=Path(__file__).with_name("import_vegetation.py")
 PREFIX="AI Golfer - native "
 STAGED="AI Golfer - staged Augusta pine "
@@ -26,7 +26,7 @@ def import_meshes():
     try:
         os.environ["AIGOLFER_VEGETATION_ROLES"]="pine"
         os.environ["AIGOLFER_SKIP_GENERATED_TURF"]="1"
-        for form in FORMS:
+        for form,revision in zip(FORMS,REVISIONS):
             # Let the normal importer reduce each mesh's own source geometry.
             # Do not splice another mesh description into its LODs: the native
             # editor can terminate in that code path, before Python can catch it.
@@ -39,10 +39,11 @@ def import_meshes():
             unreal.log(note)
             runpy.run_path(str(IMPORTER),run_name="__main__")
             mesh=library.load_asset(os.environ["AIGOLFER_TREE_MESH"])
-            if not isinstance(mesh,unreal.StaticMesh) or f"/pine/augusta_pine_v2_{form}/" not in mesh.get_path_name():
+            if not isinstance(mesh,unreal.StaticMesh) or f"/pine/{revision}/" not in mesh.get_path_name():
                 raise RuntimeError("The Augusta pine did not import: "+form)
             triangles=[count(mesh,i) for i in range(3)]
-            if not (0<triangles[2]<triangles[1]<triangles[0]<=3600):
+            if not (0<triangles[2]<triangles[1]<triangles[0]<=3600
+                    and triangles[2]>=.25*triangles[0]):
                 raise RuntimeError(f"Pine reduction failed for {form}: {triangles}")
             if not library.save_loaded_asset(mesh,only_if_is_dirty=True):
                 raise RuntimeError("Cannot save pine "+form)

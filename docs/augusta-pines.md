@@ -15,9 +15,11 @@ references, not a botanical survey of Augusta.
 ## What the engine draws
 
 - **Close:** textured trunk and layered needle branches, 2,940–3,414 triangles.
-- **Mid-distance:** reduced geometry, with an approximately 43% triangle target.
-- **Far:** generated reduction, targeting 16% of close geometry. It retains
-  the needle material. The installer no longer copies a separate opaque mesh
+- **Mid-distance:** targets 58% of the close triangles (up from 43%) and
+  switches at a smaller on-screen size.
+- **Far:** targets 36% (up from 16%) and switches at 0.05 screen size
+  instead of 0.085. This is intended to retain more of the canopy silhouette;
+  the same needle material is used. The installer no longer copies a separate opaque mesh
   into the far LOD because Unreal's mesh-editing path crashed on macOS.
 - **Too far or out of view:** the existing Unreal instance hierarchy can cull
   trees as groups. The authored range is 650 m, capped at 375 m by the
@@ -53,7 +55,8 @@ Look for `Augusta pines [AugustaFrontNine]` in the launch log. It counts
 the textured v2 and other managed pine instances on the actual loaded map,
 before thinning. At the turn the game reports the back-nine map separately.
 The preceding lines show the asset paths and number of available detail
-levels, not which level the camera is drawing. Broadleaf trees and ornamental
+levels, not which level the camera is drawing. Look for
+`augusta_pine_v2_stable_` in the asset path to confirm the newer reductions. Broadleaf trees and ornamental
 plantings are not upgraded; distant pines use cheaper reduced geometry.
 
 Use `bash scripts/play-full-course.sh --stats` to compare GPU frame time after

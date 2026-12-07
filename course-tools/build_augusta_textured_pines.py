@@ -153,7 +153,7 @@ def build(out):
         entry={"role":"pine","file":path.name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
                "source_url":"https://polyhaven.com/a/pine_tree_01",
                "license":"Original placement and mesh; Poly Haven Pine Tree 01 bark/needle maps adapted under CC0.",
-               "augusta_pine_needles":True,"asset_revision":f"augusta_pine_v2_{form}",
+               "augusta_pine_needles":True,"asset_revision":f"augusta_pine_v2_stable_{form}",
                "triangle_count":count,"generate_lods":True}
         (out/f"{form}.json").write_text(json.dumps({"schema_version":1,"assets":[entry]},indent=2)+"\n")
         far_count=len(far.i)//3

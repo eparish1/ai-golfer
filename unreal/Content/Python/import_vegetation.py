@@ -125,8 +125,9 @@ for entry,source_root in entries:
         module=runpy.run_path(str(Path(__file__).with_name("azalea_material.py")))
         mesh.set_material(0,module["material"](revision))
     if entry.get("augusta_pine_needles"):
-        if role!="pine" or preview or revision not in (
-                "augusta_pine_v2_column","augusta_pine_v2_ridge","augusta_pine_v2_fan"):
+        if role!="pine" or preview or revision not in tuple(
+                "augusta_pine_v2_"+generation+form
+                for generation in ("","stable_") for form in ("column","ridge","fan")):
             raise RuntimeError("Invalid textured Augusta pine form")
         if triangles>3600 or not 2<=len(mesh.get_editor_property("static_materials"))<=3:
             raise RuntimeError("Textured pines require up to 3,600 triangles and two close-view materials")
@@ -162,9 +163,13 @@ for entry,source_root in entries:
     if entry.get("generate_lods") and lod_count<3:
         if (role not in ("pine","broadleaf") and not entry.get("flower_mesh")) or not revision:
             raise RuntimeError("Automatic LODs require a versioned tree or flower asset")
+        # Preserve more of the needle cards and delay the far switch until
+        # the crown covers fewer pixels. The close geometry/material are unchanged.
+        stable_pine=entry.get("augusta_pine_needles") and revision.startswith("augusta_pine_v2_stable_")
         options=unreal.StaticMeshReductionOptions(auto_compute_lod_screen_size=False,
             reduction_settings=[unreal.StaticMeshReductionSettings(percent_triangles=p,screen_size=d)
                 for p,d in (((1.,1.),(.32,.19),(.11,.07)) if entry.get("augusta_pine")
+                            else ((1.,1.),(.58,.16),(.36,.05)) if stable_pine
                             else ((1.,1.),(.43,.22),(.16,.085)) if entry.get("augusta_pine_needles")
                             else ((1.,1.),(.45,.25),(.15,.08)))])
         mesh_editor.set_lods(mesh,options)
